@@ -1113,11 +1113,19 @@ export const Navbar: React.FC<NavbarProps> = () => {
                     </div>
 
                     {/* View All Categories Link */}
-                    <div className="pt-2 border-t border-gray-100 px-2 mt-2">
+                    <div className="pt-2 border-t border-gray-100 px-2 mt-2 space-y-1">
+                      <Link
+                        href="/categories"
+                        onClick={() => setActiveNavMenu(null)}
+                        className="text-xs font-bold text-[#1A56DB] hover:text-[#1E40AF] flex items-center justify-between py-1"
+                      >
+                        <span>Browse All Categories Grid</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
                       <Link
                         href="/shop"
                         onClick={() => setActiveNavMenu(null)}
-                        className="text-xs font-bold text-[#1A56DB] hover:text-[#1E40AF] flex items-center justify-between py-1"
+                        className="text-xs font-medium text-gray-500 hover:text-gray-800 flex items-center justify-between py-0.5"
                       >
                         <span>Explore Full Inventory</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -1273,6 +1281,14 @@ export const Navbar: React.FC<NavbarProps> = () => {
 
               {mobileShopOpen && (
                 <div className="pl-2 py-2 space-y-2 border-l-2 border-blue-200 mt-1">
+                  <Link
+                    href="/categories"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center justify-between py-1.5 px-2.5 rounded-lg bg-blue-50 text-xs font-bold text-[#1A56DB] hover:bg-blue-100 transition-colors mb-1"
+                  >
+                    <span>Browse All Categories Grid</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                   {parentCategories.map((cat) => {
                     const isExpanded = mobileExpandedCatId === cat.id;
                     const hasSubs = cat.subcategories && cat.subcategories.length > 0;
@@ -1321,6 +1337,18 @@ export const Navbar: React.FC<NavbarProps> = () => {
                       </div>
                     );
                   })}
+
+                  {/* Direct link to dedicated Category Explorer */}
+                  <div className="pt-2 border-t border-blue-100 mt-2">
+                    <Link
+                      href="/categories"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex items-center justify-between text-xs font-bold text-[#1A56DB] py-2 px-2.5 bg-blue-50/80 rounded-xl hover:bg-blue-100 transition-colors"
+                    >
+                      <span>Explore Category Grid View</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
                 </div>
               )}
             </div>

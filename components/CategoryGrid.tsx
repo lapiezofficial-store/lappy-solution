@@ -49,7 +49,7 @@ export const CategoryGrid: React.FC = () => {
           </h2>
 
           <Link
-            href="/shop"
+            href="/categories"
             className="text-[11.5px] sm:text-[13px] font-bold text-[#1A56DB] hover:text-[#1E40AF] flex items-center gap-1 group flex-shrink-0"
           >
             <span>View All</span>

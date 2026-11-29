@@ -375,6 +375,13 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     if (initialSearch !== undefined) {
       setSearchQuery(initialSearch);
     }
+    // Auto-focus search input if focus=search parameter is present
+    if (typeof window !== 'undefined' && window.location.search.includes('focus=search')) {
+      setTimeout(() => {
+        const input = document.getElementById('catalog-search-input');
+        if (input) (input as HTMLInputElement).focus();
+      }, 200);
+    }
   }, [initialSearch]);
 
   // Clean Category Icon Resolver (No Stickers / Emojis / Sparkles)
@@ -727,6 +734,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
             <div className="w-full sm:w-72 relative">
               <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input 
+                id="catalog-search-input"
                 type="text"
                 placeholder="Search catalog items..."
                 value={searchQuery}
