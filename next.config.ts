@@ -47,6 +47,26 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async rewrites() {
+    return [
+      {
+        source: '/privacy',
+        destination: '/pages/privacy-policy',
+      },
+      {
+        source: '/privacy-policy',
+        destination: '/pages/privacy-policy',
+      },
+      {
+        source: '/terms',
+        destination: '/pages/terms-and-conditions',
+      },
+      {
+        source: '/terms-and-conditions',
+        destination: '/pages/terms-and-conditions',
+      },
+    ];
+  },
 };
 
 export default nextConfig;
