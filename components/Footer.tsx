@@ -47,9 +47,11 @@ export const Footer: React.FC = () => {
           <div className="max-w-md mx-auto text-center space-y-4">
             {/* App Brand Header */}
             <div className="flex items-center justify-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#1A56DB] to-[#0A2560] text-white flex items-center justify-center font-bold text-sm shadow-xs">
-                LP
-              </div>
+              <img
+                src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/app-logo.png'}
+                alt="Lapiez App Logo"
+                className="w-8 h-8 rounded-xl object-contain shadow-xs border border-slate-200/60"
+              />
               <span className="font-black text-[#111827] text-base tracking-tight leading-none">
                 LAP<span className="text-[#1A56DB]">IEZ</span>
               </span>
@@ -197,7 +199,7 @@ export const Footer: React.FC = () => {
                       src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/logo.png'} 
                       alt={siteSettings?.siteName || "Lapiez"} 
                       onError={() => setFooterLogoError(true)}
-                      className="h-9 w-9 object-contain rounded-full shadow-2xs group-hover:scale-[1.04] transition-transform"
+                      className="h-9 w-9 object-contain rounded-xl shadow-2xs group-hover:scale-[1.04] transition-transform"
                     />
                     <span className="font-black text-slate-900 text-xl tracking-tight">
                       {siteSettings?.siteName ? (
