@@ -139,10 +139,10 @@ function CategoriesExplorerContent() {
   }, [categoriesList, searchFilter]);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] pb-16 md:pb-8 flex flex-col">
+    <div className="h-[calc(100dvh-60px)] md:h-screen bg-[#F8FAFC] flex flex-col overflow-hidden">
       {/* Top Header / App Bar */}
-      <header className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+      <header className="flex-shrink-0 z-30 bg-white border-b border-gray-200 shadow-2xs h-[52px] flex items-center">
+        <div className="max-w-7xl w-full mx-auto px-3 sm:px-6 flex items-center justify-between gap-3">
           {/* Back button & Title */}
           <div className="flex items-center gap-2">
             <button
@@ -164,7 +164,7 @@ function CategoriesExplorerContent() {
           </div>
 
           {/* Quick Search inside Categories */}
-          <div className="relative flex-1 max-w-[220px] sm:max-w-xs">
+          <div className="relative flex-1 max-w-[200px] sm:max-w-xs">
             <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -187,12 +187,13 @@ function CategoriesExplorerContent() {
       </header>
 
       {/* Main Two-Column Split Explorer View (Reference Image 2) */}
-      <div className="flex-1 max-w-7xl w-full mx-auto flex overflow-hidden h-[calc(100dvh-112px)] md:h-[calc(100vh-140px)]">
+      <div className="flex-1 max-w-7xl w-full mx-auto flex overflow-hidden min-h-0">
         
         {/* LEFT RAIL: Vertical Categories List */}
         <aside 
           aria-label="Category Rail"
-          className="w-[92px] sm:w-[110px] md:w-56 flex-shrink-0 bg-[#F1F5F9]/80 border-r border-gray-200 overflow-y-auto overscroll-contain select-none divide-y divide-gray-200/50"
+          className="w-[96px] sm:w-[110px] md:w-56 flex-shrink-0 bg-[#F1F5F9]/80 border-r border-gray-200 overflow-y-auto overscroll-contain select-none divide-y divide-gray-200/50 pb-20 touch-pan-y"
+          style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {filteredCategories.map((cat) => {
             const isSelected = selectedCategory?.id === cat.id;
@@ -255,7 +256,10 @@ function CategoriesExplorerContent() {
         </aside>
 
         {/* RIGHT CONTENT PANE: Category Header & 2-Column Subcategories Grid */}
-        <main className="flex-1 bg-white overflow-y-auto overscroll-contain p-3 sm:p-5 flex flex-col justify-between">
+        <main 
+          className="flex-1 bg-white overflow-y-auto overscroll-contain p-3 sm:p-5 flex flex-col justify-between pb-24 touch-pan-y"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           <div>
             {selectedCategory ? (
               <>

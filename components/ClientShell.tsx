@@ -90,12 +90,14 @@ export const ClientShell: React.FC<{ children: React.ReactNode }> = ({ children 
         <Navbar />
 
         {/* Page Content */}
-        <main className="flex-1 pb-16 md:pb-0">
+        <main className={`flex-1 ${pathname === '/categories' ? 'pb-0' : 'pb-16 md:pb-0'}`}>
           {children}
         </main>
 
-        {/* Global Footer */}
-        <Footer />
+        {/* Global Footer (Hidden on mobile for dedicated Category Explorer) */}
+        <div className={pathname === '/categories' ? 'hidden md:block' : ''}>
+          <Footer />
+        </div>
 
         {/* Mobile Fixed Bottom Navigation Bar (Phone Optimized) */}
         <MobileBottomNav />
