@@ -13,7 +13,8 @@ import { WhatsAppIcon } from './WhatsAppIcon';
 import { GooglePlayIcon } from './GooglePlayIcon';
 
 export const Footer: React.FC = () => {
-  const { setIsAccountOpen, setAccountTab, customPages, siteSettings, setIsAppModalOpen, isApp } = useStore();
+  const { setIsAccountOpen, setAccountTab, customPages, siteSettings, setIsAppModalOpen, isApp, paymentSettings } = useStore();
+  const currentGstin = paymentSettings?.gstin || '20AABCL1234F1Z5';
 
   // Policy Modal state
   const [activePolicy, setActivePolicy] = useState<'privacy' | 'refund' | 'shipping' | 'terms' | 'gst' | null>(null);
@@ -114,8 +115,14 @@ export const Footer: React.FC = () => {
               <Link href="/staff" className="hover:text-blue-600 font-bold text-blue-700">Staff Desk</Link>
             </div>
 
-            <div className="text-[10.5px] text-slate-400 space-y-0.5 pt-1">
-              <p>© 2026 Lapiez • Garhwa</p>
+            <div className="text-[10.5px] text-slate-500 space-y-1.5 pt-2 text-center">
+              <p className="font-semibold text-slate-700">© 2026 Lapiez • Garhwa, Jharkhand</p>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 rounded-lg border border-slate-200 text-slate-800 font-mono font-bold text-xs">
+                <FileText className="w-3.5 h-3.5 text-blue-600" />
+                <span>GSTIN:</span>
+                <span className="text-[#1A56DB] tracking-wide font-extrabold">{currentGstin}</span>
+              </div>
+              <p className="text-[10px] text-slate-400">100% Tax Invoiced with 18% Input Tax Credit (ITC)</p>
             </div>
           </div>
         </footer>
@@ -246,6 +253,14 @@ export const Footer: React.FC = () => {
                   <a href={`mailto:${siteSettings?.email || STORE_INFO.email}`} className="hover:text-[#1A56DB] transition-colors">
                     {siteSettings?.email || STORE_INFO.email}
                   </a>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center flex-shrink-0">
+                    <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                  </span>
+                  <span className="text-xs text-slate-700">
+                    GSTIN: <strong className="font-mono text-slate-900 font-extrabold">{currentGstin}</strong> (18% ITC)
+                  </span>
                 </div>
               </div>
 
@@ -379,8 +394,13 @@ export const Footer: React.FC = () => {
         <div className="relative py-4 px-4 sm:px-8 bg-slate-50 border-t border-slate-200 text-xs text-slate-500">
           <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
             
-            <div className="flex items-center gap-2 text-center md:text-left">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-center md:text-left">
               <span>© {new Date().getFullYear()} <strong className="text-slate-900 font-bold">Lapiez</strong> • Chiniya Road, Garhwa</span>
+              <span className="hidden sm:inline text-slate-300">•</span>
+              <span className="inline-flex items-center gap-1 font-mono text-xs font-black text-blue-900 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                <FileText className="w-3 h-3 text-[#1A56DB]" />
+                <span>GSTIN: {currentGstin}</span>
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-1.5">

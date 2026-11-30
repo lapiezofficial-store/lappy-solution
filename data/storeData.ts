@@ -28,8 +28,8 @@ export const STORE_INFO: StoreInfo = {
   district: 'Garhwa',
   state: 'Jharkhand',
   pincode: '822114',
-  phone: '+91 9608828288',
-  whatsapp: '919608828288',
+  phone: '+91 8471152304',
+  whatsapp: '918471152304',
   email: 'lapiezofficial@gmail.com',
   timings: 'Monday - Saturday: 10:00 AM - 8:30 PM',
   established: '2018',
@@ -39,6 +39,56 @@ export const STORE_INFO: StoreInfo = {
   lat: 24.1581205,
   lng: 83.8030729
 };
+
+export interface StoreLocation {
+  id: string;
+  code: string;
+  name: string;
+  city: string;
+  state: string;
+  address: string;
+  pincode: string;
+  phone: string;
+  badge: string;
+  isPrimary?: boolean;
+}
+
+export const LAPIEZ_STORES: StoreLocation[] = [
+  {
+    id: 'garhwa',
+    code: 'LAPIEZ_GARHWA',
+    name: 'Lapiez Garhwa (Showroom & Central Warehouse)',
+    city: 'Garhwa',
+    state: 'Jharkhand',
+    address: 'Chiniya Rd, Bishunpur, Opp G P Plaza, Garhwa',
+    pincode: '822114',
+    phone: '+91 8471152304',
+    badge: 'Main Showroom & Warehouse',
+    isPrimary: true
+  },
+  {
+    id: 'ranchi',
+    code: 'LAPIEZ_RANCHI',
+    name: 'Lapiez Ranchi (Regional Hub & Dispatch)',
+    city: 'Ranchi',
+    state: 'Jharkhand',
+    address: 'Main Road / Lalpur, Ranchi',
+    pincode: '834001',
+    phone: '+91 8471152304',
+    badge: 'Regional Fulfillment Center'
+  },
+  {
+    id: 'delhi',
+    code: 'LAPIEZ_DELHI',
+    name: 'Lapiez Delhi (Corporate & Procurement Hub)',
+    city: 'Delhi',
+    state: 'Delhi NCR',
+    address: 'Nehru Place / South Delhi, New Delhi',
+    pincode: '110019',
+    phone: '+91 8471152304',
+    badge: 'Corporate Procurement Hub'
+  }
+];
 
 /**
  * Standardize and clean WhatsApp number into strict international digits (91XXXXXXXXXX)

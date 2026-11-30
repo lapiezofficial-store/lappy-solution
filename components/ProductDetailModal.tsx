@@ -10,6 +10,7 @@ import {
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { STORE_INFO, getCleanWhatsAppNumber } from '../data/storeData';
 import { useStore } from '../context/StoreContext';
+import { SoldByStoreBadge } from './StoreSelectorDrawer';
 
 export const ProductDetailModal: React.FC = () => {
   const router = useRouter();
@@ -163,6 +164,11 @@ export const ProductDetailModal: React.FC = () => {
               <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-2 leading-snug">
                 {selectedProduct.name}
               </h2>
+
+              {/* Sold by Store Indicator (Garhwa, Ranchi, Delhi - Matching Reference) */}
+              <div className="mt-1">
+                <SoldByStoreBadge />
+              </div>
 
               <div className="flex items-center gap-2 mt-2">
                 <div className="flex items-center text-amber-500">

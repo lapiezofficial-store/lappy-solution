@@ -62,11 +62,11 @@ const DynamicHeadSync: React.FC = () => {
 export const ClientShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const pathname = usePathname();
   const isInvoicePage = pathname?.startsWith('/invoice');
-  const isStandaloneApp = 
-    pathname?.startsWith('/rider') || 
-    pathname?.startsWith('/staff') || 
-    pathname?.startsWith('/admin') || 
-    pathname?.startsWith('/portal-access') || 
+  const isStandaloneApp =
+    pathname?.startsWith('/rider') ||
+    pathname?.startsWith('/staff') ||
+    pathname?.startsWith('/admin') ||
+    pathname?.startsWith('/portal-access') ||
     isInvoicePage;
 
   // For Admin, Rider, Staff, and Invoice pages, render pure standalone screen without customer website headers or footers

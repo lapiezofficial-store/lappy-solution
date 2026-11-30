@@ -93,8 +93,18 @@ export default function OrderSuccessPage() {
   const handleWhatsApp = () => {
     if (!order) return;
     const itemsList = order.items?.map((it: any) => `• ${it.name} (Qty: ${it.quantity}) - ₹${((it.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}`).join('\n') || '';
-    const waText = `Hello Lapiez Garhwa!\n\nI have placed order *#${order.orderId}* on your website.\n\n*Customer:* ${order.customerName} (${order.phone})\n*Delivery:* ${order.address}\n*Total Amount:* ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')}\n*Payment Mode:* ${order.paymentMethod}${order.utrNumber ? `\n*UTR / Ref No:* ${order.utrNumber}` : ''}\n\n*Items Ordered:*\n${itemsList}\n\nPlease confirm availability and delivery dispatch schedule.`;
-    const waNum = getCleanWhatsAppNumber(siteSettings?.whatsapp);
+    const waText = `🛍️ *NEW ORDER NOTIFICATION #${order.orderId}*\n` +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `👤 *Customer Name:* ${order.customerName}\n` +
+      `📞 *Customer Phone:* ${order.phone}\n` +
+      `📍 *Delivery Address:* ${order.address}\n` +
+      `💳 *Payment Mode:* ${order.paymentMethod}${order.utrNumber ? `\n🔢 *UTR / Ref:* ${order.utrNumber}` : ''}\n` +
+      `💰 *Total Amount:* ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')}\n\n` +
+      `📦 *Items Ordered:*\n${itemsList}\n` +
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      `🌐 *Order URL:* https://www.lapiez.com/order-success/${order.orderId}\n` +
+      `✅ Please confirm and dispatch this order.`;
+    const waNum = getCleanWhatsAppNumber(siteSettings?.whatsapp || '8471152304');
     window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(waText)}`, '_blank');
   };
 

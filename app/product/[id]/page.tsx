@@ -13,6 +13,7 @@ import { STORE_INFO, getCleanWhatsAppNumber } from '../../../data/storeData';
 import { useStore } from '../../../context/StoreContext';
 import { ProductCard } from '../../../components/ProductCard';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
+import { SoldByStoreBadge } from '../../../components/StoreSelectorDrawer';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -418,6 +419,11 @@ export default function ProductDetailPage() {
                 </h1>
               </div>
 
+              {/* Sold by Store Indicator (Garhwa, Ranchi, Delhi - Matching Reference) */}
+              <div className="pt-0.5">
+                <SoldByStoreBadge />
+              </div>
+
               {/* Reviews Star Rating */}
               <div className="flex items-center gap-2 pb-2 border-b border-gray-100">
                 <div className="bg-[#15803D] text-white text-[11px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1">
@@ -645,16 +651,16 @@ export default function ProductDetailPage() {
                       Garhwa Showroom Live WhatsApp Help
                     </span>
                     <h3 className="text-base sm:text-lg font-black text-slate-900">
-                      Direct WhatsApp Assistance & Order: +91 9608828288
+                      Direct WhatsApp Assistance & Order: +91 8471152304
                     </h3>
                     <p className="text-xs text-slate-600 max-w-xl">
-                      Have questions about <span className="font-bold text-slate-800">{product.name}</span>? Chat directly with our Garhwa showroom team for live photos, counter pickup, best price, or same-day delivery.
+                      Have questions about <span className="font-bold text-slate-800">{product.name}</span>? Chat directly with our showroom team for live photos, counter pickup, best price, or same-day delivery.
                     </p>
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
                     <a
-                      href={`https://wa.me/919608828288?text=${encodeURIComponent(`Hello Lapiez Garhwa, I want to inquire about / buy: ${product.name} (SKU: ${product.sku}, Price: ₹${priceNum.toLocaleString('en-IN')})`)}`}
+                      href={`https://wa.me/918471152304?text=${encodeURIComponent(`Hello Lapiez, I want to inquire about / buy: ${product.name} (SKU: ${product.sku}, Price: ₹${priceNum.toLocaleString('en-IN')})`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="h-10 px-5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -756,7 +762,7 @@ export default function ProductDetailPage() {
                     </p>
                     <div className="pt-2">
                       <a
-                        href={`https://wa.me/919608828288?text=${encodeURIComponent(`Hello Lapiez Garhwa, I want to submit feedback / ask about: ${product.name}`)}`}
+                        href={`https://wa.me/918471152304?text=${encodeURIComponent(`Hello Lapiez, I want to submit feedback / ask about: ${product.name}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold transition-all shadow-xs"

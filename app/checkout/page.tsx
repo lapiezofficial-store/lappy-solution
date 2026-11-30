@@ -585,7 +585,29 @@ export default function CheckoutPage() {
 
     try {
       await placeOrder(newOrder);
-      router.push(`/order-success/${tempOrderId}`);
+
+      // Direct WhatsApp order notification to admin 8471152304
+      try {
+        const waItemsList = (newOrder.items || []).map((it: any) => `• ${it.name} (Qty: ${it.quantity}) - ₹${((it.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}`).join('\n');
+        const waMessage = `🛍️ *NEW ORDER RECEIVED #${newOrder.orderId}*\n` +
+          `━━━━━━━━━━━━━━━━━━━━\n` +
+          `👤 *Customer Name:* ${newOrder.customerName}\n` +
+          `📞 *Customer Phone:* ${newOrder.phone}\n` +
+          `📍 *Delivery Address:* ${newOrder.address}\n` +
+          `💳 *Payment Mode:* ${newOrder.paymentMethod}${newOrder.utrNumber ? `\n🔢 *UPI UTR / Ref:* ${newOrder.utrNumber}` : ''}\n` +
+          `💰 *Total Amount:* ₹${Number(newOrder.totalAmount || 0).toLocaleString('en-IN')}\n\n` +
+          `📦 *Items Ordered:*\n${waItemsList}\n` +
+          `━━━━━━━━━━━━━━━━━━━━\n` +
+          `🌐 *Admin Panel:* https://www.lapiez.com/admin\n` +
+          `✅ Please confirm and dispatch this order.`;
+        
+        const waUrl = `https://wa.me/918471152304?text=${encodeURIComponent(waMessage)}`;
+        window.open(waUrl, '_blank');
+      } catch (waErr) {
+        console.warn('WhatsApp auto dispatch note:', waErr);
+      }
+
+      router.push(`/order-success/${tempOrderId}?wa=1`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Unable to place the order. Please try again.');
       setIsSubmitting(false);
