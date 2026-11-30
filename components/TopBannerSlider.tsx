@@ -30,7 +30,7 @@ export const TopBannerSlider: React.FC = () => {
       (cmsBanners && cmsBanners.length > 0) ? cmsBanners : INITIAL_BANNERS;
 
     const activeList = rawList
-      .filter((b) => b.status !== 'inactive')
+      .filter((b) => b.status !== 'inactive' && !String(b.id || '').startsWith('banner-'))
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
     return activeList.map((b, idx) => {

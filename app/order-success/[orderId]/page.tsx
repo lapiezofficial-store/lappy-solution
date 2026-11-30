@@ -105,7 +105,15 @@ export default function OrderSuccessPage() {
       `🌐 *Order URL:* https://www.lapiez.com/order-success/${order.orderId}\n` +
       `✅ Please confirm and dispatch this order.`;
     const waNum = getCleanWhatsAppNumber(siteSettings?.whatsapp || '9471152304');
-    window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(waText)}`, '_blank');
+    const waUrl = `https://wa.me/${waNum}?text=${encodeURIComponent(waText)}`;
+    if (typeof window !== 'undefined') {
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isMobile) {
+        window.location.href = waUrl;
+      } else {
+        window.open(waUrl, '_blank');
+      }
+    }
   };
 
   // Calculate taxes for display preview
@@ -186,6 +194,44 @@ export default function OrderSuccessPage() {
               <WhatsAppIcon variant="monochrome" className="w-4 h-4" />
               <span>WhatsApp Store Desk</span>
             </button>
+          </div>
+        </div>
+
+        {/* HIGH-PRIORITY WHATSAPP ORDER NOTIFICATION ALERT CARD */}
+        <div className="rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-700 to-green-800 text-white p-5 sm:p-6 shadow-lg border-2 border-emerald-400/60 flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in duration-300">
+          <div className="flex items-center gap-3.5 text-center sm:text-left">
+            <div className="w-12 h-12 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center flex-shrink-0 shadow-sm">
+              <WhatsAppIcon variant="monochrome" className="w-7 h-7 text-white" />
+            </div>
+            <div>
+              <span className="inline-block text-[10px] font-black tracking-wider uppercase px-2 py-0.5 rounded-full bg-white/20 text-white mb-1">
+                Direct Showroom Dispatch Alert
+              </span>
+              <h3 className="text-base sm:text-lg font-black leading-tight text-white">
+                Send Order Confirmation to Lapiez WhatsApp Desk
+              </h3>
+              <p className="text-xs text-emerald-100 mt-1 max-w-lg">
+                Tap the green button below to send your Order <strong className="text-white">#{order.orderId}</strong> directly to our WhatsApp Helpline (<strong className="text-white">+91 9471152304</strong>). Showroom team will prepare your dispatch immediately!
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto flex-shrink-0">
+            <button
+              type="button"
+              onClick={handleWhatsApp}
+              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 font-black text-sm active:scale-95 transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <WhatsAppIcon variant="monochrome" className="w-5 h-5 text-emerald-700" />
+              <span>Send Order on WhatsApp</span>
+            </button>
+            <a
+              href="tel:+919608828288"
+              className="w-full sm:w-auto px-4 py-3 rounded-xl bg-emerald-900/60 hover:bg-emerald-900 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-emerald-400/40 transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>Call Helpline</span>
+            </a>
           </div>
         </div>
 

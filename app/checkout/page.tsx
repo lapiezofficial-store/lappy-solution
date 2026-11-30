@@ -602,7 +602,17 @@ export default function CheckoutPage() {
           `✅ Please confirm and dispatch this order.`;
         
         const waUrl = `https://wa.me/919471152304?text=${encodeURIComponent(waMessage)}`;
-        window.open(waUrl, '_blank');
+        
+        const isMobile = typeof window !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        if (isMobile) {
+          // On mobile, navigate straight to WhatsApp so message is sent directly without popup block
+          window.location.href = waUrl;
+          return;
+        } else {
+          try {
+            window.open(waUrl, '_blank');
+          } catch (e) {}
+        }
       } catch (waErr) {
         console.warn('WhatsApp auto dispatch note:', waErr);
       }

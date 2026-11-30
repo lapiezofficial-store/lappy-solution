@@ -716,7 +716,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const saved = localStorage.getItem('ls_banners');
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const clean = parsed.filter((b: any) => !String(b.id || '').startsWith('banner-'));
+            if (clean.length > 0) return clean;
+          }
         }
       } catch (e) { }
     }
