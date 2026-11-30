@@ -167,7 +167,7 @@ export const ProductDetailModal: React.FC = () => {
 
               {/* Sold by Store Indicator (Garhwa, Ranchi, Delhi - Matching Reference) */}
               <div className="mt-1">
-                <SoldByStoreBadge />
+                <SoldByStoreBadge product={selectedProduct} />
               </div>
 
               <div className="flex items-center gap-2 mt-2">

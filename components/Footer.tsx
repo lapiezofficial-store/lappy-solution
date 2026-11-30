@@ -71,7 +71,7 @@ export const Footer: React.FC = () => {
               </p>
               <div className="flex items-center gap-2 pt-1">
                 <a
-                  href={`tel:${siteSettings?.phone || STORE_INFO.phone}`}
+                  href={`tel:${(siteSettings?.phone || STORE_INFO.phone).split('/')[0].replace(/[^\d+]/g, '')}`}
                   className="flex-1 py-2 px-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
                 >
                   <Phone className="w-3.5 h-3.5 text-blue-600" />
@@ -152,7 +152,7 @@ export const Footer: React.FC = () => {
 
             <div className="flex flex-wrap items-center gap-2.5">
               <a
-                href={`tel:${siteSettings?.phone || STORE_INFO.phone}`}
+                href={`tel:${(siteSettings?.phone || STORE_INFO.phone).split('/')[0].replace(/[^\d+]/g, '')}`}
                 className="h-9.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-2 transition-all border border-slate-200 shadow-2xs"
               >
                 <Phone className="w-3.5 h-3.5 text-[#1A56DB]" />

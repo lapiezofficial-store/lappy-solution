@@ -586,7 +586,7 @@ export default function CheckoutPage() {
     try {
       await placeOrder(newOrder);
 
-      // Direct WhatsApp order notification to admin 8471152304
+      // Direct WhatsApp order notification to admin 9471152304
       try {
         const waItemsList = (newOrder.items || []).map((it: any) => `• ${it.name} (Qty: ${it.quantity}) - ₹${((it.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}`).join('\n');
         const waMessage = `🛍️ *NEW ORDER RECEIVED #${newOrder.orderId}*\n` +
@@ -601,7 +601,7 @@ export default function CheckoutPage() {
           `🌐 *Admin Panel:* https://www.lapiez.com/admin\n` +
           `✅ Please confirm and dispatch this order.`;
         
-        const waUrl = `https://wa.me/918471152304?text=${encodeURIComponent(waMessage)}`;
+        const waUrl = `https://wa.me/919471152304?text=${encodeURIComponent(waMessage)}`;
         window.open(waUrl, '_blank');
       } catch (waErr) {
         console.warn('WhatsApp auto dispatch note:', waErr);

@@ -132,9 +132,28 @@ export function formatProductPayload(p: any, rich?: any) {
 
   const primaryImage = galleryImages[0] || (typeof p.image === 'string' ? p.image.split('|||')[0].trim() : '') || '';
 
+  let productStores: string[] = ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'];
+  if (Array.isArray(p.stores)) {
+    productStores = p.stores;
+  } else if (typeof p.stores === 'string' && p.stores.trim()) {
+    try {
+      const parsed = JSON.parse(p.stores);
+      if (Array.isArray(parsed)) {
+        productStores = parsed;
+      } else {
+        productStores = p.stores.split(',').map((s: string) => s.trim()).filter(Boolean);
+      }
+    } catch {
+      productStores = p.stores.split(',').map((s: string) => s.trim()).filter(Boolean);
+    }
+  } else if (Array.isArray(rich?.stores)) {
+    productStores = rich.stores;
+  }
+
   return {
     ...p,
     status: p.status || 'active',
+    stores: productStores,
     deletedAt: p.deletedAt ? new Date(p.deletedAt).toISOString() : null,
     createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : (rich?.createdAt ? new Date(rich.createdAt).toISOString() : null),
     updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : (rich?.updatedAt ? new Date(rich.updatedAt).toISOString() : null),
@@ -230,6 +249,13 @@ export async function POST(request: Request) {
     );
     const imageToStore = processedGallery.length > 0 ? processedGallery.join('|||') : (body.image || 'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=800&auto=format&fit=crop&q=80');
 
+    let storesToStore = 'LAPIEZ_GARHWA,LAPIEZ_RANCHI,LAPIEZ_DELHI';
+    if (Array.isArray(body.stores) && body.stores.length > 0) {
+      storesToStore = body.stores.join(',');
+    } else if (typeof body.stores === 'string' && body.stores.trim()) {
+      storesToStore = body.stores.trim();
+    }
+
     const product = await prisma.product.create({
       data: {
         name: body.name,
@@ -251,6 +277,7 @@ export async function POST(request: Request) {
         status: 'active',
         gstRate: body.gstRate !== undefined ? Number(body.gstRate) : 18,
         hsnCode: body.hsnCode || '8471',
+        stores: storesToStore,
       },
     });
 
@@ -322,10 +349,16 @@ export async function PUT(request: Request) {
 
     const { id } = body;
     if (typeof id !== 'string') return NextResponse.json({ error: 'Product ID is required.' }, { status: 400 });
-    const allowedFields = ['name', 'slug', 'category', 'brand', 'price', 'mrp', 'discount', 'specs', 'description', 'image', 'inStock', 'stockQuantity', 'sku', 'serialNumber', 'rating', 'featured', 'status', 'gstRate', 'hsnCode'];
+    const allowedFields = ['name', 'slug', 'category', 'brand', 'price', 'mrp', 'discount', 'specs', 'description', 'image', 'inStock', 'stockQuantity', 'sku', 'serialNumber', 'rating', 'featured', 'status', 'gstRate', 'hsnCode', 'stores'];
     const data: Record<string, any> = Object.fromEntries(
       Object.entries(body).filter(([key]) => allowedFields.includes(key))
     );
+
+    if (Array.isArray(body.stores)) {
+      data.stores = body.stores.join(',');
+    } else if (typeof body.stores === 'string') {
+      data.stores = body.stores.trim();
+    }
     if (Array.isArray(body.images) && body.images.length > 0) {
       const cleanGallery = body.images
         .flatMap((img: any) => typeof img === 'string' && img.includes('|||') ? img.split('|||') : [img])

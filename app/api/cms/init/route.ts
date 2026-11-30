@@ -60,6 +60,12 @@ function formatProduct(p: any, rich?: any) {
     status: p.status || 'active',
     gstRate: p.gstRate !== undefined ? Number(p.gstRate) : 18,
     hsnCode: p.hsnCode || '8471',
+    serialNumber: p.serialNumber || rich?.serialNumber || null,
+    stores: Array.isArray(p.stores) 
+      ? p.stores 
+      : (typeof p.stores === 'string' && p.stores.trim() 
+          ? p.stores.split(',').map((s: string) => s.trim()).filter(Boolean) 
+          : (Array.isArray(rich?.stores) ? rich.stores : ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'])),
     createdAt: p.createdAt ? new Date(p.createdAt).toISOString() : (rich?.createdAt ? new Date(rich.createdAt).toISOString() : null),
     updatedAt: p.updatedAt ? new Date(p.updatedAt).toISOString() : (rich?.updatedAt ? new Date(rich.updatedAt).toISOString() : null),
   };

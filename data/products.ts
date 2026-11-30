@@ -42,6 +42,7 @@ export interface Product {
   gstRate?: number;
   hsnCode?: string;
   status?: string;
+  stores?: string[];
   deletedAt?: string | null;
   createdAt?: string | Date;
   updatedAt?: string | Date;

@@ -421,7 +421,7 @@ export default function ProductDetailPage() {
 
               {/* Sold by Store Indicator (Garhwa, Ranchi, Delhi - Matching Reference) */}
               <div className="pt-0.5">
-                <SoldByStoreBadge />
+                <SoldByStoreBadge product={product} />
               </div>
 
               {/* Reviews Star Rating */}
@@ -651,7 +651,7 @@ export default function ProductDetailPage() {
                       Garhwa Showroom Live WhatsApp Help
                     </span>
                     <h3 className="text-base sm:text-lg font-black text-slate-900">
-                      Direct WhatsApp Assistance & Order: +91 8471152304
+                      Direct WhatsApp Assistance & Order: +91 9471152304 / +91 9608828288
                     </h3>
                     <p className="text-xs text-slate-600 max-w-xl">
                       Have questions about <span className="font-bold text-slate-800">{product.name}</span>? Chat directly with our showroom team for live photos, counter pickup, best price, or same-day delivery.
@@ -660,7 +660,7 @@ export default function ProductDetailPage() {
 
                   <div className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
                     <a
-                      href={`https://wa.me/918471152304?text=${encodeURIComponent(`Hello Lapiez, I want to inquire about / buy: ${product.name} (SKU: ${product.sku}, Price: ₹${priceNum.toLocaleString('en-IN')})`)}`}
+                      href={`https://wa.me/919471152304?text=${encodeURIComponent(`Hello Lapiez, I want to inquire about / buy: ${product.name} (SKU: ${product.sku}, Price: ₹${priceNum.toLocaleString('en-IN')})`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="h-10 px-5 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -673,7 +673,7 @@ export default function ProductDetailPage() {
                       className="h-10 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-2xs"
                     >
                       <Phone className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Call +91 9608828288</span>
+                      <span>Call Showroom (+91 9608828288)</span>
                     </a>
                   </div>
                 </div>
@@ -762,7 +762,7 @@ export default function ProductDetailPage() {
                     </p>
                     <div className="pt-2">
                       <a
-                        href={`https://wa.me/918471152304?text=${encodeURIComponent(`Hello Lapiez, I want to submit feedback / ask about: ${product.name}`)}`}
+                        href={`https://wa.me/919471152304?text=${encodeURIComponent(`Hello Lapiez, I want to submit feedback / ask about: ${product.name}`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white text-xs font-bold transition-all shadow-xs"

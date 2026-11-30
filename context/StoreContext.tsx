@@ -2363,6 +2363,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       status: 'active',
       gstRate: finalProd.gstRate !== undefined ? Number(finalProd.gstRate) : 18,
       hsnCode: finalProd.hsnCode || '8471',
+      stores: finalProd.stores || ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'],
     };
 
     setProducts((prev) => {

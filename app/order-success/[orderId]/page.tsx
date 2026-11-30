@@ -104,7 +104,7 @@ export default function OrderSuccessPage() {
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `🌐 *Order URL:* https://www.lapiez.com/order-success/${order.orderId}\n` +
       `✅ Please confirm and dispatch this order.`;
-    const waNum = getCleanWhatsAppNumber(siteSettings?.whatsapp || '8471152304');
+    const waNum = getCleanWhatsAppNumber(siteSettings?.whatsapp || '9471152304');
     window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(waText)}`, '_blank');
   };
 

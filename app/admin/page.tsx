@@ -34,6 +34,7 @@ import { SecurityManager } from '../../components/admin/SecurityManager';
 import { DeliveryManager } from '../../components/admin/DeliveryManager';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import { BulkSerialNumberInput } from '../../components/admin/BulkSerialNumberInput';
+import { StoreListingSelector } from '../../components/admin/StoreListingSelector';
 import BatchInvoiceModal from '../../components/admin/BatchInvoiceModal';
 
 export default function AdminPage() {
@@ -362,11 +363,13 @@ export default function AdminPage() {
   const [editGstRate, setEditGstRate] = useState<number | string>(18);
   const [editHsnCode, setEditHsnCode] = useState('8471');
   const [editSerialNumber, setEditSerialNumber] = useState('');
+  const [editStores, setEditStores] = useState<string[]>(['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI']);
 
   // New Product Modal State
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
   const [newProductName, setNewProductName] = useState('');
   const [newProductSerialNumber, setNewProductSerialNumber] = useState('');
+  const [newProductStores, setNewProductStores] = useState<string[]>(['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI']);
   const [newProductCategory, setNewProductCategory] = useState<string>('Laptops');
   const [newProductSubcategory, setNewProductSubcategory] = useState<string>('');
   const [newProductBrand, setNewProductBrand] = useState('HP');
@@ -1246,6 +1249,13 @@ export default function AdminPage() {
     setEditGstRate(p.gstRate !== undefined ? Number(p.gstRate) : 18);
     setEditHsnCode(p.hsnCode || '8471');
     setEditSerialNumber(p.serialNumber || '');
+    let initialStores = ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'];
+    if (Array.isArray(p.stores) && p.stores.length > 0) {
+      initialStores = p.stores;
+    } else if (typeof (p as any).stores === 'string' && (p as any).stores.trim()) {
+      initialStores = (p as any).stores.split(',').map((s: string) => s.trim()).filter(Boolean);
+    }
+    setEditStores(initialStores);
     setIsEditProductModalOpen(true);
   };
 
@@ -1286,6 +1296,7 @@ export default function AdminPage() {
       description: editDescription.trim(),
       gstRate: Number(editGstRate) !== undefined && !isNaN(Number(editGstRate)) ? Number(editGstRate) : 18,
       hsnCode: editHsnCode.trim() || '8471',
+      stores: editStores,
       ...(editSerialNumber.trim() ? { serialNumber: editSerialNumber.trim().toUpperCase() } : {}),
     });
     if (success) {
@@ -1425,6 +1436,7 @@ export default function AdminPage() {
       stockQuantity: validStock,
       sku: uniqueSku,
       serialNumber: newProductSerialNumber.trim().toUpperCase(),
+      stores: newProductStores,
       rating: 4.8,
       gstRate: Number(newProductGstRate) !== undefined && !isNaN(Number(newProductGstRate)) ? Number(newProductGstRate) : 18,
       hsnCode: newProductHsnCode.trim() || '8471',
@@ -1444,6 +1456,7 @@ export default function AdminPage() {
       imageInput: newProductImageInput,
       gstRate: newProductGstRate,
       hsnCode: newProductHsnCode,
+      stores: [...newProductStores],
     };
 
     try {
@@ -1503,6 +1516,7 @@ export default function AdminPage() {
     setNewProductImageInput('');
     setNewProductGstRate(18);
     setNewProductHsnCode('8471');
+    setNewProductStores(['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI']);
     setIsSavingProduct(false);
     setIsAddProductOpen(true);
     setIsNewMenuOpen(false);
@@ -6805,6 +6819,26 @@ export default function AdminPage() {
                                               FEATURED
                                             </span>
                                           )}
+                                          {(() => {
+                                            const stList = Array.isArray(product.stores) && product.stores.length > 0
+                                              ? product.stores
+                                              : typeof (product as any).stores === 'string' && (product as any).stores.trim()
+                                                ? (product as any).stores.split(',').map((s: string) => s.trim()).filter(Boolean)
+                                                : ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'];
+                                            const shortList = stList.map((s: string) => s.replace('LAPIEZ_', ''));
+                                            return (
+                                              <span
+                                                className={`px-1.5 py-0.2 rounded font-extrabold text-[9px] border ${
+                                                  stList.length === 3
+                                                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                                                    : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                                }`}
+                                                title={`Store Listings: ${stList.join(', ')}`}
+                                              >
+                                                🏬 {stList.length === 3 ? '3 Stores' : shortList.join(', ')}
+                                              </span>
+                                            );
+                                          })()}
                                         </div>
                                       </div>
                                     </div>
@@ -11677,6 +11711,12 @@ export default function AdminPage() {
                 label="Product Serial Numbers (Add Multiple / Bulk Entry)"
               />
 
+              {/* STORE AVAILABILITY & LISTING LOCATIONS */}
+              <StoreListingSelector
+                selectedStores={newProductStores}
+                onChange={setNewProductStores}
+              />
+
               <div>
                 <label className="font-bold text-gray-700 block mb-1">Product Title *</label>
                 <input
@@ -12162,6 +12202,12 @@ export default function AdminPage() {
                 onChange={setEditSerialNumber}
                 onSyncStock={(count) => setEditStockQuantity(count)}
                 label="Product Serial Numbers (Add Multiple / Bulk Entry)"
+              />
+
+              {/* STORE AVAILABILITY & LISTING LOCATIONS */}
+              <StoreListingSelector
+                selectedStores={editStores}
+                onChange={setEditStores}
               />
 
               <div>

@@ -120,6 +120,7 @@ model Product {
   status        String   @default("active")
   gstRate       Int?     @default(18)
   hsnCode       String?  @default("8471")
+  stores        String?  @default("LAPIEZ_GARHWA,LAPIEZ_RANCHI,LAPIEZ_DELHI")
   deletedAt     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
