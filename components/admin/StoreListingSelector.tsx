@@ -1,8 +1,9 @@
 'use client';
 
 import React from 'react';
-import { Store, Check, Building2, MapPin } from 'lucide-react';
-import { LAPIEZ_STORES, StoreLocation } from '../../data/storeData';
+import { Store, Check, MapPin } from 'lucide-react';
+import { LAPIEZ_STORES } from '../../data/storeData';
+import { useStore } from '../../context/StoreContext';
 
 interface StoreListingSelectorProps {
   selectedStores: string[];
@@ -17,11 +18,12 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
   label = 'Store Listing Locations (Kon-kon se store pe listed hai)',
   helperText = 'Select which Lapiez showroom or regional hubs have this product listed and in-stock.'
 }) => {
-  const allCodes = LAPIEZ_STORES.map(s => s.code);
+  const { stores } = useStore();
+  const activeStores = (stores && stores.length > 0 ? stores : LAPIEZ_STORES).filter(s => s.isActive !== false);
+  const allCodes = activeStores.map(s => s.code);
 
   const toggleStore = (code: string) => {
     if (selectedStores.includes(code)) {
-      // Don't allow unselecting all if you want at least one, or allow it
       const next = selectedStores.filter(c => c !== code);
       onChange(next);
     } else {
@@ -33,8 +35,9 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
     onChange([...allCodes]);
   };
 
-  const handleGarhwaOnly = () => {
-    onChange(['LAPIEZ_GARHWA']);
+  const handlePrimaryOnly = () => {
+    const primary = activeStores.find(s => s.isPrimary) || activeStores[0];
+    if (primary) onChange([primary.code]);
   };
 
   return (
@@ -45,7 +48,7 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
             <Store className="w-3.5 h-3.5 text-[#1A56DB]" />
             <span>{label}</span>
             <span className="ml-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-[#1A56DB]">
-              {selectedStores.length} of {LAPIEZ_STORES.length} Selected
+              {selectedStores.length} of {activeStores.length} Selected
             </span>
           </label>
           {helperText && (
@@ -60,21 +63,21 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
             onClick={handleSelectAll}
             className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors shadow-2xs cursor-pointer"
           >
-            All 3 Stores
+            All {activeStores.length} Stores
           </button>
           <button
             type="button"
-            onClick={handleGarhwaOnly}
+            onClick={handlePrimaryOnly}
             className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors shadow-2xs cursor-pointer"
           >
-            Garhwa Only
+            Main Store Only
           </button>
         </div>
       </div>
 
       {/* Stores Selection Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-        {LAPIEZ_STORES.map((store) => {
+        {activeStores.map((store) => {
           const isSelected = selectedStores.includes(store.code);
 
           return (

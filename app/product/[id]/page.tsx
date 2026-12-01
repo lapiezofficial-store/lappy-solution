@@ -9,7 +9,7 @@ import {
   Check, RefreshCw, Phone, Share2, Award, Zap
 } from 'lucide-react';
 import { Product } from '../../../data/products';
-import { STORE_INFO, getCleanWhatsAppNumber } from '../../../data/storeData';
+import { STORE_INFO, getCleanWhatsAppNumber, getProductStoreLabels } from '../../../data/storeData';
 import { useStore } from '../../../context/StoreContext';
 import { ProductCard } from '../../../components/ProductCard';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
@@ -26,7 +26,7 @@ export default function ProductDetailPage() {
     productId = String(rawId || '').trim();
   }
 
-  const { products, addToCart, toggleWishlist, wishlistIds, showToast, siteSettings } = useStore();
+  const { products, addToCart, toggleWishlist, wishlistIds, showToast, siteSettings, stores } = useStore();
 
   const [dbProduct, setDbProduct] = useState<Product | null>(null);
   const [isFetchingDirect, setIsFetchingDirect] = useState(false);
@@ -256,6 +256,7 @@ export default function ProductDetailPage() {
   ).slice(0, 4);
 
   const isOutOfStock = product.inStock === false || (product.stockQuantity !== undefined && product.stockQuantity !== null && Number(product.stockQuantity) <= 0);
+  const storeLabels = getProductStoreLabels(product, stores);
 
   const handleAddToCart = () => {
     if (isOutOfStock) {
@@ -405,9 +406,11 @@ export default function ProductDetailPage() {
                     <span>Out of Stock</span>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#15803D] bg-green-50 border border-green-200 px-2.5 py-0.5 rounded">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#15803D]" />
-                    <span>In Stock ({product.stockQuantity ?? 1} units)</span>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#15803D] bg-green-50 border border-green-200 px-2.5 py-0.5 rounded flex-wrap">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] shrink-0" />
+                    <span>
+                      In Stock{storeLabels.length > 0 ? ` • ${storeLabels.join(', ')}` : ''} ({product.stockQuantity ?? 1} units)
+                    </span>
                   </div>
                 )}
               </div>

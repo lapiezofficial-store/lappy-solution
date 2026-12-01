@@ -218,3 +218,110 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: 'Failed to update sections' }, { status: 500 });
   }
 }
+
+export async function POST(request: Request) {
+  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    const body = await request.json();
+    const title = String(body.title || '').trim();
+    if (!title) {
+      return NextResponse.json({ error: 'Section title is required' }, { status: 400 });
+    }
+
+    const existingSections = await prisma.homepageSection.findMany({
+      orderBy: { position: 'asc' },
+    });
+
+    const slugBase = title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '') || 'custom_section';
+
+    let sectionKey = body.sectionKey ? String(body.sectionKey).trim() : `custom_${slugBase}_${Date.now().toString(36).slice(-4)}`;
+    if (existingSections.some(s => s.sectionKey === sectionKey)) {
+      if (body.sectionKey) {
+        // Re-activating/updating an existing preset key
+        const productIds = Array.isArray(body.productIds)
+          ? JSON.stringify(body.productIds)
+          : (typeof body.productIds === 'string' ? body.productIds : undefined);
+        const updatedSec = await prisma.homepageSection.update({
+          where: { sectionKey },
+          data: {
+            title,
+            subtitle: body.subtitle !== undefined ? body.subtitle : undefined,
+            badge: body.badge !== undefined ? body.badge : undefined,
+            isVisible: true,
+            ...(productIds !== undefined ? { productIds } : {}),
+          },
+        });
+        const all = await prisma.homepageSection.findMany({ orderBy: { position: 'asc' } });
+        invalidateInitCache();
+        return NextResponse.json({ success: true, section: updatedSec, sections: all });
+      }
+      sectionKey = `${sectionKey}_${Date.now().toString(36).slice(-3)}`;
+    }
+
+    const maxPos = existingSections.reduce((max, s) => Math.max(max, Number(s.position) || 0), 0);
+    const productIdsStr = Array.isArray(body.productIds)
+      ? JSON.stringify(body.productIds)
+      : (typeof body.productIds === 'string' ? body.productIds : '[]');
+
+    const created = await prisma.homepageSection.create({
+      data: {
+        sectionKey,
+        title,
+        subtitle: body.subtitle ? String(body.subtitle).trim() : '',
+        badge: body.badge ? String(body.badge).trim() : '',
+        productIds: productIdsStr,
+        position: typeof body.position === 'number' ? body.position : maxPos + 1,
+        isVisible: body.isVisible !== false,
+      },
+    });
+
+    const sections = await prisma.homepageSection.findMany({
+      orderBy: { position: 'asc' },
+    });
+
+    invalidateInitCache();
+    return NextResponse.json({ success: true, section: created, sections });
+  } catch (error: any) {
+    console.error('Error creating homepage section:', error);
+    return NextResponse.json({ error: error?.message || 'Failed to create section' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    const sectionKey = searchParams.get('sectionKey');
+
+    if (!id && !sectionKey) {
+      return NextResponse.json({ error: 'Missing id or sectionKey' }, { status: 400 });
+    }
+
+    if (id) {
+      await prisma.homepageSection.delete({ where: { id } }).catch(async () => {
+        if (sectionKey) {
+          await prisma.homepageSection.delete({ where: { sectionKey } });
+        } else {
+          // Fallback if id passed was actually sectionKey
+          await prisma.homepageSection.delete({ where: { sectionKey: id } });
+        }
+      });
+    } else if (sectionKey) {
+      await prisma.homepageSection.delete({ where: { sectionKey } });
+    }
+
+    const sections = await prisma.homepageSection.findMany({
+      orderBy: { position: 'asc' },
+    });
+
+    invalidateInitCache();
+    return NextResponse.json({ success: true, sections });
+  } catch (error: any) {
+    console.error('Error deleting homepage section:', error);
+    return NextResponse.json({ error: error?.message || 'Failed to delete section' }, { status: 500 });
+  }
+}

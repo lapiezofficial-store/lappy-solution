@@ -171,7 +171,7 @@ export default function Home() {
 
             {/* Product Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-              {trendingItems.slice(0, 8).map((product) => (
+              {trendingItems.slice(0, 16).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
@@ -201,7 +201,7 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-              {bestsellerItems.slice(0, 8).map((product) => (
+              {bestsellerItems.slice(0, 16).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
@@ -240,7 +240,7 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-              {premiumItems.slice(0, 8).map((product) => (
+              {premiumItems.slice(0, 16).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
@@ -278,7 +278,7 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-              {refItems.slice(0, 8).map((product) => (
+              {refItems.slice(0, 16).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
@@ -312,7 +312,7 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-              {cctvItems.slice(0, 8).map((product) => (
+              {cctvItems.slice(0, 16).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>
@@ -342,12 +342,25 @@ export default function Home() {
       // GENERIC PRODUCT SECTION CREATED/EDITED BY ADMIN
       default: {
         const genericProducts = getSectionProducts(sec, products.slice(0, 8));
+        if (genericProducts.length === 0) return null;
         return (
           <div key={sec.id || sec.sectionKey} className="max-w-7xl mx-auto px-3 sm:px-6">
             <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4.5">
-              <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
-                {sec.title}
-              </h2>
+              <div>
+                {sec.badge && (
+                  <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#1A56DB] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full mb-1">
+                    {sec.badge}
+                  </span>
+                )}
+                <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
+                  {sec.title}
+                </h2>
+                {sec.subtitle && (
+                  <p className="text-xs sm:text-sm text-gray-500 mt-0.5 line-clamp-1">
+                    {sec.subtitle}
+                  </p>
+                )}
+              </div>
 
               <Link
                 href="/shop"
@@ -359,7 +372,7 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-              {genericProducts.slice(0, 8).map((product) => (
+              {genericProducts.slice(0, 16).map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}
             </div>

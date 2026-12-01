@@ -35,6 +35,7 @@ import { DeliveryManager } from '../../components/admin/DeliveryManager';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import { BulkSerialNumberInput } from '../../components/admin/BulkSerialNumberInput';
 import { StoreListingSelector } from '../../components/admin/StoreListingSelector';
+import { StoresManager } from '../../components/admin/StoresManager';
 import BatchInvoiceModal from '../../components/admin/BatchInvoiceModal';
 
 export default function AdminPage() {
@@ -54,8 +55,11 @@ export default function AdminPage() {
     updateHomepageSections,
     updateHomepageSectionDetails,
     updateHomepageSectionProducts,
+    addHomepageSection,
+    deleteHomepageSection,
     resetHomepageSectionsToDefault,
     makeAllHomepageSectionsVisible,
+    stores,
     customPages,
     blogPosts,
     addCustomPage,
@@ -148,7 +152,8 @@ export default function AdminPage() {
     | 'warranty'
     | 'staff'
     | 'security'
-    | 'delivery';
+    | 'delivery'
+    | 'stores';
 
   const [staffSubTab, setStaffSubTab] = useState<'ROSTER' | 'ATTENDANCE' | 'SALARY'>('ROSTER');
   const [riderSubTab, setRiderSubTab] = useState<'all' | 'tracking' | 'payouts' | 'pending'>('all');
@@ -163,7 +168,7 @@ export default function AdminPage() {
       if (tabParam === 'payouts') {
         return 'riders';
       }
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'stores'].includes(tabParam)) {
         return tabParam as AdminTab;
       }
     }
@@ -299,7 +304,7 @@ export default function AdminPage() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'stores'].includes(tabParam)) {
         setActiveTab(tabParam as any);
       }
     }
@@ -1249,7 +1254,8 @@ export default function AdminPage() {
     setEditGstRate(p.gstRate !== undefined ? Number(p.gstRate) : 18);
     setEditHsnCode(p.hsnCode || '8471');
     setEditSerialNumber(p.serialNumber || '');
-    let initialStores = ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'];
+    let initialStores = stores.filter(s => s.isActive !== false).map(s => s.code);
+    if (initialStores.length === 0) initialStores = ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'];
     if (Array.isArray(p.stores) && p.stores.length > 0) {
       initialStores = p.stores;
     } else if (typeof (p as any).stores === 'string' && (p as any).stores.trim()) {
@@ -1516,7 +1522,8 @@ export default function AdminPage() {
     setNewProductImageInput('');
     setNewProductGstRate(18);
     setNewProductHsnCode('8471');
-    setNewProductStores(['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI']);
+    const activeCodes = stores.filter(s => s.isActive !== false).map(s => s.code);
+    setNewProductStores(activeCodes.length > 0 ? activeCodes : ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI']);
     setIsSavingProduct(false);
     setIsAddProductOpen(true);
     setIsNewMenuOpen(false);
@@ -1922,6 +1929,61 @@ export default function AdminPage() {
   const handleSaveSectionProducts = async () => {
     await updateHomepageSectionProducts(managingSectionKey, selectedProductIds);
     setIsManageSectionProductsOpen(false);
+  };
+
+  // Add New Section Modal States
+  const [isAddSectionOpen, setIsAddSectionOpen] = useState(false);
+  const [newSectionTitle, setNewSectionTitle] = useState('');
+  const [newSectionBadge, setNewSectionBadge] = useState('');
+  const [newSectionSubtitle, setNewSectionSubtitle] = useState('');
+  const [newSectionPresetKey, setNewSectionPresetKey] = useState('custom');
+  const [newSectionAutoCategory, setNewSectionAutoCategory] = useState('none');
+  const [isCreatingSection, setIsCreatingSection] = useState(false);
+
+  const handleOpenAddSection = () => {
+    setNewSectionTitle('');
+    setNewSectionBadge('');
+    setNewSectionSubtitle('');
+    setNewSectionPresetKey('custom');
+    setNewSectionAutoCategory('none');
+    setIsAddSectionOpen(true);
+  };
+
+  const handleCreateSectionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSectionTitle.trim()) return;
+    setIsCreatingSection(true);
+    try {
+      let initialProductIds: string[] = [];
+      if (newSectionAutoCategory !== 'none') {
+        initialProductIds = products
+          .filter(p => (p.category || '').toLowerCase() === newSectionAutoCategory.toLowerCase())
+          .slice(0, 8)
+          .map(p => p.id);
+      }
+
+      const created = await addHomepageSection({
+        sectionKey: newSectionPresetKey !== 'custom' ? newSectionPresetKey : undefined,
+        title: newSectionTitle.trim(),
+        badge: newSectionBadge.trim(),
+        subtitle: newSectionSubtitle.trim(),
+        productIds: initialProductIds,
+        isVisible: true,
+      });
+
+      setIsAddSectionOpen(false);
+      if (created && newSectionAutoCategory === 'none' && !['banners', 'categories', 'brands'].includes(created.sectionKey)) {
+        handleOpenManageProducts(created);
+      }
+    } finally {
+      setIsCreatingSection(false);
+    }
+  };
+
+  const handleDeleteSection = async (section: CMSSection) => {
+    if (window.confirm(`Remove section "${section.title}" (${section.sectionKey}) from Homepage Builder? You can re-add it or Reset Layout anytime.`)) {
+      await deleteHomepageSection(section.id || section.sectionKey);
+    }
   };
 
   // Custom Pages Management States
@@ -4066,6 +4128,20 @@ export default function AdminPage() {
                   </button>
 
                   <button
+                    onClick={() => { setActiveTab('stores'); setIsMobileMenuOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'stores' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Store className="w-4 h-4 text-slate-500" />
+                      <span>Store Branches</span>
+                    </div>
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-[#1A56DB]">
+                      {stores.length}
+                    </span>
+                  </button>
+
+                  <button
                     onClick={() => { setActiveTab('leads'); setIsMobileMenuOpen(false); }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'leads' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
                       }`}
@@ -4583,6 +4659,25 @@ export default function AdminPage() {
 
             <div className="px-2 space-y-0.5 pb-4">
               <button
+                onClick={() => setActiveTab('stores')}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'stores'
+                  ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                title="Manage Store Branches (Garhwa, Ranchi, Delhi & New Stores)"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Store className="w-4 h-4 flex-shrink-0 text-[#1A56DB]" />
+                  {!isWpSidebarCollapsed && <span>Store Branches</span>}
+                </div>
+                {!isWpSidebarCollapsed && (
+                  <span className="text-[10px] font-extrabold px-1.5 py-0.2 rounded-full bg-blue-100 text-[#1A56DB]">
+                    {stores.length}
+                  </span>
+                )}
+              </button>
+
+              <button
                 onClick={() => setActiveTab('settings')}
                 className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'settings'
                   ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
@@ -4667,6 +4762,7 @@ export default function AdminPage() {
                 {activeTab === 'pages' && 'CMS Pages'}
                 {activeTab === 'blogs' && 'Tech Blogs'}
                 {activeTab === 'warranty' && 'Warranty Desk'}
+                {activeTab === 'stores' && 'Store Branches'}
                 {activeTab === 'settings' && 'Store Settings'}
                 {activeTab === 'tools' && 'System Tools'}
                 {activeTab === 'bank' && 'Bank Accounts'}
@@ -4706,6 +4802,7 @@ export default function AdminPage() {
                   {activeTab === 'pages' && 'Custom CMS Pages'}
                   {activeTab === 'blogs' && 'Tech Blogs CMS'}
                   {activeTab === 'media' && 'Media Library Assets'}
+                  {activeTab === 'stores' && `Store Branches & Showrooms (${stores.length})`}
                   {activeTab === 'settings' && 'Store & Payment Settings'}
                   {activeTab === 'tools' && 'System Tools, Backups & Diagnostics'}
                   {activeTab === 'warranty' && 'Warranty & RMA Claims Desk'}
@@ -8549,6 +8646,16 @@ export default function AdminPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
+                      onClick={handleOpenAddSection}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                      title="Create a new custom section on the homepage"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Section</span>
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => makeAllHomepageSectionsVisible()}
                       className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                       title="Make all sections visible on storefront"
@@ -8737,6 +8844,16 @@ export default function AdminPage() {
                                   <span>Make Visible</span>
                                 </>
                               )}
+                            </button>
+
+                            {/* Remove / Delete Section */}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSection(section)}
+                              className="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center transition-colors cursor-pointer"
+                              title="Delete / Remove section permanently"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
 
                           </div>
@@ -9589,6 +9706,31 @@ export default function AdminPage() {
             {/* ========================================================= */}
             {activeTab === 'settings' && (
               <form onSubmit={handleSaveSettings} className="space-y-6 max-w-4xl text-xs">
+
+                {/* Quick Store Branches Card in Settings */}
+                <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-[#1A56DB] text-white flex items-center justify-center font-bold shadow-xs">
+                      <Store className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <strong className="block text-sm text-gray-900 font-bold">
+                        Store Branches & Showrooms ({stores.length} Configured)
+                      </strong>
+                      <span className="text-[11px] text-gray-600 block">
+                        Active: <strong className="text-gray-900">{stores.filter(s => s.isActive !== false).map(s => s.city).join(', ')}</strong> • Add/remove stores & edit store details.
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('stores')}
+                    className="px-4 py-2 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 w-fit shadow-xs"
+                  >
+                    <span>Manage Stores</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
 
                 {/* Quick Bank Accounts Card in Settings */}
                 <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
@@ -11455,6 +11597,13 @@ export default function AdminPage() {
               </div>
             )}
 
+            {/* Store Branches & Showrooms Manager Tab */}
+            {activeTab === 'stores' && (
+              <div className="space-y-6">
+                <StoresManager />
+              </div>
+            )}
+
           </div>
         </main>
       </div>
@@ -12995,6 +13144,140 @@ export default function AdminPage() {
       )}
 
       {/* ========================================================= */}
+      {/* MODAL 0: ADD NEW HOMEPAGE SECTION                         */}
+      {/* ========================================================= */}
+      {isAddSectionOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="font-extrabold text-base text-[#111827] flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[#1A56DB]" />
+                  <span>Add New Homepage Section</span>
+                </h3>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Create a new product showcase block on the live storefront homepage.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddSectionOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-900 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateSectionSubmit} className="space-y-3.5 text-xs">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Section Type / Preset</label>
+                <select
+                  value={newSectionPresetKey}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewSectionPresetKey(val);
+                    if (val !== 'custom' && !newSectionTitle) {
+                      const presetTitles: Record<string, string> = {
+                        trending: 'Trending Products',
+                        bestsellers: 'Best Sellers',
+                        premium: 'Premium Segment',
+                        refurbished_laptops: 'Refurbished Laptops & Printers',
+                        cctv_spotlight: 'CCTV Security & Surveillance',
+                        banners: 'Hero Slider Banners',
+                        categories: 'Shop by Category',
+                        brands: 'Top Brands We Deal In',
+                      };
+                      setNewSectionTitle(presetTitles[val] || '');
+                    }
+                  }}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                >
+                  <option value="custom">Custom Product Showcase Section (Recommended)</option>
+                  <option value="trending">Restore Built-in: Trending Products</option>
+                  <option value="bestsellers">Restore Built-in: Best Sellers</option>
+                  <option value="premium">Restore Built-in: Premium Segment</option>
+                  <option value="refurbished_laptops">Restore Built-in: Refurbished Laptops & Printers</option>
+                  <option value="cctv_spotlight">Restore Built-in: CCTV Spotlight</option>
+                  <option value="banners">Restore Built-in: Top Banner Slider</option>
+                  <option value="categories">Restore Built-in: Category Grid</option>
+                  <option value="brands">Restore Built-in: Top Brands Showcase</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Section Title *</label>
+                <input
+                  type="text"
+                  placeholder="e.g. Gaming Laptops, CCTV Combo Deals, Laptop Screens & Spares"
+                  value={newSectionTitle}
+                  onChange={(e) => setNewSectionTitle(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Badge Text (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. NEW ARRIVALS, BEST DEALS"
+                    value={newSectionBadge}
+                    onChange={(e) => setNewSectionBadge(e.target.value)}
+                    className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Auto-Fill from Category (Optional)</label>
+                  <select
+                    value={newSectionAutoCategory}
+                    onChange={(e) => setNewSectionAutoCategory(e.target.value)}
+                    className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                  >
+                    <option value="none">Pick Products Manually (Next Step)</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id || cat.name} value={cat.name}>
+                        Auto-fill: {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Subtitle / Description (Optional)</label>
+                <textarea
+                  rows={2}
+                  placeholder="Short tagline describing this section..."
+                  value={newSectionSubtitle}
+                  onChange={(e) => setNewSectionSubtitle(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsAddSectionOpen(false)}
+                  className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-bold text-xs hover:bg-gray-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingSection}
+                  className="px-5 py-2 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs shadow-xs disabled:opacity-60 cursor-pointer"
+                >
+                  {isCreatingSection ? 'Creating...' : 'Create Section'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
       {/* MODAL 1: EDIT HOMEPAGE SECTION DETAILS                    */}
       {/* ========================================================= */}
       {isEditSectionOpen && (
@@ -13172,15 +13455,17 @@ export default function AdminPage() {
                 <select
                   value={sectionProductCategory}
                   onChange={(e) => setSectionProductCategory(e.target.value)}
-                  className="h-9 px-3 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-800 focus:outline-none focus:border-[#1A56DB] w-full sm:w-48"
+                  className="h-9 px-3 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-800 focus:outline-none focus:border-[#1A56DB] w-full sm:w-52"
                 >
                   <option value="All">All Categories ({products.length})</option>
-                  <option value="Laptops">Laptops</option>
-                  <option value="Computers">Computers & Desktops</option>
-                  <option value="CCTV & Security">CCTV & Security</option>
-                  <option value="Printers">Printers & Inks</option>
-                  <option value="Accessories">Accessories</option>
-                  <option value="Storage & Parts">Storage & Parts</option>
+                  {Array.from(new Set([
+                    ...categories.map(c => c.name),
+                    ...products.map(p => p.category).filter(Boolean)
+                  ])).sort().map((catName) => (
+                    <option key={catName} value={catName}>
+                      {catName}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -13194,11 +13479,12 @@ export default function AdminPage() {
                       const matchName = p.name.toLowerCase().includes(q);
                       const matchBrand = p.brand.toLowerCase().includes(q);
                       const matchSpecs = (p.specs || '').toLowerCase().includes(q);
-                      if (!matchName && !matchBrand && !matchSpecs) return false;
+                      const matchCat = (p.category || '').toLowerCase().includes(q);
+                      if (!matchName && !matchBrand && !matchSpecs && !matchCat) return false;
                     }
                     return true;
                   })
-                  .slice(0, 60)
+                  .slice(0, 150)
                   .map((product) => {
                     const isSelected = selectedProductIds.includes(product.id);
                     return (

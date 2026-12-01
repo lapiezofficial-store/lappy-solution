@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Heart, ShoppingCart, Star, Plus, Minus } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { Product } from '../data/products';
-import { STORE_INFO, getCleanWhatsAppNumber } from '../data/storeData';
+import { STORE_INFO, getCleanWhatsAppNumber, getProductStoreLabels } from '../data/storeData';
 import { useStore } from '../context/StoreContext';
 
 interface ProductCardProps {
@@ -20,11 +20,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     toggleWishlist, 
     wishlistIds,
     siteSettings,
+    stores,
     showToast
   } = useStore();
 
   const isWishlisted = wishlistIds.includes(product.id);
   const isOutOfStock = product.inStock === false || (product.stockQuantity !== undefined && product.stockQuantity !== null && Number(product.stockQuantity) <= 0);
+  const storeLabels = getProductStoreLabels(product, stores);
 
   const cartItem = (cart || []).find(
     (item) => item.product.id === product.id || (product.sku && item.product.sku === product.sku)
@@ -141,16 +143,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             )}
           </div>
 
-          <div className="flex items-center text-[10px] mt-0.5">
+          <div className="flex items-start text-[9.5px] sm:text-[10.5px] mt-1 min-h-[26px] sm:min-h-[18px]">
             {isOutOfStock ? (
               <span className="text-rose-600 font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
-                Out of Stock
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-600 shrink-0" />
+                <span>Out of Stock</span>
               </span>
             ) : (
-              <span className="text-[#15803D] font-medium flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#15803D]" />
-                In Stock
+              <span
+                className="text-[#15803D] font-semibold flex items-start gap-1 min-w-0 leading-tight"
+                title={storeLabels.length > 0 ? `In Stock at: ${storeLabels.join(', ')}` : 'In Stock'}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-[#15803D] shrink-0 mt-1" />
+                <span className="line-clamp-2">
+                  In Stock{storeLabels.length > 0 ? ` • ${storeLabels.join(', ')}` : ''}
+                </span>
               </span>
             )}
           </div>

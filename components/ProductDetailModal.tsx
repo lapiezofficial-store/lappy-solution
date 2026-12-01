@@ -8,7 +8,7 @@ import {
   ShieldCheck, Truck, Store, ExternalLink, Plus, Minus
 } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
-import { STORE_INFO, getCleanWhatsAppNumber } from '../data/storeData';
+import { STORE_INFO, getCleanWhatsAppNumber, getProductStoreLabels } from '../data/storeData';
 import { useStore } from '../context/StoreContext';
 import { SoldByStoreBadge } from './StoreSelectorDrawer';
 
@@ -22,7 +22,8 @@ export const ProductDetailModal: React.FC = () => {
     updateQuantity,
     toggleWishlist, 
     wishlistIds,
-    siteSettings
+    siteSettings,
+    stores
   } = useStore();
 
   const cartItem = selectedProduct ? (cart || []).find(
@@ -66,6 +67,7 @@ export const ProductDetailModal: React.FC = () => {
   const currentImg = activeImage || imagesList[0] || selectedProduct.image || '/images/product-placeholder.svg';
   const isWishlisted = Array.isArray(wishlistIds) && wishlistIds.includes(selectedProduct.id);
   const isOutOfStock = selectedProduct.inStock === false || (selectedProduct.stockQuantity !== undefined && selectedProduct.stockQuantity !== null && Number(selectedProduct.stockQuantity) <= 0);
+  const storeLabels = getProductStoreLabels(selectedProduct, stores);
   const priceNum = Number(selectedProduct.price || 0);
   const mrpNum = Number(selectedProduct.mrp || 0);
 
@@ -153,9 +155,13 @@ export const ProductDetailModal: React.FC = () => {
                   {selectedProduct.brand} • {selectedProduct.category}
                 </span>
                 <div className="flex items-center gap-2">
-                  {isOutOfStock && (
+                  {isOutOfStock ? (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
                       OUT OF STOCK
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      In Stock{storeLabels.length > 0 ? ` • ${storeLabels.join(', ')}` : ''}
                     </span>
                   )}
                 </div>

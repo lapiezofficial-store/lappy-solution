@@ -5,6 +5,7 @@ import { PRODUCTS } from '@/data/products';
 import { INITIAL_COUPONS } from '@/data/coupons';
 import { INITIAL_BANNERS, decodeBannerConfig } from '@/data/banners';
 import { getDeliverySettings } from '@/lib/deliveryService';
+import { LAPIEZ_STORES } from '@/data/storeData';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -110,6 +111,7 @@ export async function GET(request: Request) {
       blogPosts,
       dbCoupons,
       deliveryRatesRecord,
+      storesRecord,
     ] = await Promise.all([
       prisma.siteSettings.findUnique({ where: { id: 'default' } }).catch(() => null),
       prisma.paymentSettings.findUnique({ where: { id: 'default' } }).catch(() => null),
@@ -125,6 +127,7 @@ export async function GET(request: Request) {
       prisma.blogPost.findMany({ where: { status: 'published' }, orderBy: { createdAt: 'desc' } }).catch(() => []),
       prisma.coupon.findMany({ where: { isActive: true }, orderBy: { createdAt: 'desc' } }).catch(() => []),
       prisma.customPage.findUnique({ where: { slug: '_system_delivery_rates' } }).catch(() => null),
+      prisma.customPage.findUnique({ where: { slug: '_system_stores_config' } }).catch(() => null),
     ]);
 
     // Format sanitized Site Settings (Explicit allowlist - strictly no passwords)
@@ -248,11 +251,22 @@ export async function GET(request: Request) {
       resolvedDeliverySettings = getDeliverySettings();
     }
 
+    let resolvedStores = LAPIEZ_STORES;
+    if (storesRecord?.content) {
+      try {
+        const parsedStores = JSON.parse(storesRecord.content);
+        if (Array.isArray(parsedStores) && parsedStores.length > 0) {
+          resolvedStores = parsedStores;
+        }
+      } catch (e) { }
+    }
+
     const payload = {
       siteSettings: cleanSiteSettings,
       paymentSettings: cleanPaymentSettings,
       themeSettings: themeSettings || null,
       deliverySettings: resolvedDeliverySettings,
+      stores: resolvedStores,
       banners: effectiveBanners,
       homepageSections: homepageSections || [],
       categories: categoriesTree,
@@ -290,6 +304,7 @@ export async function GET(request: Request) {
         paymentSettings: null,
         themeSettings: null,
         deliverySettings: getDeliverySettings(),
+        stores: LAPIEZ_STORES,
         banners: INITIAL_BANNERS,
         homepageSections: [],
         categories: CATEGORIES,

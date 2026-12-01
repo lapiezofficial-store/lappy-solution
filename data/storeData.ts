@@ -49,8 +49,12 @@ export interface StoreLocation {
   address: string;
   pincode: string;
   phone: string;
+  whatsapp?: string;
+  timings?: string;
+  mapsUrl?: string;
   badge: string;
   isPrimary?: boolean;
+  isActive?: boolean;
 }
 
 export const LAPIEZ_STORES: StoreLocation[] = [
@@ -63,8 +67,11 @@ export const LAPIEZ_STORES: StoreLocation[] = [
     address: 'Chiniya Rd, Bishunpur, Opp G P Plaza, Garhwa',
     pincode: '822114',
     phone: '+91 9471152304 / +91 9608828288',
+    whatsapp: '919471152304',
+    timings: 'Mon - Sat: 10:00 AM - 8:30 PM',
     badge: 'Main Showroom & Warehouse',
-    isPrimary: true
+    isPrimary: true,
+    isActive: true
   },
   {
     id: 'ranchi',
@@ -75,7 +82,10 @@ export const LAPIEZ_STORES: StoreLocation[] = [
     address: 'Main Road / Lalpur, Ranchi',
     pincode: '834001',
     phone: '+91 9471152304',
-    badge: 'Regional Fulfillment Center'
+    whatsapp: '919471152304',
+    timings: 'Mon - Sat: 10:00 AM - 8:00 PM',
+    badge: 'Regional Fulfillment Center',
+    isActive: true
   },
   {
     id: 'delhi',
@@ -86,9 +96,70 @@ export const LAPIEZ_STORES: StoreLocation[] = [
     address: 'Nehru Place / South Delhi, New Delhi',
     pincode: '110019',
     phone: '+91 9471152304',
-    badge: 'Corporate Procurement Hub'
+    whatsapp: '919471152304',
+    timings: 'Mon - Sat: 10:30 AM - 7:30 PM',
+    badge: 'Corporate Procurement Hub',
+    isActive: true
   }
 ];
+
+/**
+ * Resolve normalized store codes/IDs from a product into human-readable store city/branch labels
+ * (e.g. ["Garhwa", "Ranchi", "Delhi"]).
+ */
+export function getProductStoreLabels(
+  product?: { stores?: string[] | string | null } | null,
+  availableStoresList?: StoreLocation[]
+): string[] {
+  const catalogStores = (availableStoresList && availableStoresList.length > 0
+    ? availableStoresList
+    : LAPIEZ_STORES
+  ).filter(s => s.isActive !== false);
+
+  let rawCodes: string[] = [];
+  const raw = product?.stores;
+  if (Array.isArray(raw)) {
+    rawCodes = raw.map(s => String(s).trim()).filter(Boolean);
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        rawCodes = parsed.map(s => String(s).trim()).filter(Boolean);
+      } else {
+        rawCodes = raw.split(',').map(s => s.trim()).filter(Boolean);
+      }
+    } catch {
+      rawCodes = raw.split(',').map(s => s.trim()).filter(Boolean);
+    }
+  } else if (raw === undefined || raw === null) {
+    // Default fallback when product has no explicit store restriction yet
+    return catalogStores.map(s => s.city || s.name);
+  }
+
+  if (rawCodes.length === 0) {
+    return [];
+  }
+
+  const labels: string[] = [];
+  for (const code of rawCodes) {
+    const normalized = code.toLowerCase();
+    const matched = catalogStores.find(
+      s =>
+        s.code.toLowerCase() === normalized ||
+        s.id.toLowerCase() === normalized ||
+        s.city.toLowerCase() === normalized ||
+        s.name.toLowerCase() === normalized
+    );
+    const label = matched
+      ? matched.city || matched.name
+      : code.replace(/^LAPIEZ_/i, '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    if (label && !labels.includes(label)) {
+      labels.push(label);
+    }
+  }
+
+  return labels;
+}
 
 /**
  * Standardize and clean WhatsApp number into strict international digits (91XXXXXXXXXX)

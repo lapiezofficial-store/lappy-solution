@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Check, Store, MapPin, Phone, ShieldCheck, ChevronRight } from 'lucide-react';
+import { X, Check, Store, Phone, ShieldCheck, ChevronRight } from 'lucide-react';
 import { LAPIEZ_STORES, StoreLocation } from '../data/storeData';
+import { useStore } from '../context/StoreContext';
 
 interface StoreSelectorDrawerProps {
   isOpen: boolean;
@@ -19,12 +20,17 @@ export const StoreSelectorDrawer: React.FC<StoreSelectorDrawerProps> = ({
   onSelectStore,
   availableStores
 }) => {
+  const { stores: contextStores } = useStore();
+  const activeStores = (contextStores && contextStores.length > 0 ? contextStores : LAPIEZ_STORES).filter(
+    s => s.isActive !== false
+  );
+
   const [activeStoreId, setActiveStoreId] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('ls_selected_store');
       if (saved) return saved;
     }
-    return selectedStoreId || 'garhwa';
+    return selectedStoreId || activeStores[0]?.id || 'garhwa';
   });
 
   useEffect(() => {
@@ -86,9 +92,9 @@ export const StoreSelectorDrawer: React.FC<StoreSelectorDrawerProps> = ({
             </button>
           </div>
 
-          {/* Store Options List (Garhwa, Ranchi, Delhi) */}
+          {/* Store Options List */}
           <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
-            {LAPIEZ_STORES.map((store) => {
+            {activeStores.map((store) => {
               const isSelected = activeStoreId === store.id;
               const isListed = !availableStores || availableStores.length === 0 || 
                 availableStores.includes(store.code) || 
@@ -186,7 +192,13 @@ export const SoldByStoreBadge: React.FC<{
   availableStores?: string[];
   onOpenStoreSelector?: () => void;
 }> = ({ className = '', product, availableStores, onOpenStoreSelector }) => {
-  const [selectedStore, setSelectedStore] = useState<StoreLocation>(LAPIEZ_STORES[0]);
+  const { stores: contextStores } = useStore();
+  const activeStores = React.useMemo(
+    () => (contextStores && contextStores.length > 0 ? contextStores : LAPIEZ_STORES).filter(s => s.isActive !== false),
+    [contextStores]
+  );
+
+  const [selectedStore, setSelectedStore] = useState<StoreLocation>(activeStores[0] || LAPIEZ_STORES[0]);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Normalize product stores list
@@ -200,19 +212,19 @@ export const SoldByStoreBadge: React.FC<{
       } catch (e) {}
       return product.stores.split(',').map((s: string) => s.trim()).filter(Boolean);
     }
-    // Default to all 3 stores if not explicitly restricted
-    return LAPIEZ_STORES.map(s => s.code);
-  }, [availableStores, product?.stores]);
+    // Default to all active stores if not explicitly restricted
+    return activeStores.map(s => s.code);
+  }, [availableStores, product?.stores, activeStores]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('ls_selected_store');
       if (saved) {
-        const found = LAPIEZ_STORES.find(s => s.id === saved || s.code === saved);
+        const found = activeStores.find(s => s.id === saved || s.code === saved);
         if (found) setSelectedStore(found);
       }
     }
-  }, []);
+  }, [activeStores]);
 
   // Determine active display store (prefer selected store if listed, otherwise first listed store)
   const displayStore = React.useMemo(() => {
@@ -220,9 +232,9 @@ export const SoldByStoreBadge: React.FC<{
       code => code === selectedStore.code || code === selectedStore.id || code.toLowerCase().includes(selectedStore.city.toLowerCase())
     );
     if (isSelectedListed) return selectedStore;
-    const firstMatch = LAPIEZ_STORES.find(s => productStores.some(c => c === s.code || c === s.id || c.toLowerCase().includes(s.city.toLowerCase())));
-    return firstMatch || selectedStore;
-  }, [productStores, selectedStore]);
+    const firstMatch = activeStores.find(s => productStores.some(c => c === s.code || c === s.id || c.toLowerCase().includes(s.city.toLowerCase())));
+    return firstMatch || activeStores[0] || selectedStore;
+  }, [productStores, selectedStore, activeStores]);
 
   const otherCount = Math.max(0, productStores.length - 1);
 

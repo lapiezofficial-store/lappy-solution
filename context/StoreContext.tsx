@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { Product } from '../data/products';
-import { STORE_INFO, INITIAL_ORDERS, INITIAL_LEADS } from '../data/storeData';
+import { STORE_INFO, INITIAL_ORDERS, INITIAL_LEADS, LAPIEZ_STORES, StoreLocation } from '../data/storeData';
 import { CartItem } from '../components/CartDrawer';
 import {
   Invoice,
@@ -302,8 +302,15 @@ interface StoreContextType {
   updateHomepageSections: (sections: CMSSection[]) => Promise<void>;
   updateHomepageSectionDetails: (sectionKey: string, details: Partial<CMSSection>) => Promise<void>;
   updateHomepageSectionProducts: (sectionKey: string, productIds: string[]) => Promise<void>;
+  addHomepageSection: (section: Partial<CMSSection>) => Promise<CMSSection | null>;
+  deleteHomepageSection: (idOrKey: string) => Promise<boolean>;
   resetHomepageSectionsToDefault: () => Promise<void>;
   makeAllHomepageSectionsVisible: () => Promise<void>;
+  stores: StoreLocation[];
+  addStore: (store: Partial<StoreLocation>) => Promise<StoreLocation | null>;
+  updateStore: (id: string, updates: Partial<StoreLocation>) => Promise<boolean>;
+  deleteStore: (id: string) => Promise<boolean>;
+  resetStoresToDefault: () => Promise<boolean>;
   addCustomPage: (page: Partial<CMSCustomPage>) => Promise<CMSCustomPage>;
   editCustomPage: (page: CMSCustomPage) => Promise<void>;
   deleteCustomPage: (id: string) => Promise<void>;
@@ -710,6 +717,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return DEFAULT_PAYMENT_METHODS_CONFIG;
   });
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(DEFAULT_BANK_ACCOUNTS);
+  const [stores, setStores] = useState<StoreLocation[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('ls_stores_config');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch (e) { }
+    }
+    return LAPIEZ_STORES;
+  });
   const [banners, setBanners] = useState<CMSBanner[]>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -1208,6 +1227,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             } catch (e) { }
           }
 
+          // 2c. Store Branches
+          if (initData.stores && Array.isArray(initData.stores) && initData.stores.length > 0) {
+            setStores((prev) => {
+              if (prev && JSON.stringify(prev) === JSON.stringify(initData.stores)) return prev;
+              try {
+                localStorage.setItem('ls_stores_config', JSON.stringify(initData.stores));
+              } catch (e) { }
+              return initData.stores;
+            });
+          }
+
           // 3. Banners
           if (initData.banners && Array.isArray(initData.banners) && initData.banners.length > 0) {
             setBanners((prev) => {
@@ -1226,7 +1256,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           // 4. Homepage Sections
           if (initData.homepageSections && Array.isArray(initData.homepageSections) && initData.homepageSections.length > 0) {
             setHomepageSections((prev) => {
-              if (prev && prev.length === initData.homepageSections.length && prev.every((s: any, i: number) => s.id === initData.homepageSections[i]?.id && s.title === initData.homepageSections[i]?.title)) {
+              if (prev && JSON.stringify(prev) === JSON.stringify(initData.homepageSections)) {
                 return prev;
               }
               try {
@@ -2960,6 +2990,158 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const addHomepageSection = async (section: Partial<CMSSection>): Promise<CMSSection | null> => {
+    try {
+      const res = await adminFetch('/api/cms/homepage-sections', {
+        method: 'POST',
+        body: JSON.stringify(section),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.sections) {
+        setHomepageSections(data.sections);
+        try { localStorage.setItem('ls_homepage_sections', JSON.stringify(data.sections)); } catch (e) { }
+        broadcastCmsUpdate('homepage_sections');
+        showToast(`Section "${section.title}" added!`);
+        return data.section || null;
+      } else {
+        showToast(data?.error || 'Failed to add homepage section');
+        return null;
+      }
+    } catch (e) {
+      console.error('Failed to add homepage section:', e);
+      showToast('Error adding homepage section');
+      return null;
+    }
+  };
+
+  const deleteHomepageSection = async (idOrKey: string): Promise<boolean> => {
+    const prevSections = homepageSections;
+    const optimistic = prevSections.filter(s => s.id !== idOrKey && s.sectionKey !== idOrKey);
+    setHomepageSections(optimistic);
+    try { localStorage.setItem('ls_homepage_sections', JSON.stringify(optimistic)); } catch (e) { }
+
+    try {
+      const matched = prevSections.find(s => s.id === idOrKey || s.sectionKey === idOrKey);
+      const query = matched?.id
+        ? `id=${encodeURIComponent(matched.id)}&sectionKey=${encodeURIComponent(matched.sectionKey)}`
+        : `sectionKey=${encodeURIComponent(idOrKey)}`;
+      const res = await adminFetch(`/api/cms/homepage-sections?${query}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.sections)) {
+        setHomepageSections(data.sections);
+        try { localStorage.setItem('ls_homepage_sections', JSON.stringify(data.sections)); } catch (e) { }
+        broadcastCmsUpdate('homepage_sections');
+        showToast('Section removed from homepage!');
+        return true;
+      } else {
+        setHomepageSections(prevSections);
+        try { localStorage.setItem('ls_homepage_sections', JSON.stringify(prevSections)); } catch (e) { }
+        showToast(data?.error || 'Failed to delete section');
+        return false;
+      }
+    } catch (e) {
+      console.error('Failed to delete section:', e);
+      setHomepageSections(prevSections);
+      try { localStorage.setItem('ls_homepage_sections', JSON.stringify(prevSections)); } catch (e) { }
+      showToast('Error removing section');
+      return false;
+    }
+  };
+
+  const addStore = async (store: Partial<StoreLocation>): Promise<StoreLocation | null> => {
+    try {
+      const res = await adminFetch('/api/cms/stores', {
+        method: 'POST',
+        body: JSON.stringify(store),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.stores)) {
+        setStores(data.stores);
+        try { localStorage.setItem('ls_stores_config', JSON.stringify(data.stores)); } catch (e) { }
+        broadcastCmsUpdate('stores');
+        showToast(`Store "${store.name || store.city}" added!`);
+        return data.store || null;
+      } else {
+        showToast(data?.error || 'Failed to add store');
+        return null;
+      }
+    } catch (e) {
+      console.error('Failed to add store:', e);
+      showToast('Error adding store');
+      return null;
+    }
+  };
+
+  const updateStore = async (id: string, updates: Partial<StoreLocation>): Promise<boolean> => {
+    try {
+      const res = await adminFetch('/api/cms/stores', {
+        method: 'PUT',
+        body: JSON.stringify({ id, store: updates }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.stores)) {
+        setStores(data.stores);
+        try { localStorage.setItem('ls_stores_config', JSON.stringify(data.stores)); } catch (e) { }
+        broadcastCmsUpdate('stores');
+        showToast('Store details updated!');
+        return true;
+      } else {
+        showToast(data?.error || 'Failed to update store');
+        return false;
+      }
+    } catch (e) {
+      console.error('Failed to update store:', e);
+      showToast('Error updating store');
+      return false;
+    }
+  };
+
+  const deleteStore = async (id: string): Promise<boolean> => {
+    try {
+      const res = await adminFetch(`/api/cms/stores?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.stores)) {
+        setStores(data.stores);
+        try { localStorage.setItem('ls_stores_config', JSON.stringify(data.stores)); } catch (e) { }
+        broadcastCmsUpdate('stores');
+        showToast('Store removed!');
+        return true;
+      } else {
+        showToast(data?.error || 'Failed to delete store');
+        return false;
+      }
+    } catch (e) {
+      console.error('Failed to delete store:', e);
+      showToast('Error removing store');
+      return false;
+    }
+  };
+
+  const resetStoresToDefault = async (): Promise<boolean> => {
+    try {
+      const res = await adminFetch('/api/cms/stores', {
+        method: 'PUT',
+        body: JSON.stringify({ resetToDefaults: true }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && Array.isArray(data?.stores)) {
+        setStores(data.stores);
+        try { localStorage.setItem('ls_stores_config', JSON.stringify(data.stores)); } catch (e) { }
+        broadcastCmsUpdate('stores');
+        showToast('Stores reset to Garhwa, Ranchi & Delhi defaults!');
+        return true;
+      }
+      return false;
+    } catch (e) {
+      console.error('Failed to reset stores:', e);
+      return false;
+    }
+  };
+
   const addCustomPage = async (page: Partial<CMSCustomPage>): Promise<CMSCustomPage> => {
     try {
       const res = await adminFetch('/api/cms/pages', {
@@ -3876,8 +4058,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateHomepageSections,
         updateHomepageSectionDetails,
         updateHomepageSectionProducts,
+        addHomepageSection,
+        deleteHomepageSection,
         resetHomepageSectionsToDefault,
         makeAllHomepageSectionsVisible,
+        stores,
+        addStore,
+        updateStore,
+        deleteStore,
+        resetStoresToDefault,
         addCustomPage,
         editCustomPage,
         deleteCustomPage,
