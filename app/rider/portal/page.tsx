@@ -55,8 +55,12 @@ export default function RiderPortalPage() {
       setBankAccountNo(parsed.bankAccountNo || '');
       setBankIfsc(parsed.bankIfsc || '');
 
+      const token = localStorage.getItem('lapiez-rider-token');
       // Fetch Payout History
-      fetch(`/api/admin/payouts?riderId=${parsed.id}`)
+      fetch(`/api/admin/payouts?riderId=${parsed.id}`, {
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      })
         .then((res) => res.json())
         .then((data) => {
           if (Array.isArray(data)) setPayouts(data);
@@ -74,9 +78,15 @@ export default function RiderPortalPage() {
 
     try {
       setIsSavingBank(true);
+      const token = localStorage.getItem('lapiez-rider-token');
       const res = await fetch(`/api/admin/riders/${rider.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           bankUpi: bankUpi.trim(),
           bankAccountNo: bankAccountNo.trim(),

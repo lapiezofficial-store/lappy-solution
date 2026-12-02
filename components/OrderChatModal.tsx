@@ -137,9 +137,23 @@ export default function OrderChatModal({
 
     try {
       setSending(true);
+      const authHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      if (typeof window !== 'undefined') {
+        if (currentUserType === 'RIDER') {
+          const rToken = localStorage.getItem('lapiez-rider-token');
+          if (rToken) authHeaders['Authorization'] = `Bearer ${rToken}`;
+        } else if (currentUserType === 'ADMIN') {
+          const aToken = localStorage.getItem('ls_admin_token');
+          if (aToken) authHeaders['x-admin-token'] = aToken;
+        }
+      }
       const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: authHeaders,
         body: JSON.stringify({
           senderType: currentUserType,
           senderName: currentUserName,

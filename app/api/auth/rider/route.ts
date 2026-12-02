@@ -1,19 +1,41 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-
-const JWT_SECRET = process.env.JWT_SECRET || process.env.ADMIN_SESSION_SECRET || 'lapiez-rider-secret-key-2026';
+import {
+  MAX_PASSWORD_LENGTH,
+  getClientIp,
+  isSameOriginRequest,
+  csrfForbiddenResponse,
+  checkRateLimit,
+  recordRateLimitFailure,
+  clearRateLimit,
+  rateLimitErrorResponse,
+  signRiderToken,
+  riderSessionCookie,
+} from '@/lib/security';
 
 export async function POST(req: Request) {
-  try {
-    const { phone, password } = await req.json();
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
 
-    if (!phone || !password) {
-      return NextResponse.json({ error: 'Phone and password are required' }, { status: 400 });
+  const clientIp = getClientIp(req);
+  const rateKey = `rider-login:${clientIp}`;
+  const preLimit = await checkRateLimit(rateKey, 6, 15 * 60 * 1000, true);
+  if (preLimit.isBlocked) {
+    return rateLimitErrorResponse(preLimit.retryAfterSeconds);
+  }
+
+  try {
+    const body = await req.json().catch(() => null);
+    const phone = typeof body?.phone === 'string' ? body.phone : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+
+    if (!phone || !password || password.length > MAX_PASSWORD_LENGTH) {
+      return NextResponse.json({ error: 'Phone/Rider ID and valid password are required.' }, { status: 400 });
     }
 
-    const input = (phone || '').trim();
+    const input = phone.trim();
     const digitsOnly = input.replace(/\D/g, '');
     const clean10 = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
 
@@ -21,12 +43,14 @@ export async function POST(req: Request) {
       where: {
         OR: [
           { riderCode: input.toUpperCase() },
-          ...(clean10 ? [
-            { phone: clean10 },
-            { phone: `0${clean10}` },
-            { phone: `+91${clean10}` },
-            { phone: `91${clean10}` },
-          ] : []),
+          ...(clean10
+            ? [
+                { phone: clean10 },
+                { phone: `0${clean10}` },
+                { phone: `+91${clean10}` },
+                { phone: `91${clean10}` },
+              ]
+            : []),
           ...(digitsOnly ? [{ phone: digitsOnly }] : []),
           { phone: input },
         ],
@@ -34,46 +58,55 @@ export async function POST(req: Request) {
     });
 
     if (!rider) {
-      return NextResponse.json({ error: 'Rider nahi mila! Check phone number ya register karein.' }, { status: 404 });
+      const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+      if (fail.attempts >= 6) return rateLimitErrorResponse(fail.retryAfterSeconds);
+      return NextResponse.json({ error: 'Invalid Rider ID/Phone or password.' }, { status: 401 });
     }
 
-    // 1. Check Approval Status
+    // Verify password BEFORE exposing approval/block state
+    const isValid = await bcrypt.compare(password, rider.password);
+    if (!isValid) {
+      const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+      if (fail.attempts >= 6) return rateLimitErrorResponse(fail.retryAfterSeconds);
+      return NextResponse.json({ error: 'Invalid Rider ID/Phone or password.' }, { status: 401 });
+    }
+
+    await clearRateLimit(rateKey, true);
+
     if (rider.approvalStatus === 'PENDING') {
-      return NextResponse.json({ 
-        error: 'Aapka account verification pending hai. Lapiez Showroom Staff ya Admin verify aur approve karenge, jiske baad aap login kar sakenge.',
-        status: 'PENDING',
-        riderCode: rider.riderCode,
-      }, { status: 403 });
+      return NextResponse.json(
+        {
+          error:
+            'Aapka account verification pending hai. Lapiez Showroom Manager ya Admin approve karenge, jiske baad aap login kar sakenge.',
+          status: 'PENDING',
+          riderCode: rider.riderCode,
+        },
+        { status: 403 }
+      );
     }
 
     if (rider.approvalStatus === 'REJECTED') {
-      return NextResponse.json({ 
-        error: `Aapka registration reject ho chuka hai: ${rider.rejectionReason || 'Showroom counter team se sampark karein.'}`,
-        status: 'REJECTED',
-      }, { status: 403 });
+      return NextResponse.json(
+        {
+          error: `Aapka registration reject ho chuka hai: ${rider.rejectionReason || 'Showroom team se sampark karein.'}`,
+          status: 'REJECTED',
+        },
+        { status: 403 }
+      );
     }
 
-    // 2. Check Block Status
     if (rider.isBlocked) {
-      return NextResponse.json({ 
-        error: `Aapka account Admin dwara block kar diya gaya hai. ${rider.blockReason ? `Karan: ${rider.blockReason}` : ''}` 
-      }, { status: 403 });
+      return NextResponse.json(
+        {
+          error: `Aapka account block kar diya gaya hai. ${rider.blockReason ? `Karan: ${rider.blockReason}` : ''}`,
+        },
+        { status: 403 }
+      );
     }
 
-    // 3. Password Verification
-    const isValid = await bcrypt.compare(password, rider.password);
-    if (!isValid) {
-      return NextResponse.json({ error: 'Galat password. Kripya sahi password dalein.' }, { status: 401 });
-    }
+    const token = signRiderToken({ id: rider.id, phone: rider.phone });
 
-    // 4. Generate JWT Token
-    const token = jwt.sign(
-      { id: rider.id, phone: rider.phone, role: 'RIDER' },
-      JWT_SECRET,
-      { expiresIn: '30d' }
-    );
-
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       token,
       rider: {
@@ -94,8 +127,16 @@ export async function POST(req: Request) {
         bankUpi: rider.bankUpi,
       },
     });
-  } catch (error: any) {
+    response.cookies.set(riderSessionCookie.name, token, riderSessionCookie.options);
+    return response;
+  } catch (error) {
     console.error('Rider login error:', error);
-    return NextResponse.json({ error: 'Server error: ' + (error.message || 'Unknown') }, { status: 500 });
+    return NextResponse.json({ error: 'Authentication failed.' }, { status: 500 });
   }
+}
+
+export async function DELETE() {
+  const response = NextResponse.json({ success: true });
+  response.cookies.set(riderSessionCookie.name, '', { ...riderSessionCookie.options, maxAge: 0 });
+  return response;
 }

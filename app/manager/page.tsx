@@ -48,6 +48,7 @@ export default function MainManagerPortalPage() {
   const [showPass, setShowPass] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const loginGuard = React.useRef(false);
 
   // Dashboard State
   const [activeTab, setActiveTab] = useState<ManagerTab>('overview');
@@ -146,24 +147,45 @@ export default function MainManagerPortalPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loginGuard.current || isLoggingIn) return;
+    if ((loginMode === 'account' && password.length > 128) || (loginMode === 'passkey' && passkey.length > 128)) {
+      setLoginError('Password exceeds maximum allowed length.');
+      return;
+    }
+    loginGuard.current = true;
     setLoginError('');
     setIsLoggingIn(true);
     try {
       const payload =
         loginMode === 'account'
-          ? { identifier: identifier.trim(), password: password.trim() }
-          : { pin: passkey.trim(), managerName: 'Main Manager' };
+          ? { identifier: identifier.trim(), password }
+          : { pin: passkey, managerName: 'Main Manager' };
 
       const res = await fetch('/api/manager/auth', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'include',
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setLoginError(data.error || 'Login failed. Credentials check karein.');
+      const data = await res.json().catch(() => null);
+      if (res.status === 429) {
+        const retryAfter = Math.max(1, Number(res.headers.get('Retry-After')) || 30);
+        setLoginError(`Too many attempts. Please wait ${retryAfter}s.`);
+        setPassword('');
+        setPasskey('');
         return;
       }
+      if (!res.ok || !data?.success) {
+        setLoginError(data?.error || 'Login failed. Credentials check karein.');
+        setPassword('');
+        setPasskey('');
+        return;
+      }
+      setPassword('');
+      setPasskey('');
       setIsAuthenticated(true);
       setManagerName(data.staffName || 'Main Manager');
       setManagerCode(data.staffCode || 'MANAGER');
@@ -171,6 +193,7 @@ export default function MainManagerPortalPage() {
     } catch {
       setLoginError('Network error. Dobara try karein.');
     } finally {
+      loginGuard.current = false;
       setIsLoggingIn(false);
     }
   };

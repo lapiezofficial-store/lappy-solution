@@ -6,6 +6,16 @@ import {
   staffSessionCookie,
   hasStaffOrAdminSession,
 } from '@/lib/staffAuth';
+import {
+  MAX_PASSWORD_LENGTH,
+  getClientIp,
+  isSameOriginRequest,
+  csrfForbiddenResponse,
+  checkRateLimit,
+  recordRateLimitFailure,
+  clearRateLimit,
+  rateLimitErrorResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,17 +37,36 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
+
+  const clientIp = getClientIp(request);
+  const rateKey = `staff-login:${clientIp}`;
+  const preLimit = await checkRateLimit(rateKey, 6, 15 * 60 * 1000, true);
+  if (preLimit.isBlocked) {
+    return rateLimitErrorResponse(preLimit.retryAfterSeconds);
+  }
+
   try {
     const body = await request.json().catch(() => null);
-    const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
-    const password = typeof body?.password === 'string' ? body.password.trim() : '';
+    const identifier = typeof body?.identifier === 'string' ? body.identifier.trim().slice(0, 128) : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      return NextResponse.json({ error: 'Password is too long.' }, { status: 400 });
+    }
 
     // 1. Individual Staff ID / Phone + Password login
     if (identifier && password) {
       const check = await verifyStaffCredentials(identifier, password);
       if (!check.ok || !check.staff) {
-        return NextResponse.json({ error: check.error || 'Invalid Staff ID or Password' }, { status: 401 });
+        const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+        if (fail.attempts >= 6) return rateLimitErrorResponse(fail.retryAfterSeconds);
+        return NextResponse.json({ error: check.error || 'Invalid Staff ID or Password.' }, { status: 401 });
       }
+
+      await clearRateLimit(rateKey, true);
 
       const token = createStaffSession(check.staff.name, {
         staffId: check.staff.id,
@@ -61,20 +90,25 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
-    // 2. Fallback Counter PIN / Master Key login
-    const pin = typeof body?.pin === 'string' ? body.pin.trim() : '';
-    const staffName = typeof body?.staffName === 'string' && body.staffName.trim()
-      ? body.staffName.trim()
-      : 'Counter Staff';
+    // 2. Fallback Counter PIN login
+    const pin = typeof body?.pin === 'string' ? body.pin : '';
+    const staffName =
+      typeof body?.staffName === 'string' && body.staffName.trim()
+        ? body.staffName.trim().slice(0, 80)
+        : 'Counter Staff';
 
-    if (!pin) {
+    if (!pin || pin.length > MAX_PASSWORD_LENGTH) {
       return NextResponse.json({ error: 'Staff ID/Phone & Password ya Counter PIN dalein.' }, { status: 400 });
     }
 
     const isValid = await verifyStaffPin(pin);
     if (!isValid) {
-      return NextResponse.json({ error: 'Incorrect Staff credentials.' }, { status: 401 });
+      const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+      if (fail.attempts >= 6) return rateLimitErrorResponse(fail.retryAfterSeconds);
+      return NextResponse.json({ error: 'Invalid staff credentials.' }, { status: 401 });
     }
+
+    await clearRateLimit(rateKey, true);
 
     const token = createStaffSession(staffName, {
       staffCode: 'PIN-DESK',
@@ -95,13 +129,16 @@ export async function POST(request: NextRequest) {
     response.cookies.set(staffSessionCookie.name, token, staffSessionCookie.options);
     return response;
   } catch (error) {
-    console.error('Staff auth error:', error);
-    return NextResponse.json({ error: 'Authentication failed' }, { status: 500 });
+    console.error('Staff login error:', error);
+    return NextResponse.json({ error: 'Staff authentication failed.' }, { status: 500 });
   }
 }
 
 export async function DELETE() {
-  const response = NextResponse.json({ success: true, message: 'Logged out successfully' });
-  response.cookies.delete(staffSessionCookie.name);
+  const response = NextResponse.json({ success: true });
+  response.cookies.set(staffSessionCookie.name, '', {
+    ...staffSessionCookie.options,
+    maxAge: 0,
+  });
   return response;
 }

@@ -1,13 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasAdminSession, verifyAdminPassword, validatePasswordPolicy, adminSessionCookie, createAdminSession, hashPassword } from '@/lib/adminAuth';
+import {
+  hasAdminSession,
+  verifyAdminPassword,
+  validatePasswordPolicy,
+  adminSessionCookie,
+  createAdminSession,
+  hashPassword,
+  setRuntimeAdminPassword,
+} from '@/lib/adminAuth';
+import {
+  MAX_PASSWORD_LENGTH,
+  getClientIp,
+  isSameOriginRequest,
+  csrfForbiddenResponse,
+  checkRateLimit,
+  recordRateLimitFailure,
+  clearRateLimit,
+  rateLimitErrorResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
+
   try {
     const isAuthed = hasAdminSession(request);
+    const clientIp = getClientIp(request);
+    const rateKey = `change-pw:${clientIp}`;
+
+    const preLimit = await checkRateLimit(rateKey, 5, 15 * 60 * 1000, true);
+    if (preLimit.isBlocked) {
+      return rateLimitErrorResponse(preLimit.retryAfterSeconds);
+    }
+
     const body = await request.json().catch(() => null);
 
     if (!body || typeof body.newPassword !== 'string') {
@@ -16,53 +46,58 @@ export async function POST(request: NextRequest) {
 
     const { currentPassword, newPassword } = body;
 
-    // If not already in an active session, current password verification is mandatory
+    if (
+      (typeof currentPassword === 'string' && currentPassword.length > MAX_PASSWORD_LENGTH) ||
+      newPassword.length > MAX_PASSWORD_LENGTH
+    ) {
+      return NextResponse.json({ error: 'Password exceeds maximum allowed length.' }, { status: 400 });
+    }
+
     if (!isAuthed) {
-      if (!currentPassword || !(await verifyAdminPassword(currentPassword))) {
+      if (typeof currentPassword !== 'string' || !(await verifyAdminPassword(currentPassword))) {
+        const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+        if (fail.attempts >= 5) return rateLimitErrorResponse(fail.retryAfterSeconds);
         return NextResponse.json({ error: 'Current password is incorrect.' }, { status: 401 });
       }
-    } else if (currentPassword) {
-      // If user supplied current password, verify it
+    } else if (typeof currentPassword === 'string' && currentPassword.length > 0) {
       const isValidCurrent = await verifyAdminPassword(currentPassword);
       if (!isValidCurrent) {
+        const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+        if (fail.attempts >= 5) return rateLimitErrorResponse(fail.retryAfterSeconds);
         return NextResponse.json({ error: 'Current password is incorrect.' }, { status: 401 });
       }
     }
 
-    // Validate 8-14 characters mixed policy
+    await clearRateLimit(rateKey, true);
+
     const policy = validatePasswordPolicy(newPassword);
     if (!policy.isValid) {
       return NextResponse.json({ error: policy.error }, { status: 400 });
     }
 
-    // Hash new password with Bcrypt (work factor 12)
-    const hashedPassword = await hashPassword(newPassword.trim());
+    const hashedPassword = await hashPassword(newPassword);
 
-    // Save hashed password in database
     try {
       await prisma.siteSettings.upsert({
         where: { id: 'default' },
         update: { adminPassword: hashedPassword },
-        create: { id: 'default', adminPassword: hashedPassword }
+        create: { id: 'default', adminPassword: hashedPassword },
       });
     } catch (dbErr) {
       console.warn('DB note when saving admin password in SiteSettings:', dbErr);
     }
 
-    // Also update in-memory active cache
-    const { setRuntimeAdminPassword } = await import('@/lib/adminAuth');
     setRuntimeAdminPassword(hashedPassword);
 
     const response = NextResponse.json({
       success: true,
-      message: 'Admin password updated successfully! (8-14 characters mixed policy enforced)'
+      message: 'Admin password updated successfully! (8-14 characters mixed policy enforced)',
     });
 
-    // Refresh session cookie
     response.cookies.set(adminSessionCookie.name, createAdminSession(), adminSessionCookie.options);
     return response;
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in change-password route:', error);
-    return NextResponse.json({ error: error?.message || 'Failed to update password' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to update password.' }, { status: 500 });
   }
 }

@@ -492,15 +492,20 @@ export default function StaffPage() {
   // Handle Login (ID/Phone + Password or PIN fallback)
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isAuthenticating) return;
     setAuthError('');
 
     if (loginMode === 'credentials') {
-      if (!staffIdentifier.trim() || !staffPassword.trim()) {
+      if (!staffIdentifier.trim() || !staffPassword) {
         setAuthError('Staff ID/Phone aur Password dono dalein.');
         return;
       }
-    } else if (!staffPin.trim()) {
-      setAuthError('Counter PIN dalein.');
+      if (staffPassword.length > 128) {
+        setAuthError('Password too long.');
+        return;
+      }
+    } else if (!staffPin || staffPin.length > 128) {
+      setAuthError('Valid Counter PIN dalein.');
       return;
     }
 
@@ -508,19 +513,32 @@ export default function StaffPage() {
     try {
       const payload =
         loginMode === 'credentials'
-          ? { identifier: staffIdentifier.trim(), password: staffPassword.trim() }
-          : { pin: staffPin.trim(), staffName: staffNameInput.trim() || 'Showroom Staff' };
+          ? { identifier: staffIdentifier.trim(), password: staffPassword }
+          : { pin: staffPin, staffName: staffNameInput.trim() || 'Showroom Staff' };
 
       const res = await fetch('/api/staff/auth', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'include',
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.status === 429) {
+        const retryAfter = Math.max(1, Number(res.headers.get('Retry-After')) || 30);
+        setAuthError(`Too many login attempts. Please wait ${retryAfter}s.`);
+        setStaffPassword('');
+        setStaffPin('');
+        return;
+      }
+      if (res.ok && data?.success) {
         const name = data.staffName || 'Showroom Staff';
         const code = data.staffCode || 'COUNTER';
+        setStaffPassword('');
+        setStaffPin('');
         setIsAuthenticated(true);
         setCurrentStaffName(name);
         setCurrentStaffCode(code);
@@ -530,7 +548,9 @@ export default function StaffPage() {
         hasFetchedOnceRef.current = false;
         showToast(`Welcome ${name}! Staff App unlocked.`);
       } else {
-        setAuthError(data.error || 'Login failed. Please verify your credentials.');
+        setAuthError(data?.error || 'Login failed. Please verify your credentials.');
+        setStaffPassword('');
+        setStaffPin('');
       }
     } catch {
       setAuthError('Connection error. Please try again.');
@@ -798,7 +818,7 @@ export default function StaffPage() {
                   <input
                     type="password"
                     required
-                    placeholder="Enter PIN (e.g. 1234)"
+                    placeholder="Enter Counter PIN"
                     value={staffPin}
                     onChange={(e) => setStaffPin(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-center text-lg font-mono tracking-widest text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100"

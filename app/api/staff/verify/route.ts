@@ -1,62 +1,76 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
+import { verifyStaffPin } from '@/lib/staffAuth';
+import {
+  MAX_PASSWORD_LENGTH,
+  getClientIp,
+  isSameOriginRequest,
+  csrfForbiddenResponse,
+  checkRateLimit,
+  recordRateLimitFailure,
+  clearRateLimit,
+  rateLimitErrorResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
+
+  const clientIp = getClientIp(request);
+  const rateKey = `staff-verify:${clientIp}`;
+  const preLimit = await checkRateLimit(rateKey, 8, 15 * 60 * 1000, true);
+  if (preLimit.isBlocked) {
+    return rateLimitErrorResponse(preLimit.retryAfterSeconds);
+  }
+
   try {
     const body = await request.json().catch(() => ({}));
-    const rawInput = (body?.code || body?.staffCode || body?.pin || body?.password || '').toString().trim();
+    const rawInput =
+      typeof body?.code === 'string'
+        ? body.code
+        : typeof body?.staffCode === 'string'
+        ? body.staffCode
+        : typeof body?.pin === 'string'
+        ? body.pin
+        : typeof body?.password === 'string'
+        ? body.password
+        : '';
 
-    if (!rawInput) {
-      return NextResponse.json({ valid: false, error: 'Staff Code or PIN is required.' }, { status: 400 });
+    if (!rawInput || rawInput.length > MAX_PASSWORD_LENGTH) {
+      return NextResponse.json(
+        { valid: false, error: 'Valid Staff Code or PIN is required.' },
+        { status: 400 }
+      );
     }
 
-    const cleanInput = rawInput.toUpperCase();
-    const cleanPhone = rawInput.replace(/\D/g, '').slice(-10);
+    const cleanInput = rawInput.trim().toUpperCase();
 
-    // 1. Check Store Default / Admin Counter PIN fallback
-    if (rawInput === '1234' || rawInput === 'Lapiez@2026#' || cleanInput === 'ADMIN') {
-      return NextResponse.json({
-        valid: true,
-        staff: {
-          id: 'counter-master',
-          name: 'Store Counter Manager',
-          staffCode: 'LAP-CTR-01',
-          role: 'COUNTER',
-        },
-      });
-    }
-
-    // 2. Search prisma.staffUser by staffCode or phone
+    // 1. Search active staff users by exact Staff Code (min 4 chars) OR exact password match
     const staffMembers = await prisma.staffUser.findMany({
-      where: {
-        isBlocked: false,
+      where: { isBlocked: false },
+      select: {
+        id: true,
+        name: true,
+        staffCode: true,
+        role: true,
+        canHandleOrders: true,
+        password: true,
       },
     });
 
-    let matchedStaff: typeof staffMembers[0] | null = null;
+    let matchedStaff: (typeof staffMembers)[number] | null = null;
 
     for (const staff of staffMembers) {
-      // Direct match on staff code (e.g. LAP-STF-001 or STF-001 or 001)
-      if (
-        staff.staffCode.toUpperCase() === cleanInput ||
-        staff.staffCode.toUpperCase().endsWith(cleanInput) ||
-        cleanInput.endsWith(staff.staffCode.toUpperCase())
-      ) {
+      if (cleanInput.length >= 4 && staff.staffCode.toUpperCase() === cleanInput) {
         matchedStaff = staff;
         break;
       }
 
-      // Match on phone number
-      if (cleanPhone.length === 10 && staff.phone === cleanPhone) {
-        matchedStaff = staff;
-        break;
-      }
-
-      // Match on password hash if user entered staff password/PIN
       if (staff.password) {
         try {
           const isPassMatch = await bcrypt.compare(rawInput, staff.password);
@@ -68,9 +82,28 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // 2. Fallback: configured Counter PIN / Admin Password verification (timing-safe)
     if (!matchedStaff) {
+      const isPinValid = await verifyStaffPin(rawInput);
+      if (isPinValid) {
+        await clearRateLimit(rateKey, true);
+        return NextResponse.json({
+          valid: true,
+          staff: {
+            id: 'counter-master',
+            name: 'Store Counter Manager',
+            staffCode: 'LAP-CTR-01',
+            role: 'COUNTER',
+          },
+        });
+      }
+
+      const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+      if (fail.attempts >= 8) {
+        return rateLimitErrorResponse(fail.retryAfterSeconds);
+      }
       return NextResponse.json(
-        { valid: false, error: 'Invalid Staff Code or PIN. Please enter authorized staff credentials.' },
+        { valid: false, error: 'Invalid Staff Code or PIN.' },
         { status: 401 }
       );
     }
@@ -82,13 +115,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Update last active timestamp asynchronously
-    try {
-      await prisma.staffUser.update({
+    await clearRateLimit(rateKey, true);
+
+    await prisma.staffUser
+      .update({
         where: { id: matchedStaff.id },
         data: { lastActiveAt: new Date() },
-      });
-    } catch {}
+      })
+      .catch(() => {});
 
     return NextResponse.json({
       valid: true,
@@ -99,10 +133,10 @@ export async function POST(request: NextRequest) {
         role: matchedStaff.role,
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Staff verify error:', error);
     return NextResponse.json(
-      { valid: false, error: 'Failed to verify staff credentials: ' + (error?.message || 'Server error') },
+      { valid: false, error: 'Staff verification failed.' },
       { status: 500 }
     );
   }

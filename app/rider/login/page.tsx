@@ -15,11 +15,12 @@ export default function RiderLoginPage() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
 
     const input = phone.trim();
-    if (!input || !password) {
-      setError('Mobile number / Rider ID aur password dalein.');
+    if (!input || !password || password.length > 128) {
+      setError('Mobile number / Rider ID aur valid password dalein.');
       return;
     }
 
@@ -27,21 +28,34 @@ export default function RiderLoginPage() {
       setLoading(true);
       const res = await fetch('/api/auth/rider', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        credentials: 'include',
         body: JSON.stringify({ phone: input, password }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (res.ok && data.rider) {
+      if (res.status === 429) {
+        const retryAfter = Math.max(1, Number(res.headers.get('Retry-After')) || 30);
+        setError(`Too many login attempts. Please wait ${retryAfter}s.`);
+        setPassword('');
+        return;
+      }
+
+      if (res.ok && data?.rider) {
+        setPassword('');
         localStorage.setItem('lapiez-rider-token', data.token);
         localStorage.setItem('lapiez-rider', JSON.stringify(data.rider));
-        router.push('/rider');
+        router.replace('/rider');
       } else {
-        setError(data.error || 'Login fail hua. Kripya check karein.');
+        setError(data?.error || 'Login fail hua. Kripya check karein.');
+        setPassword('');
       }
-    } catch (err: any) {
-      setError('Connection error: ' + (err.message || 'Server se connect nahi ho paya.'));
+    } catch {
+      setError('Connection error: Server se connect nahi ho paya.');
     } finally {
       setLoading(false);
     }

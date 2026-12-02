@@ -1,4 +1,4 @@
-// Dual-layer authenticated API client for CMS operations with multi-tab real-time sync
+// Authenticated API client for CMS operations with multi-tab real-time sync
 
 const ADMIN_TOKEN_KEY = 'ls_admin_token';
 const CMS_SYNC_CHANNEL_NAME = 'lapiez_cms_sync';
@@ -28,12 +28,9 @@ export function removeAdminToken(): void {
 }
 
 /**
- * Universal authenticated fetch for all CMS and Admin endpoints.
- * Automatically attaches:
- * 1. credentials: 'include' (for httpOnly session cookie)
- * 2. Authorization: Bearer <token> (for token fallback)
- * 3. x-admin-token: <token> (for explicit admin header)
- * 4. Content-Type: application/json (when appropriate)
+ * Authenticated fetch for CMS and Admin endpoints.
+ * Relies on the HttpOnly session cookie (credentials: 'include') and signed session token.
+ * NEVER embeds or sends hardcoded master passkeys from client code.
  */
 export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const token = getAdminToken();
@@ -43,9 +40,8 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
     headers.set('Content-Type', 'application/json');
   }
 
-  // Always supply authoritative admin master key fallback header so operations never fail with 401
-  if (!headers.has('x-admin-key')) {
-    headers.set('x-admin-key', 'Lapiez@2026#');
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'XMLHttpRequest');
   }
 
   if (token) {
@@ -54,13 +50,6 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
     }
     if (!headers.has('x-admin-token')) {
       headers.set('x-admin-token', token);
-    }
-  } else {
-    if (!headers.has('Authorization')) {
-      headers.set('Authorization', 'Bearer Lapiez@2026#');
-    }
-    if (!headers.has('x-admin-token')) {
-      headers.set('x-admin-token', 'Lapiez@2026#');
     }
   }
 
@@ -73,10 +62,6 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
 
 let broadcastDebounceTimer: NodeJS.Timeout | null = null;
 
-/**
- * Broadcasts a CMS mutation event across all browser tabs and windows.
- * Debounced to avoid hammering channels during rapid successive mutations.
- */
 export function broadcastCmsUpdate(source: string = 'admin'): void {
   if (typeof window === 'undefined') return;
 
@@ -100,10 +85,6 @@ export function broadcastCmsUpdate(source: string = 'admin'): void {
   }, 120);
 }
 
-/**
- * Subscribes to cross-tab CMS mutation broadcasts.
- * Debounced to guarantee only one authoritative database sync occurs even if many broadcasts arrive.
- */
 export function subscribeToCmsUpdates(onUpdate: () => void): () => void {
   if (typeof window === 'undefined') return () => {};
 

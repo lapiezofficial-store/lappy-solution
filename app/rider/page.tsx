@@ -44,6 +44,18 @@ function parseOrderItems(itemsJson?: string): OrderItem[] {
   }
 }
 
+function getRiderAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'XMLHttpRequest',
+    ...extra,
+  };
+  if (typeof window !== 'undefined') {
+    const token = localStorage.getItem('lapiez-rider-token');
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
 export default function RiderApp() {
   const router = useRouter();
   const [rider, setRider] = useState<any>(null);
@@ -113,7 +125,11 @@ export default function RiderApp() {
       setIsRefreshing(true);
     }
     try {
-      const res = await fetch(`/api/rider/orders?riderId=${encodeURIComponent(riderId)}`, { cache: 'no-store' });
+      const res = await fetch(`/api/rider/orders?riderId=${encodeURIComponent(riderId)}`, {
+        cache: 'no-store',
+        credentials: 'include',
+        headers: getRiderAuthHeaders(),
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         if (data.rider) {
@@ -214,7 +230,8 @@ export default function RiderApp() {
       setCurrentCoordsText(coordsString);
       fetch('/api/rider/location', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           riderId: rider.id,
           lat,
@@ -267,13 +284,15 @@ export default function RiderApp() {
     try {
       await fetch(`/api/admin/riders/${rider.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ isOnline: nextState }),
       });
 
       await fetch('/api/rider/activity', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           riderId: rider.id,
           activityType: nextState ? 'ONLINE' : 'OFFLINE',
@@ -299,7 +318,8 @@ export default function RiderApp() {
     try {
       await fetch('/api/rider/call-log', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           riderId: rider.id,
           orderId: order.orderId,
@@ -323,7 +343,8 @@ export default function RiderApp() {
       setIsSavingCallOutcome(true);
       await fetch('/api/rider/call-log', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           riderId: rider.id,
           orderId: callModalOrder.orderId,
@@ -349,7 +370,8 @@ export default function RiderApp() {
       setActionLoading(order.id);
       const res = await fetch(`/api/orders/${order.orderId || order.id}/accept`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ riderId: rider.id }),
       });
 
@@ -374,7 +396,8 @@ export default function RiderApp() {
       setActionLoading(`pickup-${order.id}`);
       await fetch('/api/rider/activity', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           riderId: rider.id,
           orderId: order.orderId,
@@ -388,7 +411,8 @@ export default function RiderApp() {
       // Update status to Out For Delivery
       await fetch('/api/staff/orders', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           orderId: order.orderId,
           orderStatus: 'Out For Delivery',
@@ -412,7 +436,8 @@ export default function RiderApp() {
       setActionLoading(`arrived-${order.id}`);
       await fetch('/api/rider/activity', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           riderId: rider.id,
           orderId: order.orderId,
@@ -441,7 +466,8 @@ export default function RiderApp() {
       setActionLoading(order.id);
       const res = await fetch(`/api/orders/${order.orderId || order.id}/deliver`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: getRiderAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ payoutAmount: rate }),
       });
 
@@ -458,10 +484,11 @@ export default function RiderApp() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await fetch('/api/auth/rider', { method: 'DELETE', credentials: 'include' }).catch(() => {});
     localStorage.removeItem('lapiez-rider');
     localStorage.removeItem('lapiez-rider-token');
-    router.push('/rider/login');
+    router.replace('/rider/login');
   };
 
   if (!rider) {

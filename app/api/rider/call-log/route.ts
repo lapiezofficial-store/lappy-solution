@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 // GET: Fetch call logs for a rider or order
 export async function GET(req: Request) {
@@ -7,6 +9,13 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const riderId = searchParams.get('riderId');
     const orderId = searchParams.get('orderId');
+
+    if (!hasStaffOrAdminSession(req).authorized) {
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || (riderId && riderAuth.riderId !== riderId)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    }
 
     const where: any = {};
     if (riderId) where.riderId = riderId;
@@ -37,12 +46,22 @@ export async function GET(req: Request) {
 
 // POST: Log a customer call made by rider
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
   try {
     const body = await req.json();
     const { riderId, orderId, customerName, customerPhone, callStatus, outcomeNote, durationSec } = body;
 
     if (!riderId || !customerPhone) {
       return NextResponse.json({ error: 'riderId and customerPhone are required' }, { status: 400 });
+    }
+
+    if (!hasStaffOrAdminSession(req).authorized) {
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || riderAuth.riderId !== riderId) {
+        return NextResponse.json({ error: 'Unauthorized rider access' }, { status: 401 });
+      }
     }
 
     const cleanPhone = customerPhone.trim().replace(/\D/g, '').slice(-10);

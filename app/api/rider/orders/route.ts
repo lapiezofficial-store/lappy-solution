@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -22,6 +24,14 @@ export async function GET(req: Request) {
 
     if (!riderId) {
       return NextResponse.json({ error: 'Rider ID required' }, { status: 400 });
+    }
+
+    const staffOrAdmin = hasStaffOrAdminSession(req).authorized;
+    if (!staffOrAdmin) {
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || riderAuth.riderId !== riderId) {
+        return NextResponse.json({ error: 'Unauthorized rider access' }, { status: 401 });
+      }
     }
 
     const rider = await prisma.rider.findUnique({

@@ -1,113 +1,184 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ShieldCheck, Lock, Key, AlertCircle, Eye, EyeOff,
-  Store, CheckCircle2, ArrowRight, RefreshCw
+  ShieldCheck,
+  Lock,
+  Key,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Store,
+  ArrowRight,
+  RefreshCw,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { setAdminToken } from '../../lib/adminApi';
+
+const MAX_PASSKEY_LENGTH = 128;
 
 export default function PortalAccessPage() {
   const router = useRouter();
   const { siteSettings, showToast } = useStore();
 
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [passkey, setPasskey] = useState('');
+  const [showPasskey, setShowPasskey] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [error, setError] = useState('');
-  const [failedAttempts, setFailedAttempts] = useState(0);
   const [isLockedOut, setIsLockedOut] = useState(false);
   const [lockoutTimer, setLockoutTimer] = useState(0);
 
+  const submitGuard = useRef(false);
+
+  // Probe existing session safely with cancellation guard
   useEffect(() => {
-    fetch('/api/auth/session')
-      .then((response) => response.json())
+    let cancelled = false;
+    fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : { authenticated: false }))
       .then((data) => {
-        if (data.authenticated) router.replace('/admin');
+        if (!cancelled && data?.authenticated === true) {
+          router.replace('/admin');
+        }
       })
-      .catch(() => undefined);
+      .catch(() => {
+        /* network error — stay on login page */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [router]);
 
+  // Countdown timer driven by server Retry-After (no side effects inside state updater)
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | undefined;
-    if (lockoutTimer > 0) {
-      interval = setInterval(() => {
-        setLockoutTimer((prev) => {
-          if (prev <= 1) {
-            setIsLockedOut(false);
-            setFailedAttempts(0);
-            setError('');
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => clearInterval(interval);
+    if (lockoutTimer <= 0) return;
+    const id = setInterval(() => {
+      setLockoutTimer((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(id);
   }, [lockoutTimer]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isLockedOut || isAuthenticating) return;
-
-    const trimmed = password.trim();
-    if (!trimmed) {
-      setError('Please enter master passkey / PIN');
-      return;
+  useEffect(() => {
+    if (lockoutTimer === 0 && isLockedOut) {
+      setIsLockedOut(false);
+      setError('');
     }
+  }, [lockoutTimer, isLockedOut]);
 
-    setIsAuthenticating(true);
-    setError('');
+  const handleChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setPasskey(e.target.value);
+      if (error) setError('');
+    },
+    [error]
+  );
 
-    try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: trimmed }),
-      });
+  const handleSubmit = useCallback(
+    async (e: React.FormEvent<HTMLFormElement>) => {
+      e.preventDefault();
+      if (submitGuard.current || isAuthenticating || isLockedOut) return;
 
-      if (response.ok) {
-        showToast('Master passkey accepted! Redirecting to Merchant Portal...');
-        router.push('/admin');
-      } else {
-        const attempts = failedAttempts + 1;
-        setFailedAttempts(attempts);
-        if (attempts >= 5) {
-          setIsLockedOut(true);
-          setLockoutTimer(30);
-          setError('Too many failed security attempts. Portal locked for 30 seconds.');
-        } else {
-          const data = await response.json().catch(() => null);
-          setError(data?.error || `Access denied. (${5 - attempts} attempts left)`);
+      if (!passkey) {
+        setError('Please enter master passkey / PIN');
+        return;
+      }
+      if (passkey.length > MAX_PASSKEY_LENGTH) {
+        setError('Passkey is too long');
+        return;
+      }
+
+      submitGuard.current = true;
+      setIsAuthenticating(true);
+      setError('');
+
+      let clientDeviceId = '';
+      if (typeof window !== 'undefined') {
+        clientDeviceId = localStorage.getItem('lapiez_admin_device_id') || '';
+        if (!clientDeviceId) {
+          clientDeviceId = `dev_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+          localStorage.setItem('lapiez_admin_device_id', clientDeviceId);
         }
       }
-    } catch {
-      setError('Connection error. Please check your network.');
-    } finally {
-      setIsAuthenticating(false);
-    }
-  };
+      const clientDeviceInfo =
+        typeof navigator !== 'undefined'
+          ? `${navigator.platform || 'Device'} • ${navigator.userAgent.includes('Mobile') ? 'Mobile' : 'Desktop Browser'}`
+          : 'Web Client';
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            password: passkey,
+            deviceId: clientDeviceId,
+            deviceInfo: clientDeviceInfo,
+          }),
+        });
+
+        const data = await res.json().catch(() => null);
+
+        if (res.ok && data) {
+          setPasskey('');
+          if (data.token) {
+            setAdminToken(data.token);
+          }
+          if (data.requiresDeviceApproval) {
+            showToast('Password verified! Complete device approval on Admin Console.');
+          } else {
+            showToast('Master passkey accepted! Redirecting to Merchant Portal...');
+          }
+          router.replace('/admin');
+          return;
+        }
+
+        if (res.status === 429) {
+          const retryAfter = Math.max(1, Number(res.headers.get('Retry-After')) || 30);
+          setIsLockedOut(true);
+          setLockoutTimer(retryAfter);
+          setError(`Too many attempts. Please wait ${retryAfter}s.`);
+          setPasskey('');
+          return;
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          setError('Invalid credentials. Please try again.');
+          setPasskey('');
+          return;
+        }
+
+        setError('Authentication failed. Please try again.');
+        setPasskey('');
+      } catch {
+        setError('Connection error. Please check your network.');
+      } finally {
+        submitGuard.current = false;
+        setIsAuthenticating(false);
+      }
+    },
+    [passkey, isAuthenticating, isLockedOut, router, showToast]
+  );
+
+  const submitDisabled = isLockedOut || isAuthenticating || passkey.length === 0;
 
   return (
     <div className="min-h-screen bg-[#070D1E] flex items-center justify-center p-4 relative overflow-hidden font-sans">
-
-      {/* Background Ambient Security Elements */}
       <div className="absolute w-[500px] h-[500px] bg-blue-600/10 rounded-full blur-3xl pointer-events-none -top-24 -left-24" />
       <div className="absolute w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-3xl pointer-events-none -bottom-24 -right-24" />
 
       <div className="max-w-md w-full bg-[#0F1D3D] border border-blue-900/60 rounded-3xl shadow-2xl p-6 sm:p-8 relative z-10 text-white">
-
-        {/* Header Security Badge */}
         <div className="text-center space-y-2 mb-6">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1A56DB] to-[#0F2960] border border-blue-400/30 flex items-center justify-center mx-auto shadow-xl">
-            <ShieldCheck className="w-9 h-9 text-[#4ADE80]" />
+            <ShieldCheck className="w-9 h-9 text-[#4ADE80]" aria-hidden="true" />
           </div>
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-400/20 text-blue-300 text-[11px] font-bold uppercase tracking-wider">
-            <Lock className="w-3 h-3 text-blue-400" />
-            <span>Restricted Merchant Portal</span>
+            <Lock className="w-3 h-3 text-blue-400" aria-hidden="true" />
+            <span>Merchant Portal Login</span>
           </div>
 
           <h1 className="text-2xl font-black tracking-tight text-white">
@@ -115,96 +186,112 @@ export default function PortalAccessPage() {
           </h1>
 
           <p className="text-xs text-blue-200/80 leading-relaxed">
-            Chiniya Road, Garhwa • 413+ SKUs Inventory • 18% GST Invoicing. Please authenticate with high security passkey.
+            {siteSettings?.address || 'Chiniya Road, Garhwa'} &bull; Secure merchant access. Please authenticate with your master passkey.
           </p>
         </div>
 
-        {/* Authentication Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
-            <label className="block text-[11.5px] font-bold uppercase tracking-wider text-blue-200 mb-1.5">
+            <label
+              htmlFor="portal-passkey"
+              className="block text-[11.5px] font-bold uppercase tracking-wider text-blue-200 mb-1.5"
+            >
               Showroom Master Passkey / PIN
             </label>
+
             <div className="relative">
               <input
-                type={showPassword ? 'text' : 'password'}
+                id="portal-passkey"
+                name="password"
+                type={showPasskey ? 'text' : 'password'}
                 placeholder="Enter master passkey..."
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={isLockedOut}
-                className="w-full bg-[#0A1633] border border-blue-800/80 rounded-xl px-4 py-3 text-sm text-white placeholder-blue-300/40 focus:outline-none focus:border-[#4ADE80] transition-colors pr-10"
+                value={passkey}
+                onChange={handleChange}
+                disabled={isLockedOut || isAuthenticating}
+                maxLength={MAX_PASSKEY_LENGTH}
+                autoComplete="current-password"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                aria-invalid={error ? 'true' : 'false'}
+                aria-describedby={error ? 'portal-passkey-error' : undefined}
+                className="w-full bg-[#0A1633] border border-blue-800/80 rounded-xl px-4 py-3 text-sm text-white placeholder-blue-300/40 focus:outline-none focus:border-[#4ADE80] transition-colors pr-10 disabled:opacity-60"
                 autoFocus
               />
+
               <button
                 type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-blue-300/60 hover:text-white"
+                onClick={() => setShowPasskey((v) => !v)}
+                aria-label={showPasskey ? 'Hide passkey' : 'Show passkey'}
+                aria-pressed={showPasskey}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-blue-300/60 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4ADE80] rounded cursor-pointer"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPasskey ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
               </button>
             </div>
 
-            {error && (
-              <p className="text-xs text-rose-400 font-semibold mt-1.5 flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{error}</span>
-              </p>
-            )}
-
-            {isLockedOut && (
-              <p className="text-xs text-amber-300 font-semibold mt-1">
-                Retry in {lockoutTimer}s
-              </p>
-            )}
+            <div id="portal-passkey-error" role="alert" aria-live="polite" className="min-h-[1.25rem] mt-1.5">
+              {error && (
+                <p className="text-xs text-rose-400 font-semibold flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
+                </p>
+              )}
+              {isLockedOut && (
+                <p className="text-xs text-amber-300 font-semibold">Retry in {lockoutTimer}s</p>
+              )}
+            </div>
           </div>
 
           <button
             type="submit"
-            disabled={isLockedOut || !password.trim() || isAuthenticating}
+            disabled={submitDisabled}
             className="w-full h-11 rounded-xl bg-gradient-to-r from-[#1A56DB] to-[#2563EB] hover:from-[#1E40AF] hover:to-[#1D4ED8] text-white font-extrabold text-sm shadow-md transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
           >
             {isAuthenticating ? (
               <>
-                <RefreshCw className="w-4 h-4 animate-spin text-white" />
+                <RefreshCw className="w-4 h-4 animate-spin text-white" aria-hidden="true" />
                 <span>Authenticating Console...</span>
               </>
             ) : (
               <>
-                <Key className="w-4 h-4" />
-                <span>Authenticate & Access Console</span>
-                <ArrowRight className="w-4 h-4" />
+                <Key className="w-4 h-4" aria-hidden="true" />
+                <span>Authenticate &amp; Access Console</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </>
             )}
           </button>
         </form>
 
-        {/* Security Footnote */}
         <div className="mt-6 pt-4 border-t border-white/10 text-center space-y-3">
           <div>
             <Link
               href="/staff"
               className="w-full p-2.5 rounded-xl bg-blue-900/40 hover:bg-blue-800/60 border border-blue-700/50 text-blue-200 font-semibold flex items-center justify-center gap-1.5 transition-colors text-xs"
             >
-              <Store className="w-3.5 h-3.5 text-blue-400" />
+              <Store className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
               <span>Staff Order Desk</span>
             </Link>
           </div>
 
           <div className="text-[11px] text-blue-300/60 font-mono">
-            Garhwa Showroom Server • 256-bit Encrypted Session
+            Showroom Server &bull; Server-Verified Session
           </div>
+
           <div>
             <Link
               href="/"
               className="text-xs text-blue-400 hover:text-blue-300 font-semibold inline-flex items-center gap-1"
             >
-              <span>← Return to Public Storefront</span>
+              <span>&larr; Return to Public Storefront</span>
             </Link>
           </div>
         </div>
-
       </div>
-
     </div>
   );
 }

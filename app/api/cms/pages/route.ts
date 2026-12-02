@@ -11,6 +11,9 @@ export async function GET(request: Request) {
     const slug = searchParams.get('slug');
 
     if (slug) {
+      if (slug.startsWith('_system_')) {
+        return NextResponse.json({ error: 'Page not found' }, { status: 404 });
+      }
       const page = await prisma.customPage.findUnique({
         where: { slug },
       });
@@ -21,6 +24,9 @@ export async function GET(request: Request) {
     }
 
     const pages = await prisma.customPage.findMany({
+      where: {
+        NOT: { slug: { startsWith: '_system_' } },
+      },
       orderBy: { updatedAt: 'desc' },
     });
     return NextResponse.json({ pages });

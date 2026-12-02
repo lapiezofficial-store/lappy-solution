@@ -1,13 +1,22 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
-// GET: Fetch real-time activities for a rider or for all riders (Admin View)
+// GET: Fetch real-time activities for a rider or for all riders (Staff/Admin View)
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const riderId = searchParams.get('riderId');
     const orderId = searchParams.get('orderId');
     const limit = Math.min(Number(searchParams.get('limit')) || 40, 100);
+
+    if (!hasStaffOrAdminSession(req).authorized) {
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || (riderId && riderAuth.riderId !== riderId)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    }
 
     const where: any = {};
     if (riderId) where.riderId = riderId;
@@ -40,12 +49,22 @@ export async function GET(req: Request) {
 
 // POST: Log a new rider activity
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
   try {
     const body = await req.json();
     const { riderId, orderId, activityType, title, description, lat, lng, locationText, metadata } = body;
 
     if (!riderId || !activityType || !title) {
       return NextResponse.json({ error: 'riderId, activityType and title are required' }, { status: 400 });
+    }
+
+    if (!hasStaffOrAdminSession(req).authorized) {
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || riderAuth.riderId !== riderId) {
+        return NextResponse.json({ error: 'Unauthorized rider access' }, { status: 401 });
+      }
     }
 
     const activity = await prisma.riderActivity.create({

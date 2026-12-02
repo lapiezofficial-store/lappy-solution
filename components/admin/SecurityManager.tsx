@@ -12,12 +12,12 @@ import {
   Trash2,
   Lock,
   Key,
-  Copy,
   AlertTriangle,
   Clock,
   Eye,
   EyeOff,
 } from 'lucide-react';
+import { adminFetch } from '@/lib/adminApi';
 
 interface DeviceItem {
   deviceId: string;
@@ -55,7 +55,7 @@ export const SecurityManager: React.FC = () => {
   const fetchDevices = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/admin/devices', { credentials: 'include' });
+      const res = await adminFetch('/api/admin/devices');
       if (res.ok) {
         const data = await res.json();
         setApprovedDevices(data.approved || []);
@@ -81,10 +81,8 @@ export const SecurityManager: React.FC = () => {
     setIsProcessing(true);
     setStatusMessage('');
     try {
-      const res = await fetch('/api/admin/devices', {
+      const res = await adminFetch('/api/admin/devices', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ action: 'approve', deviceId, deviceName }),
       });
       if (res.ok) {
@@ -101,10 +99,8 @@ export const SecurityManager: React.FC = () => {
   const handleReject = async (deviceId: string) => {
     setIsProcessing(true);
     try {
-      const res = await fetch('/api/admin/devices', {
+      const res = await adminFetch('/api/admin/devices', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ action: 'remove', deviceId }),
       });
       if (res.ok) {
@@ -124,10 +120,8 @@ export const SecurityManager: React.FC = () => {
     }
     setIsProcessing(true);
     try {
-      const res = await fetch('/api/admin/devices', {
+      const res = await adminFetch('/api/admin/devices', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ action: 'revoke', deviceId }),
       });
       if (res.ok) {
@@ -139,12 +133,6 @@ export const SecurityManager: React.FC = () => {
     } finally {
       setIsProcessing(false);
     }
-  };
-
-  const copyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setStatusMessage(`Code ${code} copied to clipboard!`);
-    setTimeout(() => setStatusMessage(''), 3000);
   };
 
   return (
@@ -171,54 +159,36 @@ export const SecurityManager: React.FC = () => {
             </div>
           </div>
 
-          {/* Dual Master Owners PIN & Emergency Passkeys */}
+          {/* Dual Master Owners PIN Status (managed via server env, never bundled in client) */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-shrink-0">
-            {/* Owner 1 */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center gap-2.5">
               <div>
                 <span className="text-[9.5px] uppercase font-bold text-slate-500 block tracking-wider">
-                  Owner 1 (Malik PIN)
+                  Owner 1 (Primary Malik PIN)
                 </span>
                 <span className="font-mono font-bold text-xs text-slate-900 tracking-wider">
-                  {showOwnerPin ? '960882' : '••••••'}
+                  {showOwnerPin ? 'Configured via OWNER_MASTER_PIN' : '••••••'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => copyCode('960882')}
-                className="p-1 rounded-md text-slate-400 hover:text-[#1A56DB] hover:bg-slate-200/60 transition-colors cursor-pointer ml-auto"
-                title="Copy Owner 1 PIN"
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
             </div>
 
-            {/* Owner 2 */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center gap-2.5">
               <div>
                 <span className="text-[9.5px] uppercase font-bold text-slate-500 block tracking-wider">
                   Owner 2 PIN
                 </span>
                 <span className="font-mono font-bold text-xs text-slate-900 tracking-wider">
-                  {showOwnerPin ? '822114' : '••••••'}
+                  {showOwnerPin ? 'Configured via OWNER_CO_PIN' : '••••••'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => copyCode('822114')}
-                className="p-1 rounded-md text-slate-400 hover:text-[#1A56DB] hover:bg-slate-200/60 transition-colors cursor-pointer ml-auto"
-                title="Copy Owner 2 PIN"
-              >
-                <Copy className="w-3.5 h-3.5" />
-              </button>
             </div>
 
-            {/* Reveal/Hide Toggle */}
+            {/* Info Toggle */}
             <button
               type="button"
               onClick={() => setShowOwnerPin(!showOwnerPin)}
               className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer self-center"
-              title={showOwnerPin ? 'Hide PINs' : 'Reveal PINs'}
+              title={showOwnerPin ? 'Hide Config Info' : 'Show Config Info'}
             >
               {showOwnerPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -262,15 +232,6 @@ export const SecurityManager: React.FC = () => {
                     {k.passkey}
                   </span>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => copyCode(k.passkey)}
-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-white text-slate-600 hover:text-[#1A56DB] transition-all cursor-pointer"
-                  title={`Copy ${k.passkey}`}
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
               </div>
             ))}
           </div>
@@ -459,7 +420,7 @@ export const SecurityManager: React.FC = () => {
         <ul className="list-disc pl-4 space-y-1 text-[11.5px] text-slate-600">
           <li>Koi bhi doosra vyakti agar master password jaan bhi jata hai, to wo bina aapki anumati (device verification) ke console open nahi kar sakta.</li>
           <li>Aap kisi bhi unchahe ya purane device ko upar diye gaye list me se kabhi bhi <strong>Revoke Access</strong> karke turant logout kar sakte hain.</li>
-          <li>Naye device ko verify karne ke liye aap apna <strong>Owner Master PIN (960882)</strong> direct us device par daal sakte hain.</li>
+          <li>Naye device ko verify karne ke liye aap apna <strong>Owner Master PIN</strong> direct us device par daal sakte hain.</li>
         </ul>
       </div>
     </div>

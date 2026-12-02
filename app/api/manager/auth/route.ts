@@ -6,6 +6,16 @@ import {
   staffSessionCookie,
   hasManagerOrAdminSession,
 } from '@/lib/staffAuth';
+import {
+  MAX_PASSWORD_LENGTH,
+  getClientIp,
+  isSameOriginRequest,
+  csrfForbiddenResponse,
+  checkRateLimit,
+  recordRateLimitFailure,
+  clearRateLimit,
+  rateLimitErrorResponse,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,28 +37,48 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
+
+  const clientIp = getClientIp(request);
+  const rateKey = `manager-login:${clientIp}`;
+  const preLimit = await checkRateLimit(rateKey, 5, 15 * 60 * 1000, true);
+  if (preLimit.isBlocked) {
+    return rateLimitErrorResponse(preLimit.retryAfterSeconds);
+  }
+
   try {
     const body = await request.json().catch(() => null);
-    const identifier = typeof body?.identifier === 'string' ? body.identifier.trim() : '';
-    const password = typeof body?.password === 'string' ? body.password.trim() : '';
-    const pin = typeof body?.pin === 'string' ? body.pin.trim() : '';
-    const managerName = typeof body?.managerName === 'string' && body.managerName.trim()
-      ? body.managerName.trim()
-      : 'Main Manager';
+    const identifier = typeof body?.identifier === 'string' ? body.identifier.trim().slice(0, 128) : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    const pin = typeof body?.pin === 'string' ? body.pin : '';
+    const managerName =
+      typeof body?.managerName === 'string' && body.managerName.trim()
+        ? body.managerName.trim().slice(0, 80)
+        : 'Main Manager';
+
+    if (password.length > MAX_PASSWORD_LENGTH || pin.length > MAX_PASSWORD_LENGTH) {
+      return NextResponse.json({ error: 'Password exceeds maximum allowed length.' }, { status: 400 });
+    }
 
     // 1. Staff Manager Account login (Code/Phone + Password)
     if (identifier && password) {
       const check = await verifyStaffCredentials(identifier, password);
       if (!check.ok || !check.staff) {
-        return NextResponse.json({ error: check.error || 'Invalid Manager ID or Password' }, { status: 401 });
+        const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+        if (fail.attempts >= 5) return rateLimitErrorResponse(fail.retryAfterSeconds);
+        return NextResponse.json({ error: check.error || 'Invalid Manager credentials.' }, { status: 401 });
       }
 
       if (check.staff.role !== 'MANAGER') {
         return NextResponse.json(
-          { error: 'Access denied: Sirf MANAGER role wale accounts hi Main Manager Command Center khol sakte hain.' },
+          { error: 'Access denied: Only MANAGER accounts can access the Main Manager Command Center.' },
           { status: 403 }
         );
       }
+
+      await clearRateLimit(rateKey, true);
 
       const token = createStaffSession(check.staff.name, {
         staffId: check.staff.id,
@@ -72,7 +102,7 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
-    // 2. Super Admin Master Passkey fallback
+    // 2. Owner Master Passkey fallback
     const secretToVerify = pin || password;
     if (!secretToVerify) {
       return NextResponse.json({ error: 'Manager ID & Password ya Master Passkey dalein.' }, { status: 400 });
@@ -80,8 +110,12 @@ export async function POST(request: NextRequest) {
 
     const adminCheck = await verifyAndCheckAdminPassword(secretToVerify);
     if (!adminCheck.isValid) {
-      return NextResponse.json({ error: 'Incorrect Manager credentials.' }, { status: 401 });
+      const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
+      if (fail.attempts >= 5) return rateLimitErrorResponse(fail.retryAfterSeconds);
+      return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 });
     }
+
+    await clearRateLimit(rateKey, true);
 
     const token = createStaffSession(managerName, {
       staffCode: 'ADMIN-MGR',
@@ -102,9 +136,9 @@ export async function POST(request: NextRequest) {
     });
     response.cookies.set(staffSessionCookie.name, token, staffSessionCookie.options);
     return response;
-  } catch (error: any) {
+  } catch (error) {
     console.error('Manager auth error:', error);
-    return NextResponse.json({ error: 'Authentication failed' }, { status: 500 });
+    return NextResponse.json({ error: 'Authentication failed.' }, { status: 500 });
   }
 }
 

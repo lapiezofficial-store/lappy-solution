@@ -4,6 +4,8 @@ import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { INITIAL_COUPONS, Coupon, calculateCouponDiscount } from '@/data/coupons';
 import { notifyAdminOnNewOrder, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { calculateDeliveryFee, saveDeliverySettings } from '@/lib/deliveryService';
+import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -200,6 +202,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   try {
     // 1. IP-level rate limiting
     const clientIp = getClientIp(request);
@@ -323,6 +328,7 @@ export async function POST(request: Request) {
     // Validate coupon if provided
     let finalCouponCode: string | null = null;
     let finalCouponDiscount = 0;
+    let couponUsageLimit: number | null = null;
     const requestedCoupon = typeof body.couponCode === 'string' ? body.couponCode.trim().toUpperCase() : null;
 
     if (requestedCoupon) {
@@ -351,6 +357,7 @@ export async function POST(request: Request) {
         if (validation.isValid) {
           finalCouponCode = dbCoupon.code;
           finalCouponDiscount = validation.discountAmount;
+          couponUsageLimit = dbCoupon.usageLimit ?? null;
         }
       } else {
         // Fallback to static initial coupons
@@ -365,10 +372,6 @@ export async function POST(request: Request) {
       }
     }
 
-    const rawDeliveryFee = Number(body.deliveryFee ?? body.deliveryCharge ?? 0);
-    const deliveryFee = !isNaN(rawDeliveryFee) && rawDeliveryFee > 0 ? rawDeliveryFee : 0;
-    const totalAmount = Math.max(0, subtotalAmount - finalCouponDiscount + deliveryFee);
-
     const rawMethod = String(body.paymentMethod || '').toLowerCase();
     const isUpi = rawMethod.includes('upi') || rawMethod === 'upi_qr';
     const isCod = rawMethod.includes('cod') || rawMethod.includes('cash') || rawMethod.includes('pickup') || rawMethod.includes('counter');
@@ -377,6 +380,38 @@ export async function POST(request: Request) {
     if (!isUpi && !isCod && !isNetbanking) {
       return NextResponse.json({ error: 'Unsupported payment method. Please select UPI QR or Cash on Counter/Delivery.' }, { status: 400 });
     }
+
+    const pickupHandedBy = typeof body.pickupHandedBy === 'string' ? body.pickupHandedBy.trim() : '';
+    let finalAddress = address;
+    if (pickupHandedBy && !finalAddress.includes('Handed Over By:')) {
+      finalAddress = `${finalAddress} • Handed Over By: ${pickupHandedBy}`;
+    }
+
+    const isPickup =
+      body.deliveryType === 'pickup' ||
+      rawMethod.includes('pickup') ||
+      rawMethod.includes('counter') ||
+      finalAddress.toLowerCase().includes('pickup');
+
+    // Sync latest DB delivery rates & compute authoritative deliveryFee server-side
+    let deliveryFee = 0;
+    if (!isPickup) {
+      try {
+        const ratesRec = await prisma.customPage.findUnique({ where: { slug: '_system_delivery_rates' } });
+        if (ratesRec?.content) {
+          const parsed = JSON.parse(ratesRec.content);
+          if (parsed && Array.isArray(parsed.slabs) && parsed.slabs.length > 0) {
+            saveDeliverySettings(parsed);
+          }
+        }
+      } catch {}
+      const rawKm = Number(body.distanceKm);
+      const distanceKm = Number.isFinite(rawKm) && rawKm >= 0 ? Math.min(rawKm, 200) : 2;
+      const netAfterCoupon = Math.max(0, subtotalAmount - finalCouponDiscount);
+      deliveryFee = calculateDeliveryFee(distanceKm, netAfterCoupon).fee;
+    }
+
+    const totalAmount = Math.max(0, subtotalAmount - finalCouponDiscount + deliveryFee);
 
     const utrNumber = typeof body.utrNumber === 'string' ? body.utrNumber.trim() : null;
     if (isUpi && (!utrNumber || !/^[A-Za-z0-9-]{6,40}$/.test(utrNumber))) {
@@ -407,13 +442,6 @@ export async function POST(request: Request) {
       ? rawOrderId
       : `LPZ-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
-    const pickupHandedBy = typeof body.pickupHandedBy === 'string' ? body.pickupHandedBy.trim() : '';
-    let finalAddress = address;
-    if (pickupHandedBy && !finalAddress.includes('Handed Over By:')) {
-      finalAddress = `${finalAddress} • Handed Over By: ${pickupHandedBy}`;
-    }
-
-    const isPickup = rawMethod.includes('pickup') || rawMethod.includes('counter') || finalAddress.toLowerCase().includes('pickup');
     const resolvedPaymentMethod = isUpi
       ? (isPickup ? 'Store Pickup (Online UPI QR)' : 'UPI Dynamic QR (GPay/PhonePe)')
       : (isPickup ? 'Store Pickup (Cash at Counter)' : (isCod ? 'Cash on Delivery (COD)' : 'NetBanking'));
@@ -440,12 +468,22 @@ export async function POST(request: Request) {
         }
       }
 
-      // Increment coupon usage count if applied
+      // Atomic coupon usage increment with usageLimit check
       if (finalCouponCode) {
-        await tx.coupon.updateMany({
-          where: { code: finalCouponCode },
-          data: { timesUsed: { increment: 1 } },
-        }).catch(() => null);
+        if (couponUsageLimit !== null) {
+          const couponRes = await tx.coupon.updateMany({
+            where: { code: finalCouponCode, timesUsed: { lt: couponUsageLimit } },
+            data: { timesUsed: { increment: 1 } },
+          });
+          if (couponRes.count !== 1) {
+            throw new Error('COUPON_LIMIT_REACHED');
+          }
+        } else {
+          await tx.coupon.updateMany({
+            where: { code: finalCouponCode },
+            data: { timesUsed: { increment: 1 } },
+          }).catch(() => null);
+        }
       }
 
       return tx.order.create({
@@ -489,6 +527,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ success: true, order: toClientOrder(order) }, { status: 201 });
   } catch (error: unknown) {
+    if (error instanceof Error && error.message === 'COUPON_LIMIT_REACHED') {
+      return NextResponse.json({ error: 'This coupon has reached its maximum usage limit.' }, { status: 409 });
+    }
     if (error instanceof Error && error.message.startsWith('STOCK_UNAVAILABLE:')) {
       const prodName = error.message.split('STOCK_UNAVAILABLE:')[1];
       return NextResponse.json({ error: `Stock changed for "${prodName}". Please try again.` }, { status: 409 });
@@ -499,6 +540,9 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   if (!hasManagerOrAdminSession(request).authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const body = await request.json().catch(() => null);

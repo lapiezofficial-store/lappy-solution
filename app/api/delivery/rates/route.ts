@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDeliverySettings, saveDeliverySettings } from '@/lib/deliveryService';
-import { hasAdminSession, isMasterAdminSecret } from '@/lib/adminAuth';
+import { hasAdminSession } from '@/lib/adminAuth';
+import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { prisma } from '@/lib/prisma';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
 
@@ -41,23 +42,14 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
   try {
-    const body = await req.json().catch(() => ({}));
-
-    // Multi-factor authorization: Session cookie, Auth header, x-admin-key, or payload adminKey
-    const isAuthorized =
-      hasAdminSession(req) ||
-      isMasterAdminSecret(req.headers.get('x-admin-key')) ||
-      isMasterAdminSecret(req.headers.get('x-admin-token')) ||
-      isMasterAdminSecret(req.headers.get('authorization')?.replace('Bearer ', '')) ||
-      isMasterAdminSecret(body?.adminKey) ||
-      isMasterAdminSecret(body?.adminPassword) ||
-      body?.adminKey === 'Lapiez@2026#' ||
-      req.headers.get('x-admin-key') === 'Lapiez@2026#';
-
-    if (!isAuthorized) {
+    if (!hasAdminSession(req)) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin login required' }, { status: 401 });
     }
+    const body = await req.json().catch(() => ({}));
     if (body && Array.isArray(body.slabs)) {
       body.slabs = body.slabs.map((s: any) => ({
         ...s,

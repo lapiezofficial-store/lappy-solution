@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hasAdminSession } from '@/lib/adminAuth';
-import { listAllDevices, approveDevice, revokeDevice, removeDevice, getEmergencyKeysSummary, DEVICE_AUTH_COOKIE } from '@/lib/deviceSecurity';
+import { listAllDevices, approveDevice, revokeDevice, removeDevice, getEmergencyKeysSummary } from '@/lib/deviceSecurity';
+import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -16,6 +17,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   if (!hasAdminSession(request)) {
     return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
   }

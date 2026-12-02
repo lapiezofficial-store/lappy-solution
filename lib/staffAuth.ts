@@ -27,35 +27,37 @@ function safeCompare(a: string, b: string): boolean {
 }
 
 export async function verifyStaffPin(pinOrPassword: string): Promise<boolean> {
-  const clean = sanitize(pinOrPassword);
-  if (!clean) return false;
-
-  // 1. Also allow Super Admin master password to authenticate on staff terminal
-  const isAdminValid = await verifyAdminPassword(clean);
-  if (isAdminValid) return true;
-
-  // 2. Check process.env.STAFF_PIN
-  const envPin = sanitize(process.env.STAFF_PIN || '');
-  if (envPin && (safeCompare(clean, envPin) || clean === envPin)) {
-    return true;
+  if (typeof pinOrPassword !== 'string' || !pinOrPassword || pinOrPassword.length > 128) {
+    return false;
   }
 
-  // 3. Check DB SiteSettings.staffPin
+  // 1. Allow Super Admin master password to authenticate on staff terminal
+  const isAdminValid = await verifyAdminPassword(pinOrPassword);
+  if (isAdminValid) return true;
+
+  // 2. Check DB SiteSettings.staffPin (authoritative configured PIN)
+  let dbPin = '';
   try {
     const settings = await prisma.siteSettings.findUnique({
       where: { id: 'default' },
       select: { staffPin: true },
     });
-    const dbPin = sanitize(settings?.staffPin || FALLBACK_PIN);
-    if (safeCompare(clean, dbPin) || clean === dbPin) {
-      return true;
+    dbPin = sanitize(settings?.staffPin || '');
+    if (dbPin) {
+      return safeCompare(pinOrPassword, dbPin);
     }
   } catch (err) {
     console.error('Error fetching staffPin from database:', err);
   }
 
-  // 4. Default counter pin check
-  return clean === FALLBACK_PIN;
+  // 3. Check process.env.STAFF_PIN
+  const envPin = sanitize(process.env.STAFF_PIN || '');
+  if (envPin) {
+    return safeCompare(pinOrPassword, envPin);
+  }
+
+  // 4. Initial bootstrap fallback ONLY if neither DB nor env PIN exists
+  return safeCompare(pinOrPassword, FALLBACK_PIN);
 }
 
 export interface StaffSessionDetails {

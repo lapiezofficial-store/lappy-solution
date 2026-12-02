@@ -2,11 +2,22 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
 import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
+  const staffAuth = hasStaffOrAdminSession(req);
+  const riderAuth = staffAuth.authorized ? { authorized: false as const, riderId: undefined } : requireRiderSession(req);
+  if (!staffAuth.authorized && !riderAuth.authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { id } = await params; // id can be db 'id' or 'orderId'
-    const { riderId } = await req.json();
+    const body = await req.json().catch(() => ({}));
+    const riderId = staffAuth.authorized ? body?.riderId : riderAuth.riderId;
 
     if (!riderId) {
       return NextResponse.json({ error: 'Rider ID required' }, { status: 400 });

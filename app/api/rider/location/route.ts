@@ -1,13 +1,25 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
   try {
     const { riderId, lat, lng, locationText } = await req.json();
 
     if (!riderId) {
       return NextResponse.json({ error: 'Rider ID required' }, { status: 400 });
+    }
+
+    if (!hasManagerOrAdminSession(req).authorized) {
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || riderAuth.riderId !== riderId) {
+        return NextResponse.json({ error: 'Unauthorized rider access' }, { status: 401 });
+      }
     }
 
     const now = new Date();

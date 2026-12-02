@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import { hasStaffOrAdminSession, hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
-// GET: Fetch all riders + real order/COD stats + undispatched queue for Admin
+// GET: Fetch all riders + real order/COD stats + undispatched queue (Staff / Manager / Admin only)
 export async function GET(req: Request) {
+  if (!hasStaffOrAdminSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { searchParams } = new URL(req.url);
     const includeQueue = searchParams.get('includeQueue') === 'true';
@@ -94,8 +99,14 @@ export async function GET(req: Request) {
   }
 }
 
-// POST: Add new rider from Admin Panel (Direct Creation)
+// POST: Add new rider from Admin / Manager Panel (Direct Creation)
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
+  if (!hasManagerOrAdminSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const body = await req.json();
     const { 

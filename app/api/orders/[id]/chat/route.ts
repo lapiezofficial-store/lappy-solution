@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
+import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export async function GET(
   req: Request,
@@ -67,6 +69,9 @@ export async function POST(
   req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
   try {
     const { id } = await context.params;
     const orderIdParam = decodeURIComponent(id || '').trim();
@@ -75,6 +80,16 @@ export async function POST(
 
     if (!message || !message.trim()) {
       return NextResponse.json({ error: 'Message cannot be empty' }, { status: 400 });
+    }
+
+    if (senderType === 'ADMIN' && !hasStaffOrAdminSession(req).authorized) {
+      return NextResponse.json({ error: 'Unauthorized admin chat sender' }, { status: 401 });
+    }
+    if (senderType === 'RIDER' && !hasStaffOrAdminSession(req).authorized) {
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized) {
+        return NextResponse.json({ error: 'Unauthorized rider chat sender' }, { status: 401 });
+      }
     }
 
     const order = await prisma.order.findFirst({

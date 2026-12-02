@@ -553,12 +553,16 @@ export default function AdminPage() {
   const [isLockedOut, setIsLockedOut] = useState(false);
   const [lockoutTimer, setLockoutTimer] = useState(0);
   const [isRefreshingOrders, setIsRefreshingOrders] = useState(false);
+  const authSubmitGuard = useRef(false);
+  const pinSubmitGuard = useRef(false);
 
   useEffect(() => {
-    adminFetch('/api/auth/session')
-      .then((response) => response.json())
+    let cancelled = false;
+    adminFetch('/api/auth/session', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : { authenticated: false }))
       .then((data) => {
-        const isAuthed = Boolean(data.authenticated);
+        if (cancelled) return;
+        const isAuthed = Boolean(data?.authenticated);
         setIsAuthenticated(isAuthed);
         if (isAuthed) {
           syncWithDatabase({ forceFresh: true }).catch(() => { });
@@ -567,7 +571,12 @@ export default function AdminPage() {
           removeAdminToken();
         }
       })
-      .catch(() => setIsAuthenticated(false));
+      .catch(() => {
+        if (!cancelled) setIsAuthenticated(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [fetchOrders, syncWithDatabase]);
 
   // Real-Time Background Order Polling for Admin (every 15s)
@@ -587,22 +596,20 @@ export default function AdminPage() {
   }, [isAuthenticated, activeTab, fetchOrders]);
 
   useEffect(() => {
-    let interval: any;
-    if (lockoutTimer > 0) {
-      interval = setInterval(() => {
-        setLockoutTimer((prev) => {
-          if (prev <= 1) {
-            setIsLockedOut(false);
-            setFailedAttempts(0);
-            setAuthError('');
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
+    if (lockoutTimer <= 0) return;
+    const interval = setInterval(() => {
+      setLockoutTimer((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
     return () => clearInterval(interval);
   }, [lockoutTimer]);
+
+  useEffect(() => {
+    if (lockoutTimer === 0 && isLockedOut) {
+      setIsLockedOut(false);
+      setFailedAttempts(0);
+      setAuthError('');
+    }
+  }, [lockoutTimer, isLockedOut]);
 
   // Direct Admin access protected by password + 256-Bit Hardware Security Device Gatekeeper
 
@@ -649,18 +656,21 @@ export default function AdminPage() {
 
   const handleUnlockPortal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLockedOut || isAuthenticating) return;
+    if (authSubmitGuard.current || isLockedOut || isAuthenticating) return;
 
-    const trimmed = authPassword.trim();
-    if (!trimmed) {
+    if (!authPassword) {
       setAuthError('Please enter master passkey / PIN');
       return;
     }
+    if (authPassword.length > 128) {
+      setAuthError('Passkey exceeds maximum allowed length.');
+      return;
+    }
 
+    authSubmitGuard.current = true;
     setIsAuthenticating(true);
     setAuthError('');
 
-    // Client device identification
     let clientDeviceId = '';
     if (typeof window !== 'undefined') {
       clientDeviceId = localStorage.getItem('lapiez_admin_device_id') || '';
@@ -676,10 +686,13 @@ export default function AdminPage() {
     try {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         credentials: 'include',
         body: JSON.stringify({
-          password: trimmed,
+          password: authPassword,
           deviceId: clientDeviceId,
           deviceInfo: clientDeviceInfo,
         }),
@@ -688,6 +701,7 @@ export default function AdminPage() {
       const data = await response.json().catch(() => null);
 
       if (response.ok) {
+        setAuthPassword('');
         if (data?.requiresDeviceApproval) {
           setRequiresDeviceApproval(true);
           setPendingDeviceCode(data.deviceCode || '');
@@ -702,42 +716,50 @@ export default function AdminPage() {
         }
         setIsAuthenticated(true);
         setRequiresDeviceApproval(false);
-        setAuthPassword('');
         setAuthError('');
         showToast('Welcome Store Owner! Console unlocked.');
         syncWithDatabase({ forceFresh: true }).catch(() => { });
         fetchOrders().catch(() => { });
+      } else if (response.status === 429) {
+        const retryAfter = Math.max(1, Number(response.headers.get('Retry-After')) || 30);
+        setIsLockedOut(true);
+        setLockoutTimer(retryAfter);
+        setAuthError(`Too many attempts. Please wait ${retryAfter}s.`);
+        setAuthPassword('');
       } else {
-        const attempts = failedAttempts + 1;
-        setFailedAttempts(attempts);
-        if (attempts >= 5) {
-          setIsLockedOut(true);
-          setLockoutTimer(30);
-          setAuthError('Too many failed attempts! Portal locked for 30s.');
-        } else {
-          setAuthError(data?.error || `Invalid credentials. (${5 - attempts} attempts left)`);
-        }
+        setFailedAttempts((prev) => prev + 1);
+        setAuthError('Invalid credentials. Please try again.');
+        setAuthPassword('');
       }
     } catch {
       setAuthError('Connection error. Please check internet connection.');
     } finally {
+      authSubmitGuard.current = false;
       setIsAuthenticating(false);
     }
   };
 
   const executeOwnerApproval = async (pinToUse: string) => {
-    if (isVerifyingPin) return;
+    if (pinSubmitGuard.current || isVerifyingPin) return;
+    if (!pinToUse || pinToUse.length > 128) {
+      setPinError('Enter valid Owner Master PIN.');
+      return;
+    }
+    pinSubmitGuard.current = true;
     setIsVerifyingPin(true);
     setPinError('');
 
     try {
       const res = await fetch('/api/admin/devices/verify-pin', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         credentials: 'include',
         body: JSON.stringify({
           deviceId: pendingDeviceId,
-          pin: pinToUse.trim(),
+          pin: pinToUse,
           deviceInfo: pendingDeviceInfo,
         }),
       });
@@ -755,12 +777,18 @@ export default function AdminPage() {
         showToast('Device verified and approved successfully!');
         syncWithDatabase({ forceFresh: true }).catch(() => { });
         fetchOrders().catch(() => { });
+      } else if (res.status === 429) {
+        const retryAfter = Math.max(1, Number(res.headers.get('Retry-After')) || 30);
+        setPinError(`Too many PIN attempts. Please wait ${retryAfter}s.`);
+        setOwnerPinInput('');
       } else {
-        setPinError(data?.error || 'Invalid Owner Master PIN.');
+        setPinError('Invalid Owner Master PIN or Emergency Key.');
+        setOwnerPinInput('');
       }
     } catch {
       setPinError('Connection error during PIN verification.');
     } finally {
+      pinSubmitGuard.current = false;
       setIsVerifyingPin(false);
     }
   };
@@ -3306,7 +3334,9 @@ export default function AdminPage() {
                   </label>
                   <input
                     type="password"
-                    placeholder="Enter Owner PIN (960882 / 822114) or Emergency Key..."
+                    placeholder="Enter Owner PIN or Emergency Key..."
+                    maxLength={128}
+                    autoComplete="one-time-code"
                     value={ownerPinInput}
                     onChange={(e) => setOwnerPinInput(e.target.value)}
                     className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100 transition-all font-mono tracking-wider text-center"

@@ -2,12 +2,21 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
 import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
+  const managerAuth = hasManagerOrAdminSession(req);
+  const riderAuth = managerAuth.authorized ? { authorized: false as const, riderId: undefined } : requireRiderSession(req);
+  if (!managerAuth.authorized && !riderAuth.authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
   try {
     const { id } = await params;
-    const body = await req.json().catch(() => ({}));
-    const payoutPerDelivery = Number(body.payoutAmount) || 25; // Default ₹25 per delivery
 
     const result = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findFirst({
@@ -28,12 +37,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         throw new Error('NO_RIDER_ASSIGNED');
       }
 
-      // Use Rider's configured commissionPerOrder rate from DB
+      if (!managerAuth.authorized && order.riderId !== riderAuth.riderId) {
+        throw new Error('FORBIDDEN_RIDER');
+      }
+
+      // Strictly use Rider's configured commissionPerOrder rate from DB (never trust client payoutAmount)
       const assignedRider = await tx.rider.findUnique({
         where: { id: order.riderId },
         select: { commissionPerOrder: true },
       });
-      const earnedAmount = Number(assignedRider?.commissionPerOrder) || payoutPerDelivery;
+      const earnedAmount = Number(assignedRider?.commissionPerOrder) || 25;
 
       // Mark order delivered
       const updatedOrder = await tx.order.update({
@@ -94,6 +107,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       walletBalance: result.rider.walletBalance,
     });
   } catch (error: any) {
+    if (error.message === 'FORBIDDEN_RIDER') {
+      return NextResponse.json({ error: 'Ye order aapko assigned nahi hai.' }, { status: 403 });
+    }
     if (error.message === 'ALREADY_DELIVERED') {
       return NextResponse.json({ error: 'Order pehle se delivered hai!' }, { status: 400 });
     }

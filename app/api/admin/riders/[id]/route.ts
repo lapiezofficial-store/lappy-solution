@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 // PATCH: Update rider status (Approve/Reject, Block/Unblock, Online/Offline, Edit Details)
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
   try {
     const { id } = await params;
     const body = await req.json();
@@ -17,11 +21,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       bankAccountNo, bankIfsc, bankUpi 
     } = body;
 
-    const nonBankKeys = Object.keys(body || {}).filter(
-      (k) => !['bankAccountNo', 'bankIfsc', 'bankUpi'].includes(k)
-    );
-    if (nonBankKeys.length > 0 && !hasManagerOrAdminSession(req).authorized) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const riderAllowedKeys = ['bankAccountNo', 'bankIfsc', 'bankUpi', 'isOnline'];
+    const nonSelfKeys = Object.keys(body || {}).filter((k) => !riderAllowedKeys.includes(k));
+    const isManagerOrAdmin = hasManagerOrAdminSession(req).authorized;
+    if (!isManagerOrAdmin) {
+      if (nonSelfKeys.length > 0) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || riderAuth.riderId !== id) {
+        return NextResponse.json({ error: 'Unauthorized rider session' }, { status: 401 });
+      }
     }
 
     const updateData: any = {};

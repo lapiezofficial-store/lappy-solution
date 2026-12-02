@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -126,8 +127,12 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   const session = hasStaffOrAdminSession(request);
-  if (!session.authorized) {
+  const riderSession = session.authorized ? { authorized: false as const, riderId: undefined } : requireRiderSession(request);
+  if (!session.authorized && !riderSession.authorized) {
     return NextResponse.json({ error: 'Unauthorized staff access' }, { status: 401 });
   }
 
@@ -148,6 +153,13 @@ export async function PUT(request: NextRequest) {
 
     if (!existingOrder) {
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+
+    if (!session.authorized) {
+      // Riders may only update status of their own assigned order to 'Out For Delivery'
+      if (!riderSession.authorized || existingOrder.riderId !== riderSession.riderId || orderStatus !== 'Out For Delivery' || paymentStatus) {
+        return NextResponse.json({ error: 'Forbidden: Only assigned rider pickup transition allowed.' }, { status: 403 });
+      }
     }
 
     const effectiveStaff = staffName?.trim() || session.staffName;

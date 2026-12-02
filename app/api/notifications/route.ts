@@ -76,8 +76,16 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
     const { id, markAllRead, recipient } = body;
+    const isAdmin = hasAdminSession(request);
 
     if (id) {
+      const existing = await prisma.notification.findUnique({ where: { id }, select: { recipient: true } });
+      if (!existing) {
+        return NextResponse.json({ error: 'Notification not found' }, { status: 404 });
+      }
+      if (existing.recipient === 'ADMIN' && !isAdmin) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
       const updated = await prisma.notification.update({
         where: { id },
         data: { read: true },
@@ -86,6 +94,9 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (markAllRead && recipient) {
+      if (recipient === 'ADMIN' && !isAdmin) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
       await prisma.notification.updateMany({
         where: { recipient, read: false },
         data: { read: true },
@@ -105,8 +116,16 @@ export async function DELETE(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const recipient = searchParams.get('recipient');
+    const isAdmin = hasAdminSession(request);
 
     if (id) {
+      const existing = await prisma.notification.findUnique({ where: { id }, select: { recipient: true } });
+      if (!existing) {
+        return NextResponse.json({ error: 'Notification not found' }, { status: 404 });
+      }
+      if (existing.recipient === 'ADMIN' && !isAdmin) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
       await prisma.notification.delete({
         where: { id },
       });
@@ -114,6 +133,9 @@ export async function DELETE(request: NextRequest) {
     }
 
     if (recipient) {
+      if (recipient === 'ADMIN' && !isAdmin) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
       await prisma.notification.deleteMany({
         where: { recipient },
       });

@@ -2,9 +2,14 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
 import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
-// GET: Fetch available ready orders for riders
-export async function GET() {
+// GET: Fetch available ready orders for riders / staff
+export async function GET(req: Request) {
+  if (!hasStaffOrAdminSession(req).authorized && !requireRiderSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const candidates = await prisma.order.findMany({
       where: {
@@ -33,8 +38,14 @@ export async function GET() {
   }
 }
 
-// POST: Mark order as READY from Admin or Store and broadcast to riders
+// POST: Mark order as READY from Admin/Staff and broadcast to riders
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
+  if (!hasStaffOrAdminSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { orderId } = await req.json();
 

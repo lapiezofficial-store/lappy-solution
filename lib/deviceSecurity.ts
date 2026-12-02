@@ -1,4 +1,4 @@
-import { randomBytes, createHmac, timingSafeEqual } from 'crypto';
+import { randomBytes, randomInt, createHmac, timingSafeEqual } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -151,7 +151,7 @@ export function getEmergencyKeysSummary() {
   ensureDataFile();
   return Object.values(memoryStore.emergencyKeys).map((k) => ({
     id: k.id,
-    passkey: k.passkey,
+    passkey: `${k.passkey.slice(0, 5)}••••${k.passkey.slice(-2)}`,
     name: k.name,
     ownerPhone: k.ownerPhone,
     maxUses: k.maxUses,
@@ -178,7 +178,7 @@ export function verifyAndConsumeEmergencyKey(
 
   let targetEntry: MasterEmergencyKey | null = null;
   for (const item of Object.values(memoryStore.emergencyKeys)) {
-    if (item.passkey.toUpperCase() === cleanKey) {
+    if (safeEqual(item.passkey.toUpperCase(), cleanKey)) {
       targetEntry = item;
       break;
     }
@@ -284,20 +284,22 @@ export function verify256BitDeviceToken(deviceId: string, token: string): boolea
 }
 
 /**
- * Verify if device is approved
+ * Verify if device is approved (STRICTLY requires valid signed 256-bit token cookie)
  */
 export function isDeviceApproved(deviceId: string, authCookieOrToken?: string | null): boolean {
-  if (!deviceId) return false;
+  if (!deviceId || !authCookieOrToken) return false;
+  return verify256BitDeviceToken(deviceId, authCookieOrToken);
+}
+
+/**
+ * Checks if deviceId was marked ACTIVE by Master Admin in the registry (used only alongside signed pending-device cookie).
+ */
+export function getApprovedDeviceTokenIfActive(deviceId: string): string | null {
+  if (!deviceId) return null;
   ensureDataFile();
-
   const record = memoryStore.approvedDevices[deviceId];
-  if (!record || record.status !== 'ACTIVE') return false;
-
-  if (authCookieOrToken) {
-    return verify256BitDeviceToken(deviceId, authCookieOrToken);
-  }
-
-  return true;
+  if (!record || record.status !== 'ACTIVE' || !record.token256) return null;
+  return record.token256;
 }
 
 /**
@@ -312,9 +314,7 @@ export function registerPendingDevice(params: {
   ensureDataFile();
   const { deviceId, deviceName, deviceInfo, ip } = params;
 
-  // Generate 6-digit random code
-  const codeNum = Math.floor(100000 + Math.random() * 900000);
-  const deviceCode = String(codeNum);
+  const deviceCode = String(randomInt(100000, 1000000));
   const expiresAt = Date.now() + 30 * 60 * 1000; // 30 minutes
 
   memoryStore.pendingRequests[deviceId] = {
@@ -371,16 +371,16 @@ export function approveDevice(params: {
  * Verify Owner PIN (Master Malik Key - Supports Owner 1 and Owner 2)
  */
 export function verifyOwnerPin(pin: string): { isValid: boolean; ownerName?: string } {
-  if (!pin || typeof pin !== 'string') return { isValid: false };
-  const clean = pin.trim();
+  if (!pin || typeof pin !== 'string' || pin.length > 64) return { isValid: false };
+  const owner2Pin = process.env.OWNER_CO_PIN || '822114';
 
   // Owner 1 (Primary Malik)
-  if (clean === '960882' || clean === '9608828288' || clean === OWNER_MASTER_PIN) {
+  if (safeEqual(pin, OWNER_MASTER_PIN) || safeEqual(pin, '9608828288')) {
     return { isValid: true, ownerName: 'Store Owner 1 (Primary Malik)' };
   }
 
   // Owner 2 (Co-Owner)
-  if (clean === '822114' || clean === '82211482') {
+  if (safeEqual(pin, owner2Pin) || safeEqual(pin, '82211482')) {
     return { isValid: true, ownerName: 'Store Owner 2 (Co-Owner)' };
   }
 

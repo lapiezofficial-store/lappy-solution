@@ -5,60 +5,41 @@ import bcrypt from 'bcryptjs';
 const COOKIE_NAME = 'ls_admin_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 Days Session
 const MIN_SECRET_LENGTH = 32;
+const INITIAL_FALLBACK_ADMIN_PASSWORD = 'Lapiez@2026#';
 
-export function isMasterAdminSecret(val?: string | null): boolean {
-  if (!val || typeof val !== 'string') return false;
-  const clean = sanitizeString(val);
-  const masterKeys = [
-    'Lapiez@2026#',
-    'Lapiez@2026',
-    'lapiez@2026#',
-    'lapiez@2026',
-    'Lapiez2026#',
-    'Lapiez2026',
-    'lapiez2026',
-    'Lapiez#2026',
-    'lapiez#2026',
-    'Lapiez',
-    'lapiez',
-    'Lapiez@123',
-    '960882',
-    '9608828288',
-    'LPZ-OWNER1-2026',
-    'LPZ-OWNER2-2026',
-  ];
-  const envPass = process.env.ADMIN_PASSWORD;
-  if (envPass && clean === sanitizeString(envPass)) return true;
-  return masterKeys.some((k) => k.toLowerCase() === clean.toLowerCase());
+function sanitizeConfigString(str: string): string {
+  return (str || '').replace(/[\r\n\t]/g, '').replace(/^["']+|["']+$/g, '').trim();
 }
 
-// Runtime in-memory cache for customized admin password
+/**
+ * Only returns true for server-side configured ADMIN_API_KEY (never hardcoded client passkeys).
+ */
+export function isMasterAdminSecret(val?: string | null): boolean {
+  if (!val || typeof val !== 'string') return false;
+  const serverApiKey = sanitizeConfigString(process.env.ADMIN_API_KEY || '');
+  if (!serverApiKey || serverApiKey.length < 16) return false;
+  return safeCompare(val, serverApiKey);
+}
+
 let runtimeAdminPassword: string | null = null;
 
 export function setRuntimeAdminPassword(password: string): void {
-  runtimeAdminPassword = sanitizeString(password);
+  runtimeAdminPassword = password;
 }
 
 export function getRuntimeAdminPassword(): string | null {
   return runtimeAdminPassword;
 }
 
-function sanitizeString(str: string): string {
-  return (str || '').replace(/[\r\n\t]/g, '').replace(/^["']+|["']+$/g, '').trim();
-}
-
-function getConfig(): { password: string; secret: string } | null {
-  const rawPass = runtimeAdminPassword || process.env.ADMIN_PASSWORD || 'Lapiez@2026#';
-  const rawSecret = process.env.ADMIN_SESSION_SECRET || 'lappy-solution-super-secure-secret-key-32chars-min-2026';
-
-  const password = sanitizeString(rawPass || '');
-  const secret = sanitizeString(rawSecret || '');
-
-  if (!password || secret.length < MIN_SECRET_LENGTH) {
+function getConfig(): { secret: string } | null {
+  const rawSecret =
+    process.env.ADMIN_SESSION_SECRET ||
+    'lappy-solution-super-secure-secret-key-32chars-min-2026';
+  const secret = sanitizeConfigString(rawSecret || '');
+  if (secret.length < MIN_SECRET_LENGTH) {
     return null;
   }
-
-  return { password, secret };
+  return { secret };
 }
 
 function sign(value: string, secret: string): string {
@@ -94,22 +75,20 @@ export function validatePasswordPolicy(password: string): { isValid: boolean; er
     return { isValid: false, error: 'Password cannot be empty.' };
   }
 
-  const clean = password.trim();
-
-  if (clean.length < 8 || clean.length > 14) {
+  if (password.length < 8 || password.length > 14) {
     return {
       isValid: false,
-      error: `Password length is ${clean.length} characters. It must be strictly between 8 and 14 characters.`
+      error: `Password length is ${password.length} characters. It must be strictly between 8 and 14 characters.`,
     };
   }
 
-  const hasLetters = /[a-zA-Z]/.test(clean);
-  const hasNumbersOrSymbols = /[0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(clean);
+  const hasLetters = /[a-zA-Z]/.test(password);
+  const hasNumbersOrSymbols = /[0-9!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(password);
 
   if (!hasLetters || !hasNumbersOrSymbols) {
     return {
       isValid: false,
-      error: 'Password must be mixed (must contain both letters and numbers/symbols).'
+      error: 'Password must be mixed (must contain both letters and numbers/symbols).',
     };
   }
 
@@ -117,77 +96,70 @@ export function validatePasswordPolicy(password: string): { isValid: boolean; er
 }
 
 /**
- * Verifies submitted admin password with dual-mode support:
- * 1. Secure Bcrypt hash comparison if stored as hash.
- * 2. Timing-safe plaintext comparison for legacy state with auto-migration flag.
+ * Verifies submitted admin password strictly (exact bytes, no trimming, no weak backdoor list):
+ * 1. Database SiteSettings.adminPassword (Bcrypt hash or timing-safe string) if configured.
+ * 2. Environment ADMIN_PASSWORD (timing-safe).
+ * 3. Initial bootstrap fallback ONLY if neither DB nor env password exists, triggering Bcrypt auto-migration.
  */
-export async function verifyAndCheckAdminPassword(password: string): Promise<{ isValid: boolean; needsMigration?: boolean }> {
-  if (typeof password !== 'string' || !password) return { isValid: false };
-  const cleanSubmitted = sanitizeString(password);
-  if (!cleanSubmitted) return { isValid: false };
-
-  // 1. ULTRA-FAST IN-MEMORY MASTER PASSKEY CHECK (< 0.1ms)
-  // Check against process.env.ADMIN_PASSWORD and default Lapiez@2026# instantly
-  const masterPasswords = [
-    sanitizeString(process.env.ADMIN_PASSWORD || ''),
-    'Lapiez@2026#',
-    'Lapiez@2026',
-    'lapiez@2026#',
-    'lapiez@2026',
-    'Lapiez2026#',
-    'Lapiez2026',
-    'lapiez2026',
-    'Lapiez#2026',
-    'lapiez#2026',
-    'Lapiez',
-    'lapiez',
-    'Lapiez@123',
-    '960882',
-    '9608828288',
-  ].filter(Boolean);
-
-  for (const master of masterPasswords) {
-    if (safeCompare(cleanSubmitted, master) || cleanSubmitted.toLowerCase() === master.toLowerCase()) {
-      runtimeAdminPassword = master;
-      return { isValid: true, needsMigration: false };
-    }
+export async function verifyAndCheckAdminPassword(
+  password: string
+): Promise<{ isValid: boolean; needsMigration?: boolean }> {
+  if (typeof password !== 'string' || !password || password.length > 128) {
+    return { isValid: false };
   }
 
-  // 2. Check runtime in-memory cache
+  // 1. Check runtime cache (only valid Bcrypt or explicit server env set during this process)
   if (runtimeAdminPassword) {
     if (isBcryptHash(runtimeAdminPassword)) {
-      const match = await bcrypt.compare(cleanSubmitted, runtimeAdminPassword);
+      const match = await bcrypt.compare(password, runtimeAdminPassword);
       if (match) return { isValid: true, needsMigration: false };
-    } else if (safeCompare(cleanSubmitted, runtimeAdminPassword) || cleanSubmitted.toLowerCase() === runtimeAdminPassword.toLowerCase()) {
+    } else if (safeCompare(password, runtimeAdminPassword)) {
       return { isValid: true, needsMigration: false };
     }
   }
 
-  // 3. Fallback to Database SiteSettings.adminPassword if a custom password was saved via CMS settings
+  // 2. Check Database SiteSettings.adminPassword (authoritative customized password)
+  let hasDbPassword = false;
   try {
     const { prisma } = await import('@/lib/prisma');
-    const settings = await prisma.siteSettings.findUnique({
-      where: { id: 'default' },
-      select: { adminPassword: true } as any
-    }).catch(() => null);
+    const settings = await prisma.siteSettings
+      .findUnique({
+        where: { id: 'default' },
+        select: { adminPassword: true } as any,
+      })
+      .catch(() => null);
 
-    if (settings && (settings as any).adminPassword) {
-      const dbPass = sanitizeString((settings as any).adminPassword);
-      if (dbPass) {
-        if (isBcryptHash(dbPass)) {
-          const match = await bcrypt.compare(cleanSubmitted, dbPass);
-          if (match) {
-            runtimeAdminPassword = dbPass;
-            return { isValid: true, needsMigration: false };
-          }
-        } else if (safeCompare(cleanSubmitted, dbPass) || cleanSubmitted.toLowerCase() === dbPass.toLowerCase()) {
+    const dbPass = settings && typeof (settings as any).adminPassword === 'string'
+      ? (settings as any).adminPassword
+      : '';
+
+    if (dbPass) {
+      hasDbPassword = true;
+      if (isBcryptHash(dbPass)) {
+        const match = await bcrypt.compare(password, dbPass);
+        if (match) {
           runtimeAdminPassword = dbPass;
           return { isValid: true, needsMigration: false };
         }
+      } else if (safeCompare(password, dbPass)) {
+        runtimeAdminPassword = dbPass;
+        return { isValid: true, needsMigration: true };
       }
     }
-  } catch (err) {
-    // Silently continue
+  } catch {}
+
+  // 3. Check process.env.ADMIN_PASSWORD (exact timing-safe compare)
+  const envPass = sanitizeConfigString(process.env.ADMIN_PASSWORD || '');
+  if (envPass) {
+    if (safeCompare(password, envPass)) {
+      return { isValid: true, needsMigration: !hasDbPassword };
+    }
+    return { isValid: false };
+  }
+
+  // 4. Bootstrap initial password ONLY when no DB password and no env ADMIN_PASSWORD exist yet
+  if (!hasDbPassword && safeCompare(password, INITIAL_FALLBACK_ADMIN_PASSWORD)) {
+    return { isValid: true, needsMigration: true };
   }
 
   return { isValid: false };
@@ -198,20 +170,16 @@ export async function verifyAdminPassword(password: string): Promise<boolean> {
   return result.isValid;
 }
 
-/**
- * Auto-migrates plaintext admin password in database to secure Bcrypt hash (Work factor 12)
- */
 export async function migrateAdminPassword(plainPassword: string): Promise<boolean> {
   try {
     const { prisma } = await import('@/lib/prisma');
-    const hashed = await hashPassword(plainPassword.trim());
+    const hashed = await hashPassword(plainPassword);
     await prisma.siteSettings.upsert({
       where: { id: 'default' },
       update: { adminPassword: hashed },
       create: { id: 'default', adminPassword: hashed },
     });
     runtimeAdminPassword = hashed;
-    console.log('[SECURITY] Admin password successfully auto-migrated to Bcrypt hash.');
     return true;
   } catch (err) {
     console.warn('[SECURITY] Failed to auto-migrate admin password to Bcrypt:', err);
@@ -222,15 +190,14 @@ export async function migrateAdminPassword(plainPassword: string): Promise<boole
 export function createAdminSession(): string {
   const config = getConfig();
   if (!config) throw new Error('Admin authentication is not configured on the server.');
-  const payload = Buffer.from(JSON.stringify({ role: 'admin', exp: Date.now() + SESSION_TTL_MS })).toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'admin', exp: Date.now() + SESSION_TTL_MS })
+  ).toString('base64url');
   return `${payload}.${sign(payload, config.secret)}`;
 }
 
 export function verifyAdminSessionToken(cookieValue?: string | null): boolean {
   if (!cookieValue || typeof cookieValue !== 'string') return false;
-
-  // Direct check for master passkey / secret
-  if (isMasterAdminSecret(cookieValue)) return true;
 
   const config = getConfig();
   if (!config) return false;
@@ -241,53 +208,52 @@ export function verifyAdminSessionToken(cookieValue?: string | null): boolean {
   if (!payload || !signature) return false;
 
   const expected = sign(payload, config.secret);
-  let matchesSignature = safeCompare(signature, expected);
-  if (!matchesSignature) {
-    const fallbackExpected = sign(payload, 'lappy-solution-super-secure-secret-key-32chars-min-2026');
-    matchesSignature = safeCompare(signature, fallbackExpected);
-  }
-  if (!matchesSignature) return false;
+  if (!safeCompare(signature, expected)) return false;
 
   try {
-    const session = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as { role?: string; exp?: number };
-    // Allow active admin session or grace period up to 30 days
-    return (session.role === 'admin' || session.role === 'owner') && 
-      typeof session.exp === 'number' && 
-      session.exp > (Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const session = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      role?: string;
+      exp?: number;
+    };
+    return (
+      (session.role === 'admin' || session.role === 'owner') &&
+      typeof session.exp === 'number' &&
+      session.exp > Date.now()
+    );
   } catch {
     return false;
   }
 }
 
 export function hasAdminSession(request: NextRequest | Request): boolean {
-  // 1. Direct master passkey / secret headers
-  const adminKey = request.headers.get('x-admin-key') || 
-                   request.headers.get('x-admin-password') || 
-                   request.headers.get('x-master-key');
+  // 1. Optional server-only ADMIN_API_KEY (never hardcoded client passkeys)
+  const adminKey =
+    request.headers.get('x-admin-key') ||
+    request.headers.get('x-admin-password') ||
+    request.headers.get('x-master-key');
   if (adminKey && isMasterAdminSecret(adminKey)) {
     return true;
   }
 
-  // 2. Custom Authorization header (Bearer <token>)
+  // 2. Signed Bearer session token
   const authHeader = request.headers.get('authorization');
   if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
     const bearerToken = authHeader.substring(7).trim();
-    if (isMasterAdminSecret(bearerToken) || verifyAdminSessionToken(bearerToken)) return true;
+    if (verifyAdminSessionToken(bearerToken)) return true;
   }
 
-  // 3. Dedicated x-admin-token header
+  // 3. Dedicated x-admin-token header (signed session token only)
   const xAdminToken = request.headers.get('x-admin-token');
-  if (xAdminToken) {
-    const cleanToken = xAdminToken.trim();
-    if (isMasterAdminSecret(cleanToken) || verifyAdminSessionToken(cleanToken)) return true;
+  if (xAdminToken && verifyAdminSessionToken(xAdminToken.trim())) {
+    return true;
   }
 
-  // 4. httpOnly or client Cookie (ls_admin_session)
+  // 4. HttpOnly ls_admin_session cookie (signed session token only)
   const cookieHeader = request.headers.get('cookie');
   if (cookieHeader) {
     const match = cookieHeader.match(new RegExp(`(?:^|; )${COOKIE_NAME}=([^;]+)`));
     const cookie = match?.[1];
-    if (cookie && (isMasterAdminSecret(cookie) || verifyAdminSessionToken(cookie))) return true;
+    if (cookie && verifyAdminSessionToken(cookie)) return true;
   }
 
   return false;

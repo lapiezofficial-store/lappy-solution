@@ -1,8 +1,27 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import {
+  MAX_PASSWORD_LENGTH,
+  getClientIp,
+  isSameOriginRequest,
+  csrfForbiddenResponse,
+  checkRateLimit,
+  recordRateLimitFailure,
+  rateLimitErrorResponse,
+} from '@/lib/security';
 
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
+  const clientIp = getClientIp(req);
+  const preLimit = await checkRateLimit(`rider-reg:${clientIp}`, 5, 15 * 60 * 1000, false);
+  if (preLimit.isBlocked) {
+    return rateLimitErrorResponse(preLimit.retryAfterSeconds);
+  }
+  await recordRateLimitFailure(`rider-reg:${clientIp}`, 15 * 60 * 1000, false);
+
   try {
     const body = await req.json();
     const { name, phone, password, vehicleType, vehicleNumber, dlNumber, city, emergencyContact, email } = body;
@@ -15,8 +34,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Kripya apna mobile number dalein.' }, { status: 400 });
     }
 
-    if (!password || password.trim().length < 4) {
-      return NextResponse.json({ error: 'Password kam se kam 4 characters ka hona chahiye.' }, { status: 400 });
+    if (!password || typeof password !== 'string' || password.length < 4 || password.length > MAX_PASSWORD_LENGTH) {
+      return NextResponse.json({ error: 'Password 4 se 128 characters ke beech hona chahiye.' }, { status: 400 });
     }
 
     // Normalize phone number: strip non-digits, leading zero, country code

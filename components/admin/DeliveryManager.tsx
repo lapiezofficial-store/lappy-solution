@@ -133,7 +133,6 @@ export const DeliveryManager: React.FC = () => {
         enableFreeDelivery: Boolean(enableFreeDelivery),
         freeDeliveryAbove: cleanFreeAbove,
         slabs: cleanSlabs,
-        adminKey: 'Lapiez@2026#',
       };
 
       const res = await adminFetch('/api/delivery/rates', {

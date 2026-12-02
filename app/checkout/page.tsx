@@ -1699,7 +1699,7 @@ export default function CheckoutPage() {
                                     handleVerifyStaff();
                                   }
                                 }}
-                                placeholder="Enter Staff Code / Password / PIN (e.g. 1234 or STF-01)"
+                                placeholder="Enter Staff Code / Password / PIN (e.g. STF-01)"
                                 className="flex-1 bg-[#F8FAFC] border border-gray-300 rounded-lg px-3 py-2 text-xs text-gray-900 focus:bg-white focus:border-purple-600 focus:outline-none"
                               />
                               <button
