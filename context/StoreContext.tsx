@@ -250,8 +250,6 @@ interface StoreContextType {
   isAppModalOpen: boolean;
   setIsAppModalOpen: (open: boolean) => void;
   customerLocation: CustomerDeliveryLocation | null;
-  isLocationModalOpen: boolean;
-  setIsLocationModalOpen: (open: boolean) => void;
   setCustomerDeliveryLocation: (location: any) => void;
   deliverySettings: any;
   deliveryFee: number;
@@ -773,61 +771,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [customerLocation, setCustomerLocation] = useState<CustomerDeliveryLocation | null>(() => {
     if (typeof window !== 'undefined') {
       try {
-        const confirmed = localStorage.getItem('lapiez_loc_confirmed');
         const saved = localStorage.getItem('lapiez_customer_location');
-        if (saved && (confirmed === 'true' || confirmed === '1')) {
-          const parsed = JSON.parse(saved);
-          if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
-            return { ...parsed, isConfirmed: true };
-          }
+        if (saved) {
+          return JSON.parse(saved);
         }
       } catch (e) { }
     }
     return null;
   });
-  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
-
-  // Enforce mandatory GPS Location Gate on storefront until live coordinates are verified
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const p = window.location.pathname || '/';
-    const isPortalRoute =
-      p.startsWith('/admin') ||
-      p.startsWith('/manager') ||
-      p.startsWith('/staff') ||
-      p.startsWith('/rider') ||
-      p.startsWith('/portal-access') ||
-      p.startsWith('/invoice');
-    if (isPortalRoute) return;
-
-    const hasGps = Boolean(
-      customerLocation &&
-      typeof customerLocation.lat === 'number' &&
-      typeof customerLocation.lng === 'number'
-    );
-
-    if (!hasGps) {
-      setIsLocationModalOpen(true);
-      return;
-    }
-
-    // Also verify browser geolocation permission was not later revoked
-    if (navigator.permissions && navigator.permissions.query) {
-      navigator.permissions
-        .query({ name: 'geolocation' as PermissionName })
-        .then((status) => {
-          if (status.state === 'denied' || status.state === 'prompt') {
-            setIsLocationModalOpen(true);
-          }
-          status.onchange = () => {
-            if (status.state !== 'granted') {
-              setIsLocationModalOpen(true);
-            }
-          };
-        })
-        .catch(() => {});
-    }
-  }, [customerLocation]);
   const [deliverySettings, setDeliverySettings] = useState<any>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -4041,8 +3992,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isAppModalOpen,
         setIsAppModalOpen,
         customerLocation,
-        isLocationModalOpen,
-        setIsLocationModalOpen,
         setCustomerDeliveryLocation,
         deliverySettings,
         deliveryFee,

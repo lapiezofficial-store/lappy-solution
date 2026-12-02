@@ -99,8 +99,6 @@ export const Navbar: React.FC<NavbarProps> = () => {
     setIsAppModalOpen,
     signInWithGoogle,
     isApp,
-    customerLocation,
-    setIsLocationModalOpen,
     customerNotifications,
     unreadCustomerNotifCount,
     markCustomerNotificationAsRead,
@@ -217,22 +215,17 @@ export const Navbar: React.FC<NavbarProps> = () => {
       {/* ========================================================= */}
       {!isCategoriesPage && (
       <div className="lg:hidden bg-white border-b border-gray-200 shadow-2xs">
-        {/* LINE 1: Top Micro Announcement Strip - Clean Delivery Location Pill */}
-        <div
-          onClick={() => setIsLocationModalOpen(true)}
-          className="bg-[#1A56DB] text-white text-[10.5px] py-1.5 px-3 flex items-center justify-between cursor-pointer hover:bg-[#1545B0] transition-colors"
-        >
+        {/* LINE 1: Top Micro Announcement Strip */}
+        <div className="bg-[#1A56DB] text-white text-[10.5px] py-1.5 px-3 flex items-center justify-between">
           <div className="flex items-center gap-1.5 truncate">
-            <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0 animate-pulse" />
-            <span className="text-blue-100 font-medium">Deliver to:</span>
-            <span className="font-bold text-white truncate max-w-[170px] sm:max-w-xs">
-              {customerLocation?.area || 'Garhwa Town (822114)'}
+            <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
+            <span className="font-semibold text-white truncate">
+              {siteSettings?.announcementText || '100% Asli Samaan • 18% GST Bill • Garhwa Showroom'}
             </span>
           </div>
-          <div className="flex items-center gap-1 text-[10px] font-bold text-yellow-200 bg-blue-700/60 px-2 py-0.5 rounded-full border border-blue-400/40 flex-shrink-0">
-            <span>{customerLocation?.area ? 'Change' : 'Set Location'}</span>
-            <ChevronDown className="w-3 h-3 text-yellow-200" />
-          </div>
+          <span className="text-[10px] font-bold text-yellow-200 bg-blue-700/60 px-2 py-0.5 rounded-full border border-blue-400/40 flex-shrink-0">
+            Garhwa
+          </span>
         </div>
 
         {/* LINE 2: Brand Logo (Left) + Notification Bell & Hamburger Menu (Right) */}
@@ -499,18 +492,12 @@ export const Navbar: React.FC<NavbarProps> = () => {
         {/* 1. Top Announcement Bar */}
         <div className="bg-[#1A56DB] text-white text-[11px] sm:text-[12px] py-1 px-3 sm:px-6">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setIsLocationModalOpen(true)}
-              className="flex items-center gap-1.5 text-[11px] sm:text-xs text-white hover:text-yellow-200 transition-colors cursor-pointer group"
-            >
-              <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0 animate-pulse" />
-              <span className="text-blue-100">Deliver to:</span>
-              <strong className="text-white font-semibold underline decoration-blue-300 underline-offset-2 group-hover:text-yellow-200">
-                {customerLocation?.area ? customerLocation.area : 'Garhwa & Palamu (Select Location)'}
-              </strong>
-              <ChevronDown className="w-3 h-3 text-yellow-200" />
-            </button>
+            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-white">
+              <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
+              <span className="text-blue-100 font-medium">
+                {siteSettings?.announcementText || '100% Original Products • 18% GST Invoice • Garhwa Showroom'}
+              </span>
+            </div>
 
             <div className="flex items-center gap-3 sm:gap-4 text-[11px] sm:text-xs">
               {!isApp && (

@@ -7,24 +7,11 @@ import {
   ShieldCheck, Truck, Store, Check, ArrowLeft,
   ArrowRight, QrCode, CreditCard, Banknote, Smartphone,
   Copy, CheckCircle2, Lock, Building, UploadCloud, AlertCircle, Tag,
-  User, UserCheck, LogIn, LogOut, Clock, RotateCcw, Sparkles, ExternalLink, MapPin, Navigation
+  User, UserCheck, LogIn, LogOut, Clock, RotateCcw, Sparkles, ExternalLink, MapPin
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
-
-const POPULAR_GARHWA_HUBS = [
-  { name: 'Garhwa Town Core', area: 'Main Market / Chiniya Rd', pincode: '822114', distanceKm: 2 },
-  { name: 'Sahijana / Tandwa', area: 'Sahijana', pincode: '822114', distanceKm: 3 },
-  { name: 'Bus Stand & Dipauwa', area: 'Dipauwa', pincode: '822114', distanceKm: 4 },
-  { name: 'Meral Block', area: 'Meral Chowk', pincode: '822133', distanceKm: 11 },
-  { name: 'Bishunpur / Pipra', area: 'Bishunpur', pincode: '822114', distanceKm: 8 },
-  { name: 'Majhiaon Town', area: 'Majhiaon Bazaar', pincode: '822114', distanceKm: 19 },
-  { name: 'Ranka Raj Block', area: 'Ranka', pincode: '822125', distanceKm: 23 },
-  { name: 'Rehla / Bishrampur', area: 'Rehla', pincode: '822124', distanceKm: 22 },
-  { name: 'Nagar Untari', area: 'Shri Banshidhar Nagar', pincode: '822128', distanceKm: 33 },
-  { name: 'Daltonganj (Medininagar)', area: 'Medininagar / Daltonganj', pincode: '822101', distanceKm: 42 },
-];
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -44,9 +31,6 @@ export default function CheckoutPage() {
     removeCoupon,
     customer,
     customerLocation,
-    setCustomerDeliveryLocation,
-    isLocationModalOpen,
-    setIsLocationModalOpen,
     deliverySettings,
     deliveryFee,
     isCustomerLoading,
@@ -73,166 +57,6 @@ export default function CheckoutPage() {
   const [city, setCity] = useState('Garhwa');
   const [pincode, setPincode] = useState(() => customerLocation?.pincode || '822114');
   const [orderNotes, setOrderNotes] = useState('');
-
-  // Sync if customerLocation updates
-  useEffect(() => {
-    if (customerLocation) {
-      if (!streetAddress) setStreetAddress(customerLocation.area);
-      if (!pincode && customerLocation.pincode) setPincode(customerLocation.pincode);
-      if (!landmark && customerLocation.landmark) setLandmark(customerLocation.landmark);
-      if (customerLocation.distanceKm) setSelectedDistance(customerLocation.distanceKm);
-      if (customerLocation.area) setSelectedArea(customerLocation.area);
-    }
-  }, [customerLocation]);
-
-  const isLocationVerified = Boolean(
-    customerLocation &&
-    (customerLocation.isConfirmed || customerLocation.lat || (typeof window !== 'undefined' && localStorage.getItem('lapiez_loc_confirmed') === 'true')) &&
-    customerLocation.distanceKm !== undefined
-  );
-
-  const [selectedDistance, setSelectedDistance] = useState<number | null>(() => {
-    return customerLocation?.distanceKm ?? null;
-  });
-  const [selectedArea, setSelectedArea] = useState<string>(() => {
-    return customerLocation?.area || '';
-  });
-
-  // Automatically prompt location modal if customer selects delivery without having location verified
-  useEffect(() => {
-    if (deliveryType === 'delivery' && !isLocationVerified) {
-      const timer = setTimeout(() => {
-        setIsLocationModalOpen(true);
-      }, 500);
-      return () => clearTimeout(timer);
-    }
-  }, [deliveryType, isLocationVerified, setIsLocationModalOpen]);
-
-  const handleUpdateDistance = (km: number, areaName?: string, pin?: string) => {
-    setSelectedDistance(km);
-    const area = areaName || selectedArea || 'Garhwa Area';
-    if (areaName) {
-      setSelectedArea(areaName);
-      if (!streetAddress || streetAddress === 'Garhwa Town Core') {
-        setStreetAddress(areaName);
-      }
-    }
-    if (pin) setPincode(pin);
-
-    const slabs = deliverySettings?.slabs || [
-      { minKm: 0, maxKm: 5, price: 0 },
-      { minKm: 5, maxKm: 15, price: 60 },
-      { minKm: 15, maxKm: 35, price: 120 },
-      { minKm: 35, maxKm: 100, price: 200 },
-    ];
-    const sorted = [...slabs].sort((a: any, b: any) => (Number(a.minKm) || 0) - (Number(b.minKm) || 0));
-    const matched = sorted.find((s: any) => km >= Number(s.minKm || 0) && km <= Number(s.maxKm || 0)) ||
-                    sorted.find((s: any) => km < Number(s.maxKm || 0)) ||
-                    sorted[sorted.length - 1];
-    const isFreeDeliveryEnabled = Boolean(deliverySettings?.enableFreeDelivery);
-    const threshold = Number(deliverySettings?.freeDeliveryAbove || 0);
-    const isFree = isFreeDeliveryEnabled && threshold > 0 && subtotal >= threshold;
-    const fee = isFree ? 0 : (Number(matched?.price) || 0);
-
-    if (setCustomerDeliveryLocation) {
-      setCustomerDeliveryLocation({
-        area,
-        city: 'Garhwa',
-        pincode: pin || pincode || '822114',
-        distanceKm: km,
-        deliveryFee: fee,
-        landmark: landmark || '',
-        isConfirmed: true,
-        fullAddress: `${area}, Garhwa - ${pin || pincode || '822114'}`,
-        updatedAt: new Date().toISOString(),
-      });
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('lapiez_loc_confirmed', 'true');
-      }
-    }
-  };
-
-  const [isDetectingGps, setIsDetectingGps] = useState(false);
-
-  const handleUseLiveGps = () => {
-    if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
-      return;
-    }
-    setIsDetectingGps(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const { latitude, longitude } = pos.coords;
-          const STORE_LAT = 24.1611;
-          const STORE_LNG = 83.8055;
-          const R = 6371;
-          const dLat = ((latitude - STORE_LAT) * Math.PI) / 180;
-          const dLon = ((longitude - STORE_LNG) * Math.PI) / 180;
-          const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos((STORE_LAT * Math.PI) / 180) * Math.cos((latitude * Math.PI) / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-          const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-          const distKm = Math.round(R * c * 10) / 10;
-          setSelectedDistance(distKm);
-
-          const slabs = deliverySettings?.slabs || [
-            { minKm: 0, maxKm: 5, price: 0 },
-            { minKm: 5, maxKm: 15, price: 60 },
-            { minKm: 15, maxKm: 35, price: 120 },
-            { minKm: 35, maxKm: 100, price: 200 },
-          ];
-          const sorted = [...slabs].sort((a: any, b: any) => (Number(a.minKm) || 0) - (Number(b.minKm) || 0));
-          const matched = sorted.find((s: any) => distKm >= Number(s.minKm || 0) && distKm <= Number(s.maxKm || 0)) ||
-                          sorted.find((s: any) => distKm < Number(s.maxKm || 0)) ||
-                          sorted[sorted.length - 1];
-          const isFreeDeliveryEnabled = Boolean(deliverySettings?.enableFreeDelivery);
-          const threshold = Number(deliverySettings?.freeDeliveryAbove || 0);
-          const isFree = isFreeDeliveryEnabled && threshold > 0 && subtotal >= threshold;
-          const fee = isFree ? 0 : (Number(matched?.price) || 0);
-
-          let locName = 'Garhwa Area';
-          try {
-            const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
-            if (res.ok) {
-              const data = await res.json();
-              locName = data.locality || data.city || data.principalSubdivision || 'Garhwa Area';
-              if (data.postcode) setPincode(data.postcode);
-            }
-          } catch { }
-
-          if (!streetAddress || streetAddress === 'Garhwa Town Core') setStreetAddress(locName);
-          setSelectedArea(locName);
-
-          if (setCustomerDeliveryLocation) {
-            setCustomerDeliveryLocation({
-              area: locName,
-              city: 'Garhwa',
-              pincode: pincode || '822114',
-              distanceKm: distKm,
-              lat: latitude,
-              lng: longitude,
-              distanceSlab: matched?.name || 'Local Delivery',
-              deliveryFee: fee,
-              fullAddress: `${locName}, Garhwa - ${pincode || '822114'}`,
-              updatedAt: new Date().toISOString(),
-              isConfirmed: true,
-            });
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('lapiez_loc_confirmed', 'true');
-            }
-          }
-        } catch { } finally {
-          setIsDetectingGps(false);
-        }
-      },
-      () => {
-        setIsDetectingGps(false);
-        showToast('Could not access live GPS. Please select your Garhwa area from the list.');
-        setIsLocationModalOpen(true);
-      },
-      { timeout: 10000, enableHighAccuracy: true }
-    );
-  };
 
   // GST Invoice & Purchase Order
   const [needGst, setNeedGst] = useState(false);
@@ -444,11 +268,6 @@ export default function CheckoutPage() {
       return;
     }
     if (deliveryType === 'delivery') {
-      if (!isLocationVerified) {
-        showToast('📍 Delivery location is mandatory! Please choose your Garhwa area or live GPS.');
-        setIsLocationModalOpen(true);
-        return;
-      }
       if (!streetAddress.trim() || !pincode.trim()) {
         showToast('Please enter your delivery street address and pincode');
         return;
@@ -459,30 +278,12 @@ export default function CheckoutPage() {
   };
 
   const handleProceedToPayment = () => {
-    if (deliveryType === 'delivery') {
-      if (!isLocationVerified) {
-        showToast('📍 Delivery location is mandatory for doorstep delivery.');
-        setStep(1);
-        setIsLocationModalOpen(true);
-        return;
-      }
-    }
     setStep(3);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleFinalOrderSubmit = async () => {
     const isPickup = deliveryType === 'pickup' || paymentMethod === 'store_pickup';
-
-    // Strict mandatory location check for doorstep delivery
-    if (!isPickup) {
-      if (!isLocationVerified) {
-        showToast('📍 Delivery location is mandatory for doorstep delivery.');
-        setStep(1);
-        setIsLocationModalOpen(true);
-        return;
-      }
-    }
 
     // Strict mandatory staff verification check for showroom pickup orders
     if (isPickup) {
@@ -856,80 +657,6 @@ export default function CheckoutPage() {
                     {/* Physical Address Fields if Delivery */}
                     {deliveryType === 'delivery' ? (
                       <div className="space-y-4 pt-2">
-                        {/* MANDATORY DELIVERY LOCATION SELECTOR */}
-                        {isLocationVerified ? (
-                          <div className="p-3.5 sm:p-4 rounded-2xl bg-emerald-50 border border-emerald-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                                <CheckCircle2 className="w-5 h-5" />
-                              </div>
-                              <div>
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <strong className="font-extrabold text-slate-900 text-sm">
-                                    {customerLocation?.area || selectedArea || 'Garhwa Area'}
-                                  </strong>
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                    ✓ Location Verified ({customerLocation?.distanceKm ?? selectedDistance ?? 0} km from Store)
-                                  </span>
-                                </div>
-                                <p className="text-[11.5px] text-slate-600 mt-0.5">
-                                  Delivery Charge: <strong className={currentDeliveryFee === 0 ? 'text-emerald-700 font-extrabold' : 'text-slate-900 font-extrabold'}>{currentDeliveryFee === 0 ? 'FREE' : `₹${currentDeliveryFee}`}</strong> {subtotal >= (deliverySettings?.freeDeliveryAbove ?? 5000) ? '• Free shipping qualified' : ''}
-                                </p>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => setIsLocationModalOpen(true)}
-                              className="h-9 px-3.5 rounded-xl bg-white hover:bg-slate-50 text-blue-700 font-bold text-xs border border-blue-200 shadow-2xs transition-all flex items-center justify-center gap-1.5 self-start sm:self-auto cursor-pointer"
-                            >
-                              <Navigation className="w-3.5 h-3.5 text-blue-600" />
-                              <span>Change Location</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border-2 border-amber-300 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs animate-in fade-in duration-200">
-                            <div className="flex items-start gap-3">
-                              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs mt-0.5">
-                                <MapPin className="w-5 h-5 animate-bounce" />
-                              </div>
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <strong className="text-sm font-extrabold text-amber-950">
-                                    Delivery Location Required *
-                                  </strong>
-                                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 border border-amber-300">
-                                    Mandatory
-                                  </span>
-                                </div>
-                                <p className="text-xs text-amber-900 mt-1 max-w-md leading-relaxed">
-                                  Doorstep delivery requires your GPS or area location to calculate the exact delivery fee and assign the nearest delivery partner. <strong>Bina location select kiye order aage nahi badhega.</strong>
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={handleUseLiveGps}
-                                disabled={isDetectingGps}
-                                className="h-10 px-4 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-75"
-                              >
-                                <Navigation className={`w-3.5 h-3.5 ${isDetectingGps ? 'animate-spin' : ''}`} />
-                                <span>{isDetectingGps ? 'Detecting GPS...' : 'Use Live GPS'}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setIsLocationModalOpen(true)}
-                                className="h-10 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs border border-slate-300 shadow-2xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                              >
-                                <MapPin className="w-3.5 h-3.5 text-slate-600" />
-                                <span>Choose Area / Mohalla</span>
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
                         <div className="space-y-1">
                           <label className="text-xs font-semibold text-slate-700">Street Address / Mohalla / Village *</label>
                           <input

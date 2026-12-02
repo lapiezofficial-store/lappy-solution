@@ -5,8 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
   Trash2, ShoppingBag, ArrowRight, ShieldCheck, 
-  Truck, ArrowLeft, Tag, Check, Store, Lock,
-  MapPin, ChevronRight, SlidersHorizontal
+  Truck, ArrowLeft, Tag, Check, Store, Lock
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 
@@ -22,8 +21,6 @@ export default function CartPage() {
     applyCoupon, 
     removeCoupon,
     customer,
-    customerLocation,
-    setIsLocationModalOpen,
     deliveryFee
   } = useStore();
 
@@ -115,11 +112,10 @@ export default function CartPage() {
             {/* Left Column: Items List (8 Cols) */}
             <div className="lg:col-span-8 space-y-3.5">
               
-              {/* Delivery Notification & Distance Scale Strip */}
-              <div 
-                onClick={() => setIsLocationModalOpen(true)}
-                className={`rounded-2xl border p-4 flex items-center justify-between gap-3 text-xs transition-all cursor-pointer shadow-2xs group ${
-                  currentDeliveryFee === 0 
+              {/* Delivery Status Banner */}
+              <div
+                className={`rounded-2xl border p-4 flex items-center justify-between gap-3 text-xs shadow-2xs ${
+                  currentDeliveryFee === 0
                     ? 'bg-gradient-to-r from-emerald-50 to-green-50/70 border-emerald-200 text-emerald-800'
                     : 'bg-gradient-to-r from-blue-50 to-indigo-50/70 border-blue-200 text-blue-900'
                 }`}
@@ -131,28 +127,13 @@ export default function CartPage() {
                     <Truck className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <strong className="font-extrabold text-sm leading-tight">
-                        {currentDeliveryFee === 0 ? 'Free Express Delivery' : `Direct Delivery (₹${currentDeliveryFee})`}
-                      </strong>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/80 border border-slate-200 text-slate-700">
-                        {customerLocation?.distanceKm !== undefined ? `${customerLocation.distanceKm} km from Showroom` : 'Radius Based Fee'}
-                      </span>
-                    </div>
+                    <strong className="font-extrabold text-sm leading-tight block">
+                      {currentDeliveryFee === 0 ? 'Free Express Delivery' : `Direct Delivery (₹${currentDeliveryFee})`}
+                    </strong>
                     <span className="text-[11.5px] opacity-85 block truncate mt-0.5">
-                      {customerLocation?.area ? (
-                        <>Delivering to: <strong className="underline decoration-slate-400">{customerLocation.area}</strong> • Tap to change distance &amp; area</>
-                      ) : (
-                        <>Select your area / GPS to calculate exact delivery charge • Tap here</>
-                      )}
+                      100% Insured Dispatch from Garhwa Showroom • Enter delivery address at checkout
                     </span>
                   </div>
-                </div>
-
-                <div className="flex items-center gap-1 text-xs font-bold text-[#1A56DB] group-hover:translate-x-0.5 transition-transform flex-shrink-0 bg-white px-3 py-1.5 rounded-xl border border-blue-200 shadow-2xs">
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{customerLocation ? 'Change Distance' : 'Set Location'}</span>
-                  <ChevronRight className="w-3.5 h-3.5" />
                 </div>
               </div>
 
@@ -281,16 +262,7 @@ export default function CartPage() {
                   )}
 
                   <div className="flex justify-between items-center text-gray-600">
-                    <div className="flex items-center gap-1.5">
-                      <span>Delivery Charges</span>
-                      <button
-                        type="button"
-                        onClick={() => setIsLocationModalOpen(true)}
-                        className="text-[10px] font-bold text-blue-600 hover:underline flex items-center gap-0.5 cursor-pointer"
-                      >
-                        ({customerLocation?.distanceKm !== undefined ? `${customerLocation.distanceKm} km` : 'Set Location'})
-                      </button>
-                    </div>
+                    <span>Delivery Charges</span>
                     {currentDeliveryFee === 0 ? (
                       <span className="text-[#15803D] font-bold">FREE</span>
                     ) : (
