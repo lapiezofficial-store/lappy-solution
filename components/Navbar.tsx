@@ -11,7 +11,7 @@ import {
   HelpCircle, Layers, CheckCircle2, Award,
   Bell, Smartphone, Download, Package, Truck, Sparkles, CreditCard
 } from 'lucide-react';
-import { STORE_INFO, getCleanWhatsAppNumber } from '../data/storeData';
+import { STORE_INFO, BRAND_ASSETS, normalizeBrandLogo, getCleanWhatsAppNumber } from '../data/storeData';
 import { useStore, DEFAULT_CMS_CATEGORIES, CMSCategory } from '../context/StoreContext';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { GooglePlayIcon } from './GooglePlayIcon';
@@ -238,7 +238,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
             {!logoError ? (
               <div className="flex items-center gap-2">
                 <img
-                  src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/logo.png'}
+                  src={normalizeBrandLogo(siteSettings?.logo, BRAND_ASSETS.LOGO_URL)}
                   alt={siteSettings?.siteName || "Lapiez"}
                   onError={() => setLogoError(true)}
                   className={
@@ -538,7 +538,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
                 {!logoError ? (
                   <div className="flex items-center gap-2.5 py-0.5">
                     <img
-                      src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/logo.png'}
+                      src={normalizeBrandLogo(siteSettings?.logo, BRAND_ASSETS.LOGO_URL)}
                       alt={siteSettings?.siteName || "Lapiez"}
                       onError={() => setLogoError(true)}
                       className={

@@ -2,7 +2,19 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { Product } from '../data/products';
-import { STORE_INFO, INITIAL_ORDERS, INITIAL_LEADS, LAPIEZ_STORES, StoreLocation } from '../data/storeData';
+import {
+  STORE_INFO,
+  BRAND_ASSETS,
+  normalizeBrandLogo,
+  INITIAL_ORDERS,
+  INITIAL_LEADS,
+  LAPIEZ_STORES,
+  StoreLocation,
+} from '../data/storeData';
+import {
+  computeDeliveryFeeFromSettings,
+  DeliveryFeeCalculationResult,
+} from '../lib/deliveryCalculator';
 import { CartItem } from '../components/CartDrawer';
 import {
   Invoice,
@@ -253,6 +265,7 @@ interface StoreContextType {
   setCustomerDeliveryLocation: (location: any) => void;
   deliverySettings: any;
   deliveryFee: number;
+  deliveryQuote: DeliveryFeeCalculationResult;
   updateDeliverySettingsInStore: (settings: any) => Promise<boolean>;
   accountTab: 'orders' | 'cart' | 'wishlist';
   setAccountTab: (tab: 'orders' | 'cart' | 'wishlist') => void;
@@ -530,8 +543,8 @@ export const CORE_STORE_DEPARTMENTS: CMSCategory[] = DEFAULT_CMS_CATEGORIES;
 const defaultSiteSettings: SiteSettings = {
   siteName: STORE_INFO.name,
   tagline: STORE_INFO.tagline,
-  logo: '/images/logo.png',
-  favicon: '/favicon.ico',
+  logo: BRAND_ASSETS.LOGO_URL,
+  favicon: BRAND_ASSETS.FAVICON_URL,
   phone: STORE_INFO.phone,
   whatsapp: STORE_INFO.whatsapp,
   email: STORE_INFO.email,
@@ -806,31 +819,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .catch(() => { });
   }, []);
 
-  // Realtime Delivery Fee calculation based on customer distance & cart total
-  const deliveryFee = useMemo(() => {
-    const slabs = deliverySettings?.slabs || [
-      { minKm: 0, maxKm: 5, price: 0 },
-      { minKm: 5, maxKm: 15, price: 60 },
-      { minKm: 15, maxKm: 35, price: 120 },
-      { minKm: 35, maxKm: 100, price: 200 },
-    ];
+  // Realtime Delivery Fee & Zone Quote calculation based on customer distance & cart total
+  const deliveryQuote = useMemo(() => {
     const subtotal = cart.reduce((acc, item) => acc + (Number(item.product.price) || 0) * item.quantity, 0);
-
-    // Free delivery check ONLY if explicitly enabled by admin and threshold is greater than 0
-    const isFreeDeliveryEnabled = Boolean(deliverySettings?.enableFreeDelivery);
-    const threshold = Number(deliverySettings?.freeDeliveryAbove || 0);
-    if (isFreeDeliveryEnabled && threshold > 0 && subtotal >= threshold) {
-      return 0;
-    }
-
     const dist = customerLocation?.distanceKm ?? 0;
-    const sorted = [...slabs].sort((a: any, b: any) => (Number(a.minKm) || 0) - (Number(b.minKm) || 0));
-    const matched = sorted.find((s: any) => dist >= Number(s.minKm || 0) && dist <= Number(s.maxKm || 0)) ||
-      sorted.find((s: any) => dist < Number(s.maxKm || 0)) ||
-      sorted[sorted.length - 1];
-
-    return matched ? (Number(matched.price) || 0) : 0;
+    return computeDeliveryFeeFromSettings(dist, subtotal, deliverySettings);
   }, [customerLocation, deliverySettings, cart]);
+
+  const deliveryFee = deliveryQuote.fee;
 
   const setCustomerDeliveryLocation = useCallback((loc: CustomerDeliveryLocation) => {
     const enrichedLoc: CustomerDeliveryLocation = {
@@ -1122,6 +1118,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               : rawPhone;
             const site = {
               ...initData.siteSettings,
+              logo: normalizeBrandLogo(initData.siteSettings.logo, BRAND_ASSETS.LOGO_URL),
+              favicon: normalizeBrandLogo(initData.siteSettings.favicon, BRAND_ASSETS.FAVICON_URL),
               phone: cleanPhone,
               siteName: initData.siteSettings.siteName || 'Lapiez',
               googleMapsUrl: initData.siteSettings.googleMapsUrl || initData.siteSettings.twitterUrl || STORE_INFO.mapsUrl,
@@ -1496,6 +1494,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             if (parsed.phone === '9128282845' || !parsed.phone) {
               parsed.phone = STORE_INFO.phone;
             }
+            parsed.logo = normalizeBrandLogo(parsed.logo, BRAND_ASSETS.LOGO_URL);
+            parsed.favicon = normalizeBrandLogo(parsed.favicon, BRAND_ASSETS.FAVICON_URL);
             setSiteSettings(parsed);
           }
         } catch (e) { }
@@ -3995,6 +3995,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setCustomerDeliveryLocation,
         deliverySettings,
         deliveryFee,
+        deliveryQuote,
         updateDeliverySettingsInStore,
         accountTab,
         setAccountTab,

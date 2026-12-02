@@ -7,7 +7,7 @@ import {
   ShieldCheck, Truck, Store, Check, ArrowLeft,
   ArrowRight, QrCode, CreditCard, Banknote, Smartphone,
   Copy, CheckCircle2, Lock, Building, UploadCloud, AlertCircle, Tag,
-  User, UserCheck, LogIn, LogOut, Clock, RotateCcw, Sparkles, ExternalLink, MapPin
+  User, UserCheck, LogIn, LogOut, Clock, RotateCcw, Sparkles, ExternalLink, MapPin, Navigation, Loader2
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useStore } from '../../context/StoreContext';
@@ -31,8 +31,10 @@ export default function CheckoutPage() {
     removeCoupon,
     customer,
     customerLocation,
+    setCustomerDeliveryLocation,
     deliverySettings,
     deliveryFee,
+    deliveryQuote,
     isCustomerLoading,
     signInWithGoogle,
     loginCustomerManually,
@@ -57,6 +59,10 @@ export default function CheckoutPage() {
   const [city, setCity] = useState('Garhwa');
   const [pincode, setPincode] = useState(() => customerLocation?.pincode || '822114');
   const [orderNotes, setOrderNotes] = useState('');
+  const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
+  const [distanceCalcSource, setDistanceCalcSource] = useState<string | null>(null);
+  const [distanceError, setDistanceError] = useState<string | null>(null);
+  const [distanceDurationMin, setDistanceDurationMin] = useState<number | null>(null);
 
   // GST Invoice & Purchase Order
   const [needGst, setNeedGst] = useState(false);
@@ -342,6 +348,79 @@ export default function CheckoutPage() {
     showToast(`Signed in as ${fastSignInName.trim()}! Please complete delivery details.`);
   };
 
+  const calculateRoadDeliveryCharge = async (coords?: { lat: number; lng: number }) => {
+    try {
+      setIsCalculatingDistance(true);
+      setDistanceError(null);
+      const res = await fetch('/api/delivery/distance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerLat: coords?.lat,
+          customerLng: coords?.lng,
+          addressText: `${streetAddress} ${landmark}`.trim(),
+          city,
+          pincode,
+          subtotal: Math.max(0, subtotal - (couponDiscount || 0)),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setDistanceError(data?.error || 'Distance calculate nahi ho payi.');
+        return;
+      }
+
+      setDistanceCalcSource(data.source || 'osrm');
+      setDistanceDurationMin(data.durationMin || null);
+
+      setCustomerDeliveryLocation({
+        area: streetAddress.trim() || data.resolvedLabel || 'Garhwa Town',
+        city: city.trim() || 'Garhwa',
+        pincode: pincode.trim() || '822114',
+        landmark: landmark.trim() || undefined,
+        distanceKm: data.distanceKm,
+        distanceSlab: data.slab?.name || `${data.distanceKm} km Road Distance`,
+        lat: data.customerCoords?.lat,
+        lng: data.customerCoords?.lng,
+      });
+
+      if (!data.available) {
+        setDistanceError(data.message || 'Is area mein home delivery available nahi hai.');
+        showToast(data.message || 'Delivery not available in this zone');
+      } else {
+        showToast(
+          `✓ Road Distance: ${data.distanceKm} km • Delivery Charge: ${data.fee === 0 ? 'FREE' : `₹${data.fee}`}`
+        );
+      }
+    } catch {
+      setDistanceError('Network error calculating delivery distance.');
+    } finally {
+      setIsCalculatingDistance(false);
+    }
+  };
+
+  const handlePinCurrentGpsLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setDistanceError('Aapka browser GPS location support nahi karta. Address aur Pincode se calculate karein.');
+      return;
+    }
+    setIsCalculatingDistance(true);
+    setDistanceError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        calculateRoadDeliveryCharge({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+      },
+      () => {
+        setIsCalculatingDistance(false);
+        setDistanceError('GPS permission denied. Kripya neeche Street Address / Area aur Pincode bhar kar "Check Distance & Fee" par click karein.');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
   const handleValidateStep1 = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !phone.trim()) {
@@ -351,6 +430,10 @@ export default function CheckoutPage() {
     if (deliveryType === 'delivery') {
       if (!streetAddress.trim() || !pincode.trim()) {
         showToast('Please enter your delivery street address and pincode');
+        return;
+      }
+      if (!deliveryQuote.available) {
+        showToast(deliveryQuote.message || 'Is area mein home delivery available nahi hai. Kripya Showroom Pickup select karein.');
         return;
       }
     }
@@ -769,6 +852,73 @@ export default function CheckoutPage() {
                     {/* Physical Address Fields if Delivery */}
                     {deliveryType === 'delivery' ? (
                       <div className="space-y-4 pt-2">
+                        {/* OSRM Road Distance & Live Delivery Calculator Bar */}
+                        <div className={`p-3.5 rounded-2xl border text-xs space-y-2.5 ${
+                          !deliveryQuote.available
+                            ? 'bg-rose-50 border-rose-200 text-rose-900'
+                            : customerLocation?.isConfirmed
+                            ? 'bg-emerald-50/70 border-emerald-200 text-slate-900'
+                            : 'bg-blue-50/70 border-blue-200 text-slate-900'
+                        }`}>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-start gap-2">
+                              <Navigation className={`w-4 h-4 shrink-0 mt-0.5 ${!deliveryQuote.available ? 'text-rose-600' : 'text-blue-600'}`} />
+                              <div>
+                                <strong className="font-bold block text-slate-900">
+                                  Automatic Delivery Charge Calculator (Road Distance)
+                                </strong>
+                                <span className="text-[11px] text-slate-600">
+                                  {customerLocation?.isConfirmed
+                                    ? `Measured: ${deliveryQuote.distanceKm} km from Garhwa Showroom${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${distanceCalcSource ? ` via ${distanceCalcSource.toUpperCase()}` : ''} • ${deliveryQuote.available ? (deliveryQuote.fee === 0 ? 'FREE Delivery' : `Fee: ₹${deliveryQuote.fee}`) : 'Out of Zone'}`
+                                    : 'Apna GPS pin karein ya address daal kar road distance check karein'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={handlePinCurrentGpsLocation}
+                                disabled={isCalculatingDistance}
+                                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
+                              >
+                                {isCalculatingDistance ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <MapPin className="w-3.5 h-3.5" />
+                                )}
+                                <span>Pin Live GPS</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => calculateRoadDeliveryCharge()}
+                                disabled={isCalculatingDistance}
+                                className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <span>Check from Address</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {deliveryQuote.breakdown && customerLocation?.isConfirmed && (
+                            <div className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border ${
+                              deliveryQuote.available
+                                ? 'bg-white/90 border-emerald-200 text-emerald-800'
+                                : 'bg-white/90 border-rose-300 text-rose-800'
+                            }`}>
+                              {deliveryQuote.available ? `Breakdown: ${deliveryQuote.breakdown}` : deliveryQuote.message}
+                            </div>
+                          )}
+
+                          {distanceError && (
+                            <div className="text-[11px] font-semibold text-rose-700 bg-white/90 border border-rose-200 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{distanceError}</span>
+                            </div>
+                          )}
+                        </div>
+
                         <div className="space-y-1">
                           <label className="text-xs font-semibold text-slate-700">Street Address / Mohalla / Village *</label>
                           <input
@@ -1763,8 +1913,12 @@ export default function CheckoutPage() {
                   </div>
                 )}
                 <div className="flex justify-between items-center">
-                  <span>Delivery Charges ({isPickupOrder ? 'Showroom Pickup' : 'Doorstep Delivery'})</span>
-                  {currentDeliveryFee === 0 ? (
+                  <span>
+                    Delivery Charges ({isPickupOrder ? 'Showroom Pickup' : `${deliveryQuote.distanceKm} km Road`})
+                  </span>
+                  {!isPickupOrder && !deliveryQuote.available ? (
+                    <span className="text-rose-600 font-bold">Out of Zone</span>
+                  ) : currentDeliveryFee === 0 ? (
                     <span className="text-emerald-700 font-bold">FREE</span>
                   ) : (
                     <span className="text-slate-900 font-bold">₹{currentDeliveryFee.toLocaleString('en-IN')}</span>

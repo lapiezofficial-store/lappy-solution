@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { BRAND_ASSETS } from '../data/storeData';
 
 interface LapiezLoaderProps {
   size?: 'sm' | 'md' | 'lg' | 'fullscreen';
@@ -83,11 +84,11 @@ export const LapiezLoader: React.FC<LapiezLoaderProps> = ({
         {/* Center Lapiez Brand Emblem */}
         <div className={`relative rounded-full bg-white p-1.5 shadow-md border border-slate-100 flex items-center justify-center overflow-hidden ${logoSizes[size]}`}>
           <img
-            src="/images/logo-icon.png"
+            src={BRAND_ASSETS.LOGO_ICON_URL}
             alt="Lapiez"
             className="w-full h-full object-cover rounded-full drop-shadow-xs"
             onError={(e) => {
-              (e.currentTarget as HTMLImageElement).src = '/images/app-logo.png';
+              (e.currentTarget as HTMLImageElement).src = BRAND_ASSETS.APP_ICON_URL;
             }}
           />
         </div>

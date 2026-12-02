@@ -58,6 +58,28 @@ export async function POST(req: NextRequest) {
         price: Number(s.price || 0),
       }));
     }
+    if (body && body.pricingModel !== undefined) {
+      body.pricingModel = body.pricingModel === 'slabs' ? 'slabs' : 'base_per_km';
+    }
+    if (body && body.basePerKmConfig && typeof body.basePerKmConfig === 'object') {
+      body.basePerKmConfig = {
+        baseKm: Math.max(0, Number(body.basePerKmConfig.baseKm ?? 2) || 0),
+        baseCharge: Math.max(0, Number(body.basePerKmConfig.baseCharge ?? 20) || 0),
+        perKmRate: Math.max(0, Number(body.basePerKmConfig.perKmRate ?? 8) || 0),
+        maxRadiusKm: Math.max(1, Number(body.basePerKmConfig.maxRadiusKm ?? 12) || 12),
+        highOrderMinAmount: Math.max(0, Number(body.basePerKmConfig.highOrderMinAmount ?? 500) || 0),
+        highOrderDiscount: Math.max(0, Number(body.basePerKmConfig.highOrderDiscount ?? 15) || 0),
+      };
+    }
+    if (body && body.storeCoordinates && typeof body.storeCoordinates === 'object') {
+      const lat = Number(body.storeCoordinates.lat);
+      const lng = Number(body.storeCoordinates.lng);
+      body.storeCoordinates = {
+        lat: Number.isFinite(lat) ? lat : 24.1611,
+        lng: Number.isFinite(lng) ? lng : 83.8055,
+        address: String(body.storeCoordinates.address || 'Chiniya Road, Garhwa, Jharkhand - 822114'),
+      };
+    }
     if (body && body.freeDeliveryAbove !== undefined) {
       body.freeDeliveryAbove = Number(body.freeDeliveryAbove || 0);
     }

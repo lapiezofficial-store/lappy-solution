@@ -9,7 +9,7 @@ import {
   CreditCard, ClipboardList, Check, UserCheck, LayoutDashboard, Copy, ArrowRight
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
-import { getCleanWhatsAppNumber } from '@/data/storeData';
+import { getCleanWhatsAppNumber, BRAND_ASSETS } from '@/data/storeData';
 import { WhatsAppIcon } from '@/components/WhatsAppIcon';
 import StaffManager from '@/components/admin/StaffManager';
 import RidersManager from '@/components/admin/RidersManager';
@@ -594,20 +594,20 @@ export default function MainManagerPortalPage() {
       <header className="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center flex-shrink-0 shadow-xs">
-              <ShieldCheck className="w-5 h-5 text-white" />
+            <div className="w-10 h-10 rounded-full bg-white border border-indigo-400/40 flex items-center justify-center flex-shrink-0 shadow-sm overflow-hidden">
+              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez" className="w-full h-full object-cover" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-black text-sm sm:text-base tracking-tight truncate">
-                  LAPIEZ MAIN MANAGER
+                  LAPIEZ OPERATIONS HQ
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-[10px] font-mono font-bold">
                   {managerCode}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 truncate">
-                {managerName} • Store Operations, Staff, Riders &amp; Payment HQ
+                {managerName} • Staff, Attendance, Riders, Orders &amp; Delivery Control
               </p>
             </div>
           </div>
@@ -629,6 +629,15 @@ export default function MainManagerPortalPage() {
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Staff Desk</span>
+            </Link>
+
+            <Link
+              href="/"
+              target="_blank"
+              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700"
+            >
+              <Store className="w-3.5 h-3.5" />
+              <span>Storefront</span>
             </Link>
 
             <button

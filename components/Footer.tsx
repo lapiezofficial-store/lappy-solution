@@ -7,7 +7,7 @@ import {
   X, FileText, ShieldCheck, 
   Truck, Receipt, Store, Smartphone
 } from 'lucide-react';
-import { STORE_INFO, getCleanWhatsAppNumber } from '../data/storeData';
+import { STORE_INFO, BRAND_ASSETS, normalizeBrandLogo, getCleanWhatsAppNumber } from '../data/storeData';
 import { useStore } from '../context/StoreContext';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { GooglePlayIcon } from './GooglePlayIcon';
@@ -48,7 +48,7 @@ export const Footer: React.FC = () => {
             {/* App Brand Header */}
             <div className="flex items-center justify-center gap-2">
               <img
-                src="/images/app-logo.png"
+                src={BRAND_ASSETS.APP_ICON_URL}
                 alt="Lapiez App Logo"
                 className="w-8 h-8 rounded-xl object-contain shadow-xs border border-slate-200/60"
               />
@@ -196,7 +196,7 @@ export const Footer: React.FC = () => {
                 {!footerLogoError ? (
                   <div className="flex items-center gap-2.5">
                     <img 
-                      src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/logo.png'} 
+                      src={normalizeBrandLogo(siteSettings?.logo, BRAND_ASSETS.LOGO_URL)} 
                       alt={siteSettings?.siteName || "Lapiez"} 
                       onError={() => setFooterLogoError(true)}
                       className={

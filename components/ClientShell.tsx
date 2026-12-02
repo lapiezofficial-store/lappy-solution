@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { StoreProvider, useStore } from '../context/StoreContext';
+import { BRAND_ASSETS, normalizeBrandLogo } from '../data/storeData';
 import { Navbar } from './Navbar';
 import { Footer } from './Footer';
 import { CartDrawer } from './CartDrawer';
@@ -38,9 +39,7 @@ const DynamicHeadSync: React.FC = () => {
   React.useEffect(() => {
     if (typeof document === 'undefined') return;
 
-    const targetFavicon = siteSettings?.favicon && siteSettings.favicon.trim() !== ''
-      ? siteSettings.favicon
-      : '/favicon.ico';
+    const targetFavicon = normalizeBrandLogo(siteSettings?.favicon, BRAND_ASSETS.FAVICON_URL);
 
     const links = document.querySelectorAll<HTMLLinkElement>("link[rel*='icon']");
     if (links.length > 0) {

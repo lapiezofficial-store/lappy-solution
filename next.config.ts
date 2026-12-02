@@ -47,7 +47,34 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: '/:all*(svg|jpg|jpeg|png|webp|avif|ico|woff2)',
+        source: '/images/(logo.*|app-logo.*)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=3600, must-revalidate',
+          },
+        ],
+      },
+      {
+        source: '/(favicon.ico|favicon.png|icon-192.png|icon-512.png|apple-touch-icon.png)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=3600, must-revalidate',
+          },
+        ],
+      },
+      {
+        source: '/images/products/:path*',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=31536000, immutable',
+          },
+        ],
+      },
+      {
+        source: '/:all*(woff2)',
         headers: [
           {
             key: 'Cache-Control',

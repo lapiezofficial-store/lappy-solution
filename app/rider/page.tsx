@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import OrderChatModal from '../../components/OrderChatModal';
+import { BRAND_ASSETS } from '../../data/storeData';
 
 interface OrderItem {
   id?: string;
@@ -507,8 +508,8 @@ export default function RiderApp() {
       <header className="bg-white/95 backdrop-blur-md border-b border-gray-200 px-4 py-3 sticky top-0 z-40 shadow-2xs">
         <div className="flex items-center justify-between max-w-lg mx-auto gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-blue-50 border border-blue-200 text-[#1A56DB] flex items-center justify-center flex-shrink-0 shadow-2xs">
-              <Bike className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center flex-shrink-0 shadow-2xs overflow-hidden">
+              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez Rider" className="w-full h-full object-cover" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">

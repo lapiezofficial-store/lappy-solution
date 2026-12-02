@@ -408,7 +408,14 @@ export async function POST(request: Request) {
       const rawKm = Number(body.distanceKm);
       const distanceKm = Number.isFinite(rawKm) && rawKm >= 0 ? Math.min(rawKm, 200) : 2;
       const netAfterCoupon = Math.max(0, subtotalAmount - finalCouponDiscount);
-      deliveryFee = calculateDeliveryFee(distanceKm, netAfterCoupon).fee;
+      const calc = calculateDeliveryFee(distanceKm, netAfterCoupon);
+      if (!calc.available) {
+        return NextResponse.json(
+          { error: calc.message || 'Is area mein home delivery available nahi hai. Kripya Showroom Pickup select karein.' },
+          { status: 400 }
+        );
+      }
+      deliveryFee = calc.fee;
     }
 
     const totalAmount = Math.max(0, subtotalAmount - finalCouponDiscount + deliveryFee);

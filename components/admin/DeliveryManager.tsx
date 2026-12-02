@@ -6,13 +6,26 @@ import {
   Save, RefreshCw, CheckCircle2, AlertCircle, Users, 
   ExternalLink, ArrowRight, DollarSign, Navigation, Plus, Trash2 
 } from 'lucide-react';
-import { DeliverySettings, DeliverySlab, CustomerLocationRecord } from '@/lib/deliveryService';
+import {
+  DeliverySettings,
+  DeliverySlab,
+  CustomerLocationRecord,
+  DeliveryPricingModel,
+  BasePerKmConfig,
+  DEFAULT_BASE_PER_KM_CONFIG,
+  computeDeliveryFeeFromSettings,
+} from '@/lib/deliveryCalculator';
 import { adminFetch, broadcastCmsUpdate } from '@/lib/adminApi';
 import { useStore } from '@/context/StoreContext';
 
 export const DeliveryManager: React.FC = () => {
   const { updateDeliverySettingsInStore, showToast } = useStore();
   const [settings, setSettings] = useState<DeliverySettings | null>(null);
+  const [pricingModel, setPricingModel] = useState<DeliveryPricingModel>('base_per_km');
+  const [baseConfig, setBaseConfig] = useState<BasePerKmConfig>({ ...DEFAULT_BASE_PER_KM_CONFIG });
+  const [storeLat, setStoreLat] = useState<string>('24.1611');
+  const [storeLng, setStoreLng] = useState<string>('83.8055');
+  const [storeAddr, setStoreAddr] = useState<string>('Chiniya Road, Garhwa, Jharkhand - 822114');
   const [slabs, setSlabs] = useState<any[]>([]);
   const [enableFreeDelivery, setEnableFreeDelivery] = useState<boolean>(false);
   const [freeDeliveryAbove, setFreeDeliveryAbove] = useState<number | string>(0);
@@ -21,6 +34,10 @@ export const DeliveryManager: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+
+  // Live Simulator State
+  const [simKm, setSimKm] = useState('4.5');
+  const [simOrderTotal, setSimOrderTotal] = useState('350');
 
   // Fetch settings & recent customer locations
   const fetchData = async () => {
@@ -35,10 +52,18 @@ export const DeliveryManager: React.FC = () => {
       if (ratesRes.ok) {
         const ratesData = await ratesRes.json();
         if (ratesData?.settings) {
-          setSettings(ratesData.settings);
-          setSlabs(ratesData.settings.slabs || []);
-          setEnableFreeDelivery(Boolean(ratesData.settings.enableFreeDelivery));
-          setFreeDeliveryAbove(ratesData.settings.freeDeliveryAbove ?? 0);
+          const s = ratesData.settings;
+          setSettings(s);
+          setPricingModel(s.pricingModel === 'slabs' ? 'slabs' : 'base_per_km');
+          setBaseConfig({ ...DEFAULT_BASE_PER_KM_CONFIG, ...(s.basePerKmConfig || {}) });
+          if (s.storeCoordinates) {
+            setStoreLat(String(s.storeCoordinates.lat ?? '24.1611'));
+            setStoreLng(String(s.storeCoordinates.lng ?? '83.8055'));
+            setStoreAddr(s.storeCoordinates.address || 'Chiniya Road, Garhwa, Jharkhand - 822114');
+          }
+          setSlabs(s.slabs || []);
+          setEnableFreeDelivery(Boolean(s.enableFreeDelivery));
+          setFreeDeliveryAbove(s.freeDeliveryAbove ?? 0);
         }
       }
 
@@ -128,8 +153,24 @@ export const DeliveryManager: React.FC = () => {
         ? (freeDeliveryAbove === '' ? 10000 : Math.max(0, Number(freeDeliveryAbove) || 0))
         : 0;
 
+      const cleanBaseConfig: BasePerKmConfig = {
+        baseKm: Math.max(0, Number(baseConfig.baseKm) || 0),
+        baseCharge: Math.max(0, Number(baseConfig.baseCharge) || 0),
+        perKmRate: Math.max(0, Number(baseConfig.perKmRate) || 0),
+        maxRadiusKm: Math.max(1, Number(baseConfig.maxRadiusKm) || 12),
+        highOrderMinAmount: Math.max(0, Number(baseConfig.highOrderMinAmount) || 0),
+        highOrderDiscount: Math.max(0, Number(baseConfig.highOrderDiscount) || 0),
+      };
+
       const payload = {
         enabled: true,
+        pricingModel,
+        basePerKmConfig: cleanBaseConfig,
+        storeCoordinates: {
+          lat: Number(storeLat) || 24.1611,
+          lng: Number(storeLng) || 83.8055,
+          address: storeAddr.trim() || 'Chiniya Road, Garhwa, Jharkhand - 822114',
+        },
         enableFreeDelivery: Boolean(enableFreeDelivery),
         freeDeliveryAbove: cleanFreeAbove,
         slabs: cleanSlabs,
@@ -144,10 +185,18 @@ export const DeliveryManager: React.FC = () => {
       if (res.ok && data.success) {
         setSaveSuccess(true);
         if (data.settings) {
-          setSettings(data.settings);
-          setSlabs(data.settings.slabs || []);
-          setEnableFreeDelivery(Boolean(data.settings.enableFreeDelivery));
-          setFreeDeliveryAbove(data.settings.freeDeliveryAbove ?? 0);
+          const ds = data.settings;
+          setSettings(ds);
+          setPricingModel(ds.pricingModel === 'slabs' ? 'slabs' : 'base_per_km');
+          setBaseConfig({ ...DEFAULT_BASE_PER_KM_CONFIG, ...(ds.basePerKmConfig || {}) });
+          if (ds.storeCoordinates) {
+            setStoreLat(String(ds.storeCoordinates.lat ?? '24.1611'));
+            setStoreLng(String(ds.storeCoordinates.lng ?? '83.8055'));
+            setStoreAddr(ds.storeCoordinates.address || 'Chiniya Road, Garhwa, Jharkhand - 822114');
+          }
+          setSlabs(ds.slabs || []);
+          setEnableFreeDelivery(Boolean(ds.enableFreeDelivery));
+          setFreeDeliveryAbove(ds.freeDeliveryAbove ?? 0);
         }
         if (updateDeliverySettingsInStore) {
           await updateDeliverySettingsInStore(payload);
@@ -235,17 +284,209 @@ export const DeliveryManager: React.FC = () => {
       {/* Grid: 2 Columns */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
-        {/* Left Column: Radius Chart & Free Delivery Threshold (7 Cols) */}
+        {/* Left Column: Pricing Model, Base/Per-Km, Slabs & Radius Controls (7 Cols) */}
         <div className="lg:col-span-7 space-y-4">
+          {/* Pricing Model Selector & Formula Card */}
+          <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
+                  OSRM Road Distance Pricing Model
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Checkout par customer coordinates se road distance nikal kar automatic delivery fee calculate hoti hai
+                </p>
+              </div>
+              <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPricingModel('base_per_km')}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    pricingModel === 'base_per_km'
+                      ? 'bg-[#1A56DB] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Model A: Base + Per Km
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPricingModel('slabs')}
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                    pricingModel === 'slabs'
+                      ? 'bg-[#1A56DB] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Model B: Distance Slabs
+                </button>
+              </div>
+            </div>
+
+            {/* Store Coordinates & Max Delivery Radius */}
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
+                  Max Radius Limit (km)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="200"
+                  value={baseConfig.maxRadiusKm}
+                  onChange={(e) => setBaseConfig({ ...baseConfig, maxRadiusKm: Number(e.target.value) || 0 })}
+                  className="w-full h-9 px-2.5 rounded-xl bg-amber-50/70 border border-amber-200 font-extrabold text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
+                  Store Latitude
+                </label>
+                <input
+                  type="text"
+                  value={storeLat}
+                  onChange={(e) => setStoreLat(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-slate-800 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
+                  Store Longitude
+                </label>
+                <input
+                  type="text"
+                  value={storeLng}
+                  onChange={(e) => setStoreLng(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-slate-800 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1">
+                  Large Order Discount
+                </label>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min="0"
+                    value={baseConfig.highOrderDiscount}
+                    onChange={(e) => setBaseConfig({ ...baseConfig, highOrderDiscount: Number(e.target.value) || 0 })}
+                    className="w-1/2 h-9 px-2 rounded-xl bg-emerald-50/60 border border-emerald-200 font-bold text-emerald-900"
+                    title="Discount in Rs"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    value={baseConfig.highOrderMinAmount}
+                    onChange={(e) => setBaseConfig({ ...baseConfig, highOrderMinAmount: Number(e.target.value) || 0 })}
+                    className="w-1/2 h-9 px-2 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-800"
+                    title="Min order subtotal Rs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {pricingModel === 'base_per_km' && (
+              <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200/80 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div>
+                  <label className="text-[10px] font-bold text-blue-900 uppercase tracking-wide block mb-1">
+                    Base Distance (km)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={baseConfig.baseKm}
+                    onChange={(e) => setBaseConfig({ ...baseConfig, baseKm: Number(e.target.value) || 0 })}
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-blue-200 font-black text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-blue-900 uppercase tracking-wide block mb-1">
+                    Base Charge (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={baseConfig.baseCharge}
+                    onChange={(e) => setBaseConfig({ ...baseConfig, baseCharge: Number(e.target.value) || 0 })}
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-blue-200 font-black text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-blue-900 uppercase tracking-wide block mb-1">
+                    Extra Per Km Rate (₹/km)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={baseConfig.perKmRate}
+                    onChange={(e) => setBaseConfig({ ...baseConfig, perKmRate: Number(e.target.value) || 0 })}
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-blue-200 font-black text-slate-900"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Instant Formula Test Simulator */}
+            {(() => {
+              const preview = computeDeliveryFeeFromSettings(
+                Number(simKm) || 0,
+                Number(simOrderTotal) || 0,
+                {
+                  enabled: true,
+                  pricingModel,
+                  basePerKmConfig: baseConfig,
+                  enableFreeDelivery,
+                  freeDeliveryAbove: Number(freeDeliveryAbove) || 0,
+                  slabs,
+                }
+              );
+              return (
+                <div className="p-3.5 rounded-xl bg-slate-900 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] uppercase tracking-wider font-extrabold text-amber-300">Live Preview:</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={simKm}
+                      onChange={(e) => setSimKm(e.target.value)}
+                      className="w-16 px-2 py-1 rounded-lg bg-white/10 border border-white/20 text-white font-mono text-xs"
+                    />
+                    <span className="text-slate-300">km, Order ₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="50"
+                      value={simOrderTotal}
+                      onChange={(e) => setSimOrderTotal(e.target.value)}
+                      className="w-20 px-2 py-1 rounded-lg bg-white/10 border border-white/20 text-white font-mono text-xs"
+                    />
+                  </div>
+                  <div className="text-right">
+                    {preview.available ? (
+                      <span className="font-black text-emerald-300 text-sm">
+                        Charge: {preview.fee === 0 ? 'FREE' : `₹${preview.fee}`}
+                        <span className="block text-[10px] font-normal text-slate-300">{preview.breakdown}</span>
+                      </span>
+                    ) : (
+                      <span className="font-bold text-rose-300 text-xs">Out of Delivery Zone (&gt;{baseConfig.maxRadiusKm} km)</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
           <div className="p-5 sm:p-6 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-4">
             
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                  Store Radius Delivery Chart
+                  Model B: Store Radius Delivery Slabs
                 </h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Set delivery charge (₹) by distance range from Garhwa showroom
+                  Set fixed delivery charge (₹) per distance slab (Zomato/Swiggy style)
                 </p>
               </div>
               <button

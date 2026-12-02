@@ -12,6 +12,7 @@ import {
   Copy, CheckCheck, CreditCard
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { BRAND_ASSETS } from '../../data/storeData';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import WarrantyManager from '../../components/admin/WarrantyManager';
 import RiderActivityModal from '../../components/admin/RiderActivityModal';
@@ -919,12 +920,12 @@ export default function StaffPage() {
       <header className="bg-white text-slate-900 border-b border-slate-200/90 sticky top-0 z-30 shadow-2xs">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center flex-shrink-0 shadow-2xs">
-              <Store className="w-5 h-5 text-[#1A56DB]" />
+            <div className="w-9 h-9 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center flex-shrink-0 shadow-2xs overflow-hidden">
+              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez" className="w-full h-full object-cover" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="font-black text-sm sm:text-base tracking-tight truncate text-slate-900">LAPIEZ STAFF</span>
+                <span className="font-black text-sm sm:text-base tracking-tight truncate text-slate-900">LAPIEZ STAFF DESK</span>
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-extrabold font-mono">
                   {currentStaffCode}
                 </span>

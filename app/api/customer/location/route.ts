@@ -40,7 +40,8 @@ export async function POST(req: NextRequest) {
       typeof body.subtotal === 'number' && Number.isFinite(body.subtotal)
         ? Math.max(0, body.subtotal)
         : 0;
-    const { fee, slab } = calculateDeliveryFee(distanceKm, subtotal);
+    const calc = calculateDeliveryFee(distanceKm, subtotal);
+    const { fee, slab, available, message, breakdown } = calc;
 
     const saved = recordCustomerLocation({
       area: typeof body.area === 'string' ? body.area.slice(0, 120) : 'Garhwa Town',
@@ -70,6 +71,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      available,
+      message,
+      breakdown,
       location: saved,
       fee,
       slab,

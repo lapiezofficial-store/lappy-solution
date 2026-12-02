@@ -7,6 +7,7 @@ import {
   Bike, Wallet, ArrowLeft, Building2, Phone, User, 
   CreditCard, CheckCircle, Clock, ShieldCheck, Save, LogOut
 } from 'lucide-react';
+import { BRAND_ASSETS } from '../../../data/storeData';
 
 interface RiderData {
   id: string;
@@ -138,9 +139,12 @@ export default function RiderPortalPage() {
             >
               <ArrowLeft className="w-5 h-5" />
             </Link>
+            <div className="w-9 h-9 rounded-full bg-blue-50 border border-blue-200 overflow-hidden shrink-0">
+              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez" className="w-full h-full object-cover" />
+            </div>
             <div>
-              <h1 className="font-extrabold text-base text-gray-900">Rider Partner Portal</h1>
-              <p className="text-xs text-gray-500">Lapiez Logistics • Self-Admin</p>
+              <h1 className="font-extrabold text-base text-gray-900">Lapiez Rider Partner Portal</h1>
+              <p className="text-xs text-gray-500">Wallet, Bank &amp; Weekly Payouts</p>
             </div>
           </div>
 

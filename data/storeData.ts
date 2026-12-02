@@ -19,6 +19,32 @@ export interface StoreInfo {
   lng: number;
 }
 
+export const BRAND_ASSET_VERSION = '20261202c';
+
+export const BRAND_ASSETS = {
+  LOGO_URL: `/images/logo.png?v=${BRAND_ASSET_VERSION}`,
+  LOGO_ICON_URL: `/images/logo-icon.png?v=${BRAND_ASSET_VERSION}`,
+  APP_ICON_URL: `/images/app-logo.png?v=${BRAND_ASSET_VERSION}`,
+  FAVICON_URL: `/favicon.ico?v=${BRAND_ASSET_VERSION}`,
+  ICON_192_URL: `/icon-192.png?v=${BRAND_ASSET_VERSION}`,
+  APPLE_ICON_URL: `/apple-touch-icon.png?v=${BRAND_ASSET_VERSION}`,
+};
+
+/** Ensures legacy unversioned or stale local logo/favicon URLs always resolve to the latest cache-busted brand assets. */
+export function normalizeBrandLogo(rawUrl?: string | null, fallback: string = BRAND_ASSETS.LOGO_URL): string {
+  const val = (rawUrl || '').trim();
+  if (!val) return fallback;
+  const lower = val.toLowerCase();
+  if (lower.includes('lappy') && !lower.includes('cloudinary') && lower.startsWith('/images/')) {
+    return fallback;
+  }
+  if (lower.startsWith('/images/logo.png')) return BRAND_ASSETS.LOGO_URL;
+  if (lower.startsWith('/images/logo-icon.png')) return BRAND_ASSETS.LOGO_ICON_URL;
+  if (lower.startsWith('/images/app-logo.png')) return BRAND_ASSETS.APP_ICON_URL;
+  if (lower.startsWith('/favicon.ico')) return BRAND_ASSETS.FAVICON_URL;
+  return val;
+}
+
 export const STORE_INFO: StoreInfo = {
   name: 'Lapiez',
   tagline: 'Technology • Security • Solutions',

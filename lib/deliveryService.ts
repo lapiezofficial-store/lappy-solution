@@ -1,28 +1,25 @@
 import fs from 'fs';
 import path from 'path';
+import {
+  DeliverySlab,
+  DeliverySettings,
+  DeliveryPricingModel,
+  BasePerKmConfig,
+  DeliveryFeeCalculationResult,
+  DEFAULT_BASE_PER_KM_CONFIG,
+  DEFAULT_DELIVERY_SETTINGS,
+  computeDeliveryFeeFromSettings,
+  calculateHaversineKm,
+} from './deliveryCalculator';
 
-export interface DeliverySlab {
-  id: string;
-  name: string;
-  minKm: number;
-  maxKm: number;
-  price: number;
-  estimatedTime: string;
-  description?: string;
-  popularAreas?: string[];
-}
-
-export interface DeliverySettings {
-  enabled: boolean;
-  enableFreeDelivery?: boolean;
-  freeDeliveryAbove: number; // 0 to disable
-  storeCoordinates: {
-    lat: number;
-    lng: number;
-    address: string;
-  };
-  slabs: DeliverySlab[];
-}
+export type {
+  DeliverySlab,
+  DeliverySettings,
+  DeliveryPricingModel,
+  BasePerKmConfig,
+  DeliveryFeeCalculationResult,
+};
+export { DEFAULT_BASE_PER_KM_CONFIG, DEFAULT_DELIVERY_SETTINGS, calculateHaversineKm };
 
 export interface CustomerLocationRecord {
   id: string;
@@ -37,59 +34,6 @@ export interface CustomerLocationRecord {
   userAgent?: string;
   timestamp: string;
 }
-
-const DEFAULT_DELIVERY_SETTINGS: DeliverySettings = {
-  enabled: true,
-  enableFreeDelivery: false,
-  freeDeliveryAbove: 0,
-  storeCoordinates: {
-    lat: 24.1611,
-    lng: 83.8055,
-    address: 'Chiniya Road, Garhwa, Jharkhand - 822114',
-  },
-  slabs: [
-    {
-      id: 'slab-1',
-      name: 'Garhwa Town Core',
-      minKm: 0,
-      maxKm: 5,
-      price: 0, // Free inside Garhwa Town
-      estimatedTime: '30 - 60 mins',
-      description: 'Chiniya Rd, Main Market, Tandwa, Sahijana, Bus Stand',
-      popularAreas: ['Main Market', 'Chiniya Road', 'Tandwa', 'Sahijana', 'Dipauwa', 'Bus Stand', 'Kachahri Road'],
-    },
-    {
-      id: 'slab-2',
-      name: 'Garhwa Outskirts & Rural',
-      minKm: 5,
-      maxKm: 15,
-      price: 60,
-      estimatedTime: '2 - 4 hours',
-      description: 'Meral, Bishunpur, Pipra, Kalyanpur, Koradih',
-      popularAreas: ['Meral', 'Bishunpur', 'Pipra', 'Kalyanpur', 'Pachkediya', 'Koradih'],
-    },
-    {
-      id: 'slab-3',
-      name: 'Nearby Block HQs',
-      minKm: 15,
-      maxKm: 35,
-      price: 120,
-      estimatedTime: 'Same-Day Evening',
-      description: 'Majhiaon, Ranka, Rehla, Bishrampur, Nagar Untari, Ramna',
-      popularAreas: ['Majhiaon', 'Ranka', 'Rehla', 'Bishrampur', 'Nagar Untari', 'Ramna', 'Chiniya Rural'],
-    },
-    {
-      id: 'slab-4',
-      name: 'Palamu & Outer Districts',
-      minKm: 35,
-      maxKm: 100,
-      price: 200,
-      estimatedTime: 'Next-Day Fast Delivery',
-      description: 'Daltonganj (Medininagar), Bhawanathpur, Latehar, Outer Region',
-      popularAreas: ['Daltonganj', 'Medininagar', 'Bhawanathpur', 'Latehar', 'Chainpur', 'Satbarwa'],
-    },
-  ],
-};
 
 const DATA_DIR = path.join(process.cwd(), 'data');
 const RATES_FILE = path.join(DATA_DIR, 'delivery_rates.json');
@@ -159,8 +103,19 @@ export function getDeliverySettings(): DeliverySettings {
 export function saveDeliverySettings(newSettings: Partial<DeliverySettings>): DeliverySettings {
   const current = getDeliverySettings();
   const merged: DeliverySettings = {
+    ...DEFAULT_DELIVERY_SETTINGS,
     ...current,
     ...newSettings,
+    basePerKmConfig: {
+      ...DEFAULT_BASE_PER_KM_CONFIG,
+      ...(current.basePerKmConfig || {}),
+      ...(newSettings.basePerKmConfig || {}),
+    },
+    storeCoordinates: {
+      ...DEFAULT_DELIVERY_SETTINGS.storeCoordinates,
+      ...(current.storeCoordinates || {}),
+      ...(newSettings.storeCoordinates || {}),
+    },
     slabs: newSettings.slabs || current.slabs,
   };
 
@@ -179,21 +134,9 @@ export function saveDeliverySettings(newSettings: Partial<DeliverySettings>): De
 export function calculateDeliveryFee(
   distanceKm: number,
   subtotal: number = 0
-): { fee: number; isFree: boolean; slab: DeliverySlab } {
+): DeliveryFeeCalculationResult {
   const settings = getDeliverySettings();
-  const slabs = settings.slabs;
-
-  // Find matching slab
-  const matchedSlab =
-    slabs.find((s) => distanceKm >= s.minKm && distanceKm < s.maxKm) ||
-    slabs[slabs.length - 1];
-
-  // Check if subtotal qualifies for free delivery
-  if (settings.enableFreeDelivery && settings.freeDeliveryAbove > 0 && subtotal >= settings.freeDeliveryAbove) {
-    return { fee: 0, isFree: true, slab: matchedSlab };
-  }
-
-  return { fee: matchedSlab.price, isFree: matchedSlab.price === 0, slab: matchedSlab };
+  return computeDeliveryFeeFromSettings(distanceKm, subtotal, settings);
 }
 
 export function recordCustomerLocation(location: {

@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { BRAND_ASSETS } from '../../data/storeData';
 import { setAdminToken } from '../../lib/adminApi';
 
 const MAX_PASSKEY_LENGTH = 128;
@@ -172,8 +173,8 @@ export default function PortalAccessPage() {
 
       <div className="max-w-md w-full bg-[#0F1D3D] border border-blue-900/60 rounded-3xl shadow-2xl p-6 sm:p-8 relative z-10 text-white">
         <div className="text-center space-y-2 mb-6">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1A56DB] to-[#0F2960] border border-blue-400/30 flex items-center justify-center mx-auto shadow-xl">
-            <ShieldCheck className="w-9 h-9 text-[#4ADE80]" aria-hidden="true" />
+          <div className="w-16 h-16 rounded-2xl bg-white border border-blue-400/30 flex items-center justify-center mx-auto shadow-xl overflow-hidden p-1.5">
+            <img src={BRAND_ASSETS.APP_ICON_URL} alt="Lapiez" className="w-full h-full object-contain rounded-xl" />
           </div>
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-400/20 text-blue-300 text-[11px] font-bold uppercase tracking-wider">
@@ -268,13 +269,27 @@ export default function PortalAccessPage() {
         </form>
 
         <div className="mt-6 pt-4 border-t border-white/10 text-center space-y-3">
-          <div>
+          <div className="grid grid-cols-3 gap-2">
+            <Link
+              href="/manager"
+              className="p-2.5 rounded-xl bg-indigo-900/40 hover:bg-indigo-800/60 border border-indigo-700/50 text-indigo-200 font-semibold flex items-center justify-center gap-1 transition-colors text-[11px]"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              <span>Manager</span>
+            </Link>
             <Link
               href="/staff"
-              className="w-full p-2.5 rounded-xl bg-blue-900/40 hover:bg-blue-800/60 border border-blue-700/50 text-blue-200 font-semibold flex items-center justify-center gap-1.5 transition-colors text-xs"
+              className="p-2.5 rounded-xl bg-blue-900/40 hover:bg-blue-800/60 border border-blue-700/50 text-blue-200 font-semibold flex items-center justify-center gap-1 transition-colors text-[11px]"
             >
               <Store className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
-              <span>Staff Order Desk</span>
+              <span>Staff Desk</span>
+            </Link>
+            <Link
+              href="/rider"
+              className="p-2.5 rounded-xl bg-emerald-900/40 hover:bg-emerald-800/60 border border-emerald-700/50 text-emerald-200 font-semibold flex items-center justify-center gap-1 transition-colors text-[11px]"
+            >
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+              <span>Rider App</span>
             </Link>
           </div>
 

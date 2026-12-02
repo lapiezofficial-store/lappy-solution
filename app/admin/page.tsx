@@ -19,7 +19,7 @@ import { supabase } from '../../lib/supabase';
 import { playOrderAlertSound, triggerDesktopNotification } from '../../lib/soundAlert';
 import { useStore, CMSBanner, CMSSection, CMSCustomPage, CMSBlogPost, CMSBrand, CMSCategory, CMSSubcategory, DEFAULT_SHOP_BY_CATEGORIES, BrandsCarouselConfig, DEFAULT_BRANDS_CAROUSEL_CONFIG } from '../../context/StoreContext';
 import { BrandLogoRenderer, PRESET_BRANDS_CONFIG } from '../../components/BrandLogoRenderer';
-import { STORE_INFO } from '../../data/storeData';
+import { STORE_INFO, BRAND_ASSETS } from '../../data/storeData';
 import { encodeBannerConfig, decodeBannerConfig } from '../../data/banners';
 import { Product } from '../../data/products';
 import { isProductInCategory, isProductInSubcategory } from '../../lib/categoryMatcher';
@@ -3307,7 +3307,7 @@ export default function AdminPage() {
         <div className="max-w-md w-full bg-white border border-slate-200/90 rounded-3xl shadow-xl p-6 sm:p-8 relative z-10 text-slate-800">
           <div className="text-center space-y-2 mb-6">
             <div className="flex items-center justify-center mx-auto mb-1">
-              <img src="/images/logo.png" alt="Lapiez" className="h-11 w-auto max-w-[200px] object-contain" />
+              <img src={BRAND_ASSETS.LOGO_URL} alt="Lapiez" className="h-11 w-auto max-w-[200px] object-contain" />
             </div>
 
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#1A56DB] text-[11px] font-bold uppercase tracking-wider">
@@ -3320,7 +3320,7 @@ export default function AdminPage() {
             </h1>
 
             <p className="text-xs text-slate-500 leading-relaxed">
-              Showroom Inventory • 18% GST Invoicing • Order Settlement
+              Showroom Inventory • Smart GST Billing • Operations HQ
             </p>
           </div>
 
@@ -3518,7 +3518,7 @@ export default function AdminPage() {
           >
             <div className="w-6 h-6 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center overflow-hidden shadow-2xs">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/images/logo-icon.png" alt="Lapiez" className="w-full h-full object-cover rounded-full" />
+              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez" className="w-full h-full object-cover rounded-full" />
             </div>
             <span className="font-extrabold text-slate-900 text-xs tracking-tight hidden sm:inline">
               {siteSettings?.siteName || 'Lapiez'} Admin
@@ -3910,7 +3910,7 @@ export default function AdminPage() {
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center overflow-hidden shadow-2xs">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/images/logo-icon.png" alt="Lapiez" className="w-full h-full object-cover rounded-full" />
+                      <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez" className="w-full h-full object-cover rounded-full" />
                     </div>
                     <div>
                       <strong className="block text-slate-900 text-xs font-bold leading-tight">
@@ -4985,7 +4985,18 @@ export default function AdminPage() {
               </div>
 
               {/* Top Navigation Quick Apps & Storefront */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Link
+                  href="/manager"
+                  target="_blank"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
+                  title="Open Main Manager Command Center"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
+                  <span className="hidden sm:inline">Manager HQ</span>
+                  <span className="sm:hidden">Manager</span>
+                  <ExternalLink className="w-3 h-3 text-indigo-600" />
+                </Link>
                 <Link
                   href="/rider"
                   target="_blank"
@@ -10811,6 +10822,38 @@ export default function AdminPage() {
               >
                 <ShieldCheck className="w-4 h-4 text-emerald-600 mb-1" />
                 <div className="font-bold text-gray-900">Warranty</div>
+              </button>
+
+              <button
+                onClick={() => { setActiveTab('staff'); setStaffSubTab('ATTENDANCE'); }}
+                className="p-3 rounded-xl bg-gray-50 hover:bg-teal-50 border border-gray-200 hover:border-teal-300 text-left transition-all cursor-pointer"
+              >
+                <Clock className="w-4 h-4 text-teal-600 mb-1" />
+                <div className="font-bold text-gray-900">Attendance</div>
+              </button>
+
+              <button
+                onClick={() => { setActiveTab('staff'); setStaffSubTab('SALARY'); }}
+                className="p-3 rounded-xl bg-gray-50 hover:bg-violet-50 border border-gray-200 hover:border-violet-300 text-left transition-all cursor-pointer"
+              >
+                <Banknote className="w-4 h-4 text-violet-600 mb-1" />
+                <div className="font-bold text-gray-900">Salary &amp; Payroll</div>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('delivery')}
+                className="p-3 rounded-xl bg-gray-50 hover:bg-sky-50 border border-gray-200 hover:border-sky-300 text-left transition-all cursor-pointer"
+              >
+                <SlidersHorizontal className="w-4 h-4 text-sky-600 mb-1" />
+                <div className="font-bold text-gray-900">Delivery Rates</div>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('fleetops')}
+                className="p-3 rounded-xl bg-gray-50 hover:bg-rose-50 border border-gray-200 hover:border-rose-300 text-left transition-all cursor-pointer"
+              >
+                <MapPin className="w-4 h-4 text-rose-600 mb-1" />
+                <div className="font-bold text-gray-900">Fleet-Ops Map</div>
               </button>
             </div>
           </div>

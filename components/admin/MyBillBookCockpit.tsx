@@ -87,7 +87,7 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
     upiId: 'lappy.solution@ybl',
     classification: 'Retailer & IT Solutions',
     industry: 'Electronics & Computers',
-    logoUrl: '/favicon.ico',
+    logoUrl: '/images/logo-icon.png?v=20261202c',
     eInvoiceEnabled: false,
     tdsEnabled: false,
     tcsEnabled: false,

@@ -15,12 +15,13 @@ export async function GET() {
       where: { id: 'default' },
     });
 
+    const { BRAND_ASSETS, normalizeBrandLogo } = await import('@/data/storeData');
     const cleanSiteSettings = siteSettings ? {
       id: siteSettings.id,
       siteName: siteSettings.siteName || 'Lapiez',
       tagline: siteSettings.tagline || '',
-      logo: siteSettings.logo || '',
-      favicon: siteSettings.favicon || '/favicon.ico',
+      logo: normalizeBrandLogo(siteSettings.logo, BRAND_ASSETS.LOGO_URL),
+      favicon: normalizeBrandLogo(siteSettings.favicon, BRAND_ASSETS.FAVICON_URL),
       phone: siteSettings.phone || '',
       whatsapp: siteSettings.whatsapp || '',
       email: siteSettings.email || '',

@@ -26,11 +26,11 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { url: '/favicon.ico', sizes: '32x32' },
+      { url: '/icon-192.png?v=20261202c', sizes: '192x192', type: 'image/png' },
+      { url: '/favicon.ico?v=20261202c', sizes: '32x32' },
     ],
-    shortcut: '/favicon.ico',
-    apple: '/apple-touch-icon.png',
+    shortcut: '/favicon.ico?v=20261202c',
+    apple: '/apple-touch-icon.png?v=20261202c',
   },
   openGraph: {
     title: "Lapiez Garhwa | Best Deals on Laptops, Desktops & CCTV",
