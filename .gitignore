@@ -45,4 +45,8 @@ prisma/*.db
 *.tsbuildinfo
 next-env.d.ts
 
+# Runtime local security state (persisted in PostgreSQL in production)
+data/admin_devices.json
+data/master_emergency_keys.json
+
 .vercel
