@@ -43,25 +43,44 @@ export default function StaffAttendanceRegister() {
   });
   const [loading, setLoading] = useState(true);
   const [updatingStaffId, setUpdatingStaffId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PRESENT' | 'ABSENT' | 'HALF_DAY' | 'LEAVE' | 'NOT_MARKED'>('ALL');
 
   const fetchAttendance = useCallback(async (dateStr?: string) => {
-    const target = dateStr || selectedDate;
+    const rawTarget = dateStr || selectedDate;
+    const target = /^\d{4}-\d{2}-\d{2}$/.test(rawTarget)
+      ? rawTarget
+      : new Date().toISOString().split('T')[0];
     try {
       setLoading(true);
-      const res = await fetch(`/api/admin/staff/attendance?date=${target}`, { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
+      setErrorMsg(null);
+      const res = await fetch(`/api/admin/staff/attendance?date=${target}`, {
+        cache: 'no-store',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
         if (Array.isArray(data.todaySheet)) {
           setSheet(data.todaySheet);
         }
         if (data.stats) {
-          setStats(data.stats);
+          setStats({
+            totalStaff: Number(data.stats.totalStaff || 0),
+            presentCount: Number(data.stats.presentCount || 0),
+            absentCount: Number(data.stats.absentCount || 0),
+            halfDayCount: Number(data.stats.halfDayCount || 0),
+            leaveCount: Number(data.stats.leaveCount || 0),
+            notMarkedCount: Number(data.stats.notMarkedCount || 0),
+          });
         }
+      } else {
+        setErrorMsg(data?.error || `Attendance load nahi ho saki (HTTP ${res.status})`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load attendance:', err);
+      setErrorMsg(err?.message || 'Network error loading attendance.');
     } finally {
       setLoading(false);
     }
@@ -78,9 +97,14 @@ export default function StaffAttendanceRegister() {
   ) => {
     try {
       setUpdatingStaffId(staffId);
+      setErrorMsg(null);
       const res = await fetch('/api/admin/staff/attendance', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({
           staffId,
           status,
@@ -90,11 +114,15 @@ export default function StaffAttendanceRegister() {
         }),
       });
 
-      if (res.ok) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success !== false) {
         await fetchAttendance(selectedDate);
+      } else {
+        setErrorMsg(data?.error || 'Attendance update nahi ho saki.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error marking attendance:', err);
+      setErrorMsg(err?.message || 'Network error marking attendance.');
     } finally {
       setUpdatingStaffId(null);
     }
@@ -112,10 +140,15 @@ export default function StaffAttendanceRegister() {
 
     try {
       setLoading(true);
+      setErrorMsg(null);
       for (const s of unMarked) {
         await fetch('/api/admin/staff/attendance', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
           body: JSON.stringify({
             staffId: s.staffId,
             status: 'PRESENT',
@@ -126,16 +159,20 @@ export default function StaffAttendanceRegister() {
         });
       }
       await fetchAttendance(selectedDate);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Bulk attendance error:', err);
+      setErrorMsg(err?.message || 'Bulk roll call failed.');
     } finally {
       setLoading(false);
     }
   };
 
   const changeDateByDays = (days: number) => {
-    const current = new Date(selectedDate);
-    current.setDate(current.getDate() + days);
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)
+      ? new Date(`${selectedDate}T00:00:00Z`)
+      : new Date();
+    const current = Number.isNaN(base.getTime()) ? new Date() : base;
+    current.setUTCDate(current.getUTCDate() + days);
     setSelectedDate(current.toISOString().split('T')[0]);
   };
 
@@ -144,10 +181,10 @@ export default function StaffAttendanceRegister() {
     if (search) {
       const q = search.toLowerCase();
       return (
-        s.staffName.toLowerCase().includes(q) ||
-        s.staffCode.toLowerCase().includes(q) ||
-        s.phone.includes(q) ||
-        s.role.toLowerCase().includes(q)
+        String(s.staffName || '').toLowerCase().includes(q) ||
+        String(s.staffCode || '').toLowerCase().includes(q) ||
+        String(s.phone || '').includes(q) ||
+        String(s.role || '').toLowerCase().includes(q)
       );
     }
     return true;
@@ -155,6 +192,21 @@ export default function StaffAttendanceRegister() {
 
   return (
     <div className="space-y-4 font-sans">
+      {errorMsg && (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchAttendance(selectedDate)}
+            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700 cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* Top Controls: Date Picker & Bulk Actions */}
       <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
@@ -182,7 +234,9 @@ export default function StaffAttendanceRegister() {
             <input
               type="date"
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value) setSelectedDate(e.target.value);
+              }}
               className="bg-transparent text-xs font-bold text-slate-900 px-2 py-1 focus:outline-none cursor-pointer"
             />
             <button

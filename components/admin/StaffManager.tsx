@@ -10,6 +10,7 @@ import { adminFetch } from '@/lib/adminApi';
 import { useStore } from '@/context/StoreContext';
 import StaffAttendanceRegister from './StaffAttendanceRegister';
 import StaffSalaryManager from './StaffSalaryManager';
+import SectionErrorBoundary from '../SectionErrorBoundary';
 
 interface StaffAccount {
   id: string;
@@ -355,10 +356,18 @@ export default function StaffManager({ initialTab }: { initialTab?: 'ROSTER' | '
       </div>
 
       {/* VIEW 1: ATTENDANCE REGISTER */}
-      {mainTab === 'ATTENDANCE' && <StaffAttendanceRegister />}
+      {mainTab === 'ATTENDANCE' && (
+        <SectionErrorBoundary title="Daily Attendance Register">
+          <StaffAttendanceRegister />
+        </SectionErrorBoundary>
+      )}
 
       {/* VIEW 2: SALARY & PAYROLL MANAGER */}
-      {mainTab === 'SALARY' && <StaffSalaryManager />}
+      {mainTab === 'SALARY' && (
+        <SectionErrorBoundary title="Staff Salary & Payroll">
+          <StaffSalaryManager />
+        </SectionErrorBoundary>
+      )}
 
       {/* VIEW 3: STAFF ACCOUNTS & ROSTER */}
       {mainTab === 'ROSTER' && (

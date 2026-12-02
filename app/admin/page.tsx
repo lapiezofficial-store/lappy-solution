@@ -40,6 +40,7 @@ import { BulkSerialNumberInput } from '../../components/admin/BulkSerialNumberIn
 import { StoreListingSelector } from '../../components/admin/StoreListingSelector';
 import { StoresManager } from '../../components/admin/StoresManager';
 import BatchInvoiceModal from '../../components/admin/BatchInvoiceModal';
+import SectionErrorBoundary from '../../components/SectionErrorBoundary';
 
 export default function AdminPage() {
   const {
@@ -6436,7 +6437,9 @@ export default function AdminPage() {
                 {/* 5. SUBTAB: MYBILLBOOK 1:1 ENTERPRISE COCKPIT */}
                 {billingSubTab === 'mybillbook' && (
                   <div className="pt-2">
-                    <MyBillBookCockpit />
+                    <SectionErrorBoundary title="Billing POS Cockpit">
+                      <MyBillBookCockpit />
+                    </SectionErrorBoundary>
                   </div>
                 )}
 
@@ -9836,7 +9839,9 @@ export default function AdminPage() {
     </div>
 
                 {/* UPILerify Zero-Fee Auto Verification Engine */ }
-                <UpiAutomationManager />
+                <SectionErrorBoundary title="UPILerify Auto Verification">
+                  <UpiAutomationManager />
+                </SectionErrorBoundary>
 
                 {/* Integration Notice Card */ }
   <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3 text-xs text-blue-900">
@@ -11736,7 +11741,9 @@ export default function AdminPage() {
 {
   activeTab === 'staff' && (
     <div className="space-y-6">
-      <StaffManager initialTab={staffSubTab} />
+      <SectionErrorBoundary title="Staff Management, Attendance & Payroll">
+        <StaffManager initialTab={staffSubTab} />
+      </SectionErrorBoundary>
     </div>
   )
 }
@@ -11745,7 +11752,9 @@ export default function AdminPage() {
 {
   activeTab === 'riders' && (
     <div className="space-y-6">
-      <RidersManager initialTab={riderSubTab} />
+      <SectionErrorBoundary title="Delivery Riders Fleet & Payouts">
+        <RidersManager initialTab={riderSubTab} />
+      </SectionErrorBoundary>
     </div>
   )
 }
@@ -11754,7 +11763,9 @@ export default function AdminPage() {
 {
   activeTab === 'warranty' && (
     <div className="space-y-6">
-      <WarrantyManager />
+      <SectionErrorBoundary title="Warranty & RMA Desk">
+        <WarrantyManager />
+      </SectionErrorBoundary>
     </div>
   )
 }
@@ -11763,7 +11774,9 @@ export default function AdminPage() {
 {
   activeTab === 'mybillbook' && (
     <div className="space-y-6">
-      <MyBillBookCockpit />
+      <SectionErrorBoundary title="Billing POS Cockpit">
+        <MyBillBookCockpit />
+      </SectionErrorBoundary>
     </div>
   )
 }
@@ -11772,7 +11785,9 @@ export default function AdminPage() {
 {
   activeTab === 'security' && (
     <div className="space-y-6">
-      <SecurityManager />
+      <SectionErrorBoundary title="Security & Approved Devices">
+        <SecurityManager />
+      </SectionErrorBoundary>
     </div>
   )
 }
@@ -11781,7 +11796,9 @@ export default function AdminPage() {
 {
   activeTab === 'delivery' && (
     <div className="space-y-6">
-      <DeliveryManager />
+      <SectionErrorBoundary title="Delivery Charges & Distance Scale">
+        <DeliveryManager />
+      </SectionErrorBoundary>
     </div>
   )
 }
@@ -11790,7 +11807,9 @@ export default function AdminPage() {
 {
   activeTab === 'fleetops' && (
     <div className="space-y-6">
-      <FleetOpsConsole />
+      <SectionErrorBoundary title="Fleet-Ops Dispatch & Live Map">
+        <FleetOpsConsole />
+      </SectionErrorBoundary>
     </div>
   )
 }
@@ -11799,7 +11818,9 @@ export default function AdminPage() {
 {
   activeTab === 'stores' && (
     <div className="space-y-6">
-      <StoresManager />
+      <SectionErrorBoundary title="Store Branches & Showrooms">
+        <StoresManager />
+      </SectionErrorBoundary>
     </div>
   )
 }

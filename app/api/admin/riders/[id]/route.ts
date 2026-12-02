@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession, hasStaffOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { saveVaultEntries } from '@/lib/credentialVault';
 
@@ -23,15 +23,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     } = body;
 
     const riderAllowedKeys = ['bankAccountNo', 'bankIfsc', 'bankUpi', 'isOnline'];
-    const nonSelfKeys = Object.keys(body || {}).filter((k) => !riderAllowedKeys.includes(k));
+    const staffAllowedKeys = ['approvalStatus', 'rejectionReason', 'isOnline'];
+    const bodyKeys = Object.keys(body || {});
+    const nonSelfKeys = bodyKeys.filter((k) => !riderAllowedKeys.includes(k));
+    const nonStaffKeys = bodyKeys.filter((k) => !staffAllowedKeys.includes(k));
     const isManagerOrAdmin = hasManagerOrAdminSession(req).authorized;
     if (!isManagerOrAdmin) {
-      if (nonSelfKeys.length > 0) {
+      const staffAuth = hasStaffOrAdminSession(req);
+      if (staffAuth.authorized && nonStaffKeys.length === 0) {
+        // Showroom counter staff can approve/reject pending riders or toggle online status
+      } else if (nonSelfKeys.length > 0) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-      }
-      const riderAuth = requireRiderSession(req);
-      if (!riderAuth.authorized || riderAuth.riderId !== id) {
-        return NextResponse.json({ error: 'Unauthorized rider session' }, { status: 401 });
+      } else {
+        const riderAuth = requireRiderSession(req);
+        if (!riderAuth.authorized || riderAuth.riderId !== id) {
+          return NextResponse.json({ error: 'Unauthorized rider session' }, { status: 401 });
+        }
       }
     }
 

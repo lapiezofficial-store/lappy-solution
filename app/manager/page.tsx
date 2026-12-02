@@ -18,6 +18,7 @@ import { UpiAutomationManager } from '@/components/admin/UpiAutomationManager';
 import WarrantyManager from '@/components/admin/WarrantyManager';
 import OrderRiderAssignModal from '@/components/admin/OrderRiderAssignModal';
 import OrderChatModal from '@/components/OrderChatModal';
+import SectionErrorBoundary from '@/components/SectionErrorBoundary';
 
 type ManagerTab = 'overview' | 'orders' | 'staff' | 'riders' | 'fleetops' | 'warranty' | 'inventory';
 
@@ -103,12 +104,21 @@ export default function MainManagerPortalPage() {
       }
       if (attRes.status === 'fulfilled' && attRes.value.ok) {
         const data = await attRes.value.json();
-        const entries = data?.attendance || data?.records || {};
-        if (entries && typeof entries === 'object') {
-          const present = Object.values(entries).filter(
+        if (typeof data?.stats?.presentCount === 'number') {
+          setAttendanceTodayCount(data.stats.presentCount);
+        } else if (Array.isArray(data?.todaySheet)) {
+          const present = data.todaySheet.filter(
             (r: any) => r?.status === 'PRESENT' || r?.status === 'HALF_DAY'
           ).length;
           setAttendanceTodayCount(present);
+        } else {
+          const entries = data?.attendance || data?.records || {};
+          if (entries && typeof entries === 'object') {
+            const present = Object.values(entries).filter(
+              (r: any) => r?.status === 'PRESENT' || r?.status === 'HALF_DAY'
+            ).length;
+            setAttendanceTodayCount(present);
+          }
         }
       }
       if (warrantyRes.status === 'fulfilled' && warrantyRes.value.ok) {
@@ -401,7 +411,7 @@ export default function MainManagerPortalPage() {
       return (
         String(o.orderId || '').toLowerCase().includes(q) ||
         String(o.customerName || '').toLowerCase().includes(q) ||
-        String(o.customerPhone || '').toLowerCase().includes(q) ||
+        String(o.customerPhone || o.phone || '').toLowerCase().includes(q) ||
         String(o.transactionId || o.utrNumber || '').toLowerCase().includes(q)
       );
     });
@@ -1004,7 +1014,8 @@ export default function MainManagerPortalPage() {
                   const isPaid = order.paymentStatus === 'Paid' || order.paymentStatus === 'Verified';
                   const isRejected = order.paymentStatus === 'Rejected';
                   const itemsList = Array.isArray(order.items) ? order.items : [];
-                  const waNum = getCleanWhatsAppNumber(order.customerPhone);
+                  const custPhone = order.customerPhone || order.phone || '';
+                  const waNum = getCleanWhatsAppNumber(custPhone);
                   return (
                     <div
                       key={order.orderId}
@@ -1063,7 +1074,7 @@ export default function MainManagerPortalPage() {
                             Customer
                           </span>
                           <p className="font-bold text-slate-900">{order.customerName}</p>
-                          <p className="text-slate-600">{order.customerPhone}</p>
+                          <p className="text-slate-600">{order.customerPhone || order.phone}</p>
                           <p className="text-slate-500 mt-0.5 line-clamp-2">{order.address}</p>
                         </div>
 
@@ -1160,28 +1171,36 @@ export default function MainManagerPortalPage() {
         {/* TAB 3: STAFF, ATTENDANCE & PAYROLL */}
         {activeTab === 'staff' && (
           <div className="space-y-4">
-            <StaffManager />
+            <SectionErrorBoundary title="Staff, Attendance & Payroll">
+              <StaffManager />
+            </SectionErrorBoundary>
           </div>
         )}
 
         {/* TAB 4: RIDERS FLEET & APPROVALS */}
         {activeTab === 'riders' && (
           <div className="space-y-4">
-            <RidersManager initialTab={pendingRiders.length > 0 ? 'pending' : 'all'} />
+            <SectionErrorBoundary title="Riders Fleet & Approvals">
+              <RidersManager initialTab={pendingRiders.length > 0 ? 'pending' : 'all'} />
+            </SectionErrorBoundary>
           </div>
         )}
 
         {/* TAB 4B: FLEET-OPS DISPATCH & LIVE MAP */}
         {activeTab === 'fleetops' && (
           <div className="space-y-4">
-            <FleetOpsConsole usePlainFetch />
+            <SectionErrorBoundary title="Fleet-Ops Dispatch & Live Map">
+              <FleetOpsConsole usePlainFetch />
+            </SectionErrorBoundary>
           </div>
         )}
 
         {/* TAB 5: WARRANTY & RMA */}
         {activeTab === 'warranty' && (
           <div className="space-y-4">
-            <WarrantyManager staffName={managerName} />
+            <SectionErrorBoundary title="Warranty & RMA Desk">
+              <WarrantyManager staffName={managerName} />
+            </SectionErrorBoundary>
           </div>
         )}
 
@@ -1338,7 +1357,7 @@ export default function MainManagerPortalPage() {
         <OrderRiderAssignModal
           orderId={assignModalOrder.orderId}
           customerName={assignModalOrder.customerName}
-          customerPhone={assignModalOrder.customerPhone}
+          customerPhone={assignModalOrder.customerPhone || assignModalOrder.phone || ''}
           address={assignModalOrder.address || ''}
           totalAmount={Number(assignModalOrder.totalAmount || 0)}
           currentRiderId={assignModalOrder.riderId}

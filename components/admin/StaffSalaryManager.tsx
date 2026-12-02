@@ -51,6 +51,7 @@ export default function StaffSalaryManager() {
     totalStaffCount: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [copiedUtr, setCopiedUtr] = useState<string | null>(null);
 
@@ -67,18 +68,52 @@ export default function StaffSalaryManager() {
   const [isSubmittingSalary, setIsSubmittingSalary] = useState(false);
 
   const fetchSalaryData = useCallback(async (monthStr?: string) => {
-    const target = monthStr || selectedMonth;
+    const rawTarget = monthStr || selectedMonth;
+    const target = /^\d{4}-\d{2}$/.test(rawTarget)
+      ? rawTarget
+      : new Date().toISOString().slice(0, 7);
     try {
       setLoading(true);
-      const res = await fetch(`/api/admin/staff/salary?month=${target}`, { cache: 'no-store' });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.staffProfiles)) setProfiles(data.staffProfiles);
-        if (Array.isArray(data.paymentHistory)) setPayments(data.paymentHistory);
-        if (data.stats) setStats(data.stats);
+      setErrorMsg(null);
+      const res = await fetch(`/api/admin/staff/salary?month=${target}`, {
+        cache: 'no-store',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        const list = Array.isArray(data.staffProfiles)
+          ? data.staffProfiles
+          : Array.isArray(data.staffSalaries)
+          ? data.staffSalaries
+          : [];
+        const hist = Array.isArray(data.paymentHistory)
+          ? data.paymentHistory
+          : Array.isArray(data.recentPayments)
+          ? data.recentPayments
+          : [];
+        setProfiles(list);
+        setPayments(hist);
+        if (data.stats) {
+          setStats({
+            totalMonthlyPayroll: Number(data.stats.totalMonthlyPayroll || 0),
+            totalPaidThisMonth: Number(
+              data.stats.totalPaidThisMonth ?? data.stats.totalDisbursedThisMonth ?? 0
+            ),
+            totalPendingBalance: Number(
+              data.stats.totalPendingBalance ?? data.stats.totalPendingPayroll ?? 0
+            ),
+            totalStaffCount: Number(
+              data.stats.totalStaffCount ?? data.stats.totalStaff ?? list.length ?? 0
+            ),
+          });
+        }
+      } else {
+        setErrorMsg(data?.error || `Salary records load nahi ho sake (HTTP ${res.status})`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load salary data:', err);
+      setErrorMsg(err?.message || 'Network error loading salary data.');
     } finally {
       setLoading(false);
     }
@@ -89,7 +124,10 @@ export default function StaffSalaryManager() {
   }, [selectedMonth, fetchSalaryData]);
 
   const changeMonth = (delta: number) => {
-    const [y, m] = selectedMonth.split('-').map(Number);
+    const valid = /^\d{4}-\d{2}$/.test(selectedMonth)
+      ? selectedMonth
+      : new Date().toISOString().slice(0, 7);
+    const [y, m] = valid.split('-').map(Number);
     const date = new Date(y, m - 1 + delta, 1);
     const nextY = date.getFullYear();
     const nextM = String(date.getMonth() + 1).padStart(2, '0');
@@ -187,15 +225,31 @@ export default function StaffSalaryManager() {
     if (!search) return true;
     const q = search.toLowerCase();
     return (
-      p.staffName.toLowerCase().includes(q) ||
-      p.staffCode.toLowerCase().includes(q) ||
-      p.phone.includes(q) ||
-      p.role.toLowerCase().includes(q)
+      String(p.staffName || '').toLowerCase().includes(q) ||
+      String(p.staffCode || '').toLowerCase().includes(q) ||
+      String(p.phone || '').includes(q) ||
+      String(p.role || '').toLowerCase().includes(q)
     );
   });
 
   return (
     <div className="space-y-4 font-sans">
+      {errorMsg && (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => fetchSalaryData(selectedMonth)}
+            className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700 cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Top Banner & Month Selector */}
       <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-2">
@@ -223,7 +277,9 @@ export default function StaffSalaryManager() {
             <input
               type="month"
               value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value) setSelectedMonth(e.target.value);
+              }}
               className="bg-transparent text-xs font-bold text-slate-900 px-2 py-1 focus:outline-none cursor-pointer"
             />
             <button
@@ -253,17 +309,17 @@ export default function StaffSalaryManager() {
         <div className="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
           <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Total Monthly Payroll</span>
           <span className="text-2xl font-black text-slate-900 mt-1 block">
-            ₹{stats.totalMonthlyPayroll.toLocaleString('en-IN')}
+            ₹{Number(stats?.totalMonthlyPayroll || 0).toLocaleString('en-IN')}
           </span>
           <span className="text-[10px] font-semibold text-slate-500 mt-0.5 block">
-            For {stats.totalStaffCount} staff members
+            For {Number(stats?.totalStaffCount || 0)} staff members
           </span>
         </div>
 
         <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200 shadow-2xs">
           <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Total Paid This Month</span>
           <span className="text-2xl font-black text-emerald-700 mt-1 block">
-            ₹{stats.totalPaidThisMonth.toLocaleString('en-IN')}
+            ₹{Number(stats?.totalPaidThisMonth || 0).toLocaleString('en-IN')}
           </span>
           <span className="text-[10px] font-semibold text-emerald-700 mt-0.5 block">Disbursed successfully</span>
         </div>
@@ -271,14 +327,14 @@ export default function StaffSalaryManager() {
         <div className="bg-rose-50/70 p-4 rounded-2xl border border-rose-200 shadow-2xs">
           <span className="text-[10px] font-bold text-rose-800 uppercase tracking-wider block">Pending Balance</span>
           <span className="text-2xl font-black text-rose-700 mt-1 block">
-            ₹{stats.totalPendingBalance.toLocaleString('en-IN')}
+            ₹{Number(stats?.totalPendingBalance || 0).toLocaleString('en-IN')}
           </span>
           <span className="text-[10px] font-semibold text-rose-700 mt-0.5 block">Awaiting payment</span>
         </div>
 
         <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 shadow-2xs">
           <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Active Staff on Roster</span>
-          <span className="text-2xl font-black text-slate-800 mt-1 block">{stats.totalStaffCount}</span>
+          <span className="text-2xl font-black text-slate-800 mt-1 block">{Number(stats?.totalStaffCount || 0)}</span>
           <span className="text-[10px] font-semibold text-slate-500 mt-0.5 block">Counter &amp; technicians</span>
         </div>
       </div>

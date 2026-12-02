@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasAdminSession, isMasterAdminSecret } from '@/lib/adminAuth';
+import { hasStaffOrAdminSession } from '@/lib/staffAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -37,32 +37,36 @@ async function getStoredAttendance(): Promise<Record<string, AttendanceRecord>> 
 
 // Helper to save persistent attendance store
 async function saveStoredAttendance(data: Record<string, AttendanceRecord>) {
-  try {
-    await prisma.customPage.upsert({
-      where: { slug: '_system_staff_attendance' },
-      update: {
-        content: JSON.stringify(data),
-        updatedAt: new Date(),
-      },
-      create: {
-        slug: '_system_staff_attendance',
-        title: 'System Staff Attendance Records',
-        content: JSON.stringify(data),
-        status: 'draft',
-      },
-    });
-  } catch (err) {
-    console.warn('Could not save attendance to DB:', err);
+  await prisma.customPage.upsert({
+    where: { slug: '_system_staff_attendance' },
+    update: {
+      content: JSON.stringify(data),
+      updatedAt: new Date(),
+    },
+    create: {
+      slug: '_system_staff_attendance',
+      title: 'System Staff Attendance Records',
+      content: JSON.stringify(data),
+      status: 'draft',
+    },
+  });
+}
+
+function getSafeDateParam(raw: string | null): string {
+  const todayStr = new Date().toISOString().split('T')[0];
+  if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    return raw.trim();
   }
+  return todayStr;
 }
 
 // GET: Fetch attendance for a date, month, or staff
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const todayStr = new Date().toISOString().split('T')[0];
-    const dateParam = searchParams.get('date') || todayStr;
-    const monthParam = searchParams.get('month'); // e.g. "2026-11"
+    const dateParam = getSafeDateParam(searchParams.get('date'));
+    const rawMonth = searchParams.get('month');
+    const monthParam = rawMonth && /^\d{4}-\d{2}$/.test(rawMonth.trim()) ? rawMonth.trim() : null;
     const staffIdParam = searchParams.get('staffId');
 
     const allStaff = await prisma.staffUser.findMany({
@@ -78,7 +82,7 @@ export async function GET(request: NextRequest) {
     });
 
     const store = await getStoredAttendance();
-    const records = Object.values(store);
+    const records = Object.values(store).filter((r) => r && typeof r.date === 'string');
 
     // Filter records
     let filtered = records;
@@ -92,7 +96,10 @@ export async function GET(request: NextRequest) {
       filtered = filtered.filter((r) => r.staffId === staffIdParam);
     }
 
+    filtered = [...filtered].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
     // Compute today's sheet for all active staff
+    const knownStaffIds = new Set(allStaff.map((s) => s.id));
     const todaySheet = allStaff.map((s) => {
       const key = `${s.id}_${dateParam}`;
       const existing = store[key];
@@ -112,6 +119,26 @@ export async function GET(request: NextRequest) {
       };
     });
 
+    // Include desk / virtual PIN check-ins recorded on this date so counter staff appear in history & sheet
+    for (const r of records) {
+      if (r.date === dateParam && !knownStaffIds.has(r.staffId)) {
+        todaySheet.push({
+          staffId: r.staffId,
+          staffCode: r.staffCode || 'PIN-DESK',
+          staffName: r.staffName || 'Counter Staff',
+          role: 'COUNTER',
+          phone: '',
+          isBlocked: false,
+          date: dateParam,
+          status: r.status || 'PRESENT',
+          checkInTime: r.checkInTime || null,
+          checkOutTime: r.checkOutTime || null,
+          notes: r.notes || '',
+          markedBy: r.markedBy || null,
+        });
+      }
+    }
+
     const presentCount = todaySheet.filter((s) => s.status === 'PRESENT').length;
     const absentCount = todaySheet.filter((s) => s.status === 'ABSENT').length;
     const halfDayCount = todaySheet.filter((s) => s.status === 'HALF_DAY').length;
@@ -121,15 +148,17 @@ export async function GET(request: NextRequest) {
       success: true,
       date: dateParam,
       stats: {
-        totalStaff: allStaff.length,
+        totalStaff: todaySheet.length,
         presentCount,
         absentCount,
         halfDayCount,
         leaveCount,
-        notMarkedCount: allStaff.length - (presentCount + absentCount + halfDayCount + leaveCount),
+        notMarkedCount: todaySheet.length - (presentCount + absentCount + halfDayCount + leaveCount),
       },
       todaySheet,
       history: filtered,
+      records: filtered,
+      attendance: store,
     });
   } catch (error: any) {
     console.error('Error fetching attendance:', error);
@@ -141,8 +170,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
+    const session = hasStaffOrAdminSession(request);
     const {
-      staffId,
+      staffId: rawStaffId,
+      staffCode: bodyStaffCode,
+      staffName: bodyStaffName,
       status, // "PRESENT" | "ABSENT" | "HALF_DAY" | "LEAVE"
       date,
       checkInTime,
@@ -152,24 +184,64 @@ export async function POST(request: NextRequest) {
       adminKey,
     } = body;
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const targetDate = date || todayStr;
+    const targetDate = getSafeDateParam(typeof date === 'string' ? date : null);
 
-    if (!staffId || !status) {
-      return NextResponse.json({ error: 'staffId aur status required hain' }, { status: 400 });
+    if (!status || !['PRESENT', 'ABSENT', 'HALF_DAY', 'LEAVE'].includes(status)) {
+      return NextResponse.json({ error: 'Valid attendance status required hai' }, { status: 400 });
     }
 
-    // Verify staff exists
-    const staff = await prisma.staffUser.findUnique({
-      where: { id: staffId },
-      select: { id: true, staffCode: true, name: true },
-    });
+    const candidateId =
+      rawStaffId && rawStaffId !== 'current'
+        ? String(rawStaffId).trim()
+        : session.staffId || '';
+    const candidateCode =
+      (typeof bodyStaffCode === 'string' && bodyStaffCode.trim()) ||
+      session.staffCode ||
+      '';
+    const candidateName =
+      (typeof bodyStaffName === 'string' && bodyStaffName.trim()) ||
+      session.staffName ||
+      '';
 
-    if (!staff) {
+    // Resolve registered DB staff by id, staffCode, or name
+    let staff: { id: string; staffCode: string; name: string } | null = null;
+    if (candidateId) {
+      staff = await prisma.staffUser.findUnique({
+        where: { id: candidateId },
+        select: { id: true, staffCode: true, name: true },
+      });
+    }
+    if (!staff && candidateCode && candidateCode !== 'PIN-DESK' && candidateCode !== 'COUNTER') {
+      staff = await prisma.staffUser.findFirst({
+        where: { staffCode: { equals: candidateCode, mode: 'insensitive' } },
+        select: { id: true, staffCode: true, name: true },
+      });
+    }
+    if (!staff && candidateName && candidateName !== 'Showroom Staff' && candidateName !== 'Counter Staff') {
+      staff = await prisma.staffUser.findFirst({
+        where: { name: { equals: candidateName, mode: 'insensitive' } },
+        select: { id: true, staffCode: true, name: true },
+      });
+    }
+
+    // Fallback for PIN-DESK / authenticated desk staff without individual DB StaffUser row
+    let resolvedStaff: { id: string; staffCode: string; name: string } | null = staff;
+    if (!resolvedStaff && (session.authorized || candidateCode || candidateName)) {
+      const safeName = candidateName || 'Counter Staff';
+      const safeCode = candidateCode || 'PIN-DESK';
+      const slug = safeName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'counter';
+      resolvedStaff = {
+        id: `desk_${safeCode.toLowerCase()}_${slug}`,
+        staffCode: safeCode,
+        name: safeName,
+      };
+    }
+
+    if (!resolvedStaff) {
       return NextResponse.json({ error: 'Staff member nahi mila' }, { status: 404 });
     }
 
-    const key = `${staff.id}_${targetDate}`;
+    const key = `${resolvedStaff.id}_${targetDate}`;
     const store = await getStoredAttendance();
 
     const nowTime = new Date().toLocaleTimeString('en-IN', {
@@ -180,9 +252,9 @@ export async function POST(request: NextRequest) {
 
     const record: AttendanceRecord = {
       id: key,
-      staffId: staff.id,
-      staffCode: staff.staffCode,
-      staffName: staff.name,
+      staffId: resolvedStaff.id,
+      staffCode: resolvedStaff.staffCode,
+      staffName: resolvedStaff.name,
       date: targetDate,
       status,
       checkInTime: checkInTime || (status === 'PRESENT' || status === 'HALF_DAY' ? nowTime : undefined),
@@ -197,7 +269,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `${staff.name} (${staff.staffCode}) ki attendance '${status}' mark ho gayi!`,
+      message: `${resolvedStaff.name} (${resolvedStaff.staffCode}) ki attendance '${status}' mark ho gayi!`,
       record,
     });
   } catch (error: any) {

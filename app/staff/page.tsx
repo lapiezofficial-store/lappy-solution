@@ -17,6 +17,7 @@ import WarrantyManager from '../../components/admin/WarrantyManager';
 import RiderActivityModal from '../../components/admin/RiderActivityModal';
 import OrderRiderAssignModal from '../../components/admin/OrderRiderAssignModal';
 import OrderChatModal from '../../components/OrderChatModal';
+import SectionErrorBoundary from '../../components/SectionErrorBoundary';
 
 interface StaffRider {
   id: string;
@@ -159,26 +160,36 @@ export default function StaffPage() {
   const fetchMyAttendance = useCallback(async () => {
     try {
       const today = new Date().toISOString().split('T')[0];
-      const res = await fetch(`/api/admin/staff/attendance?date=${today}`, { cache: 'no-store' });
+      const res = await fetch(`/api/admin/staff/attendance?date=${today}`, {
+        cache: 'no-store',
+        credentials: 'include',
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.todaySheet)) {
           const myRecord = data.todaySheet.find(
             (s: any) =>
-              (currentStaffCode && s.staffCode?.toLowerCase() === currentStaffCode.toLowerCase()) ||
+              (currentStaffId && s.staffId === currentStaffId) ||
+              (currentStaffCode &&
+                currentStaffCode !== 'PIN-DESK' &&
+                currentStaffCode !== 'COUNTER' &&
+                s.staffCode?.toLowerCase() === currentStaffCode.toLowerCase()) ||
               (currentStaffName && s.staffName?.toLowerCase() === currentStaffName.toLowerCase())
           );
           if (myRecord) {
-            setAttendanceStatus(myRecord.status);
-            setAttendanceCheckInTime(myRecord.checkInTime);
-            if (myRecord.staffId) setCurrentStaffId(myRecord.staffId);
+            setAttendanceStatus(myRecord.status || 'NOT_MARKED');
+            setAttendanceCheckInTime(myRecord.checkInTime || null);
+            if (myRecord.staffId && !currentStaffId) setCurrentStaffId(myRecord.staffId);
+          } else {
+            setAttendanceStatus('NOT_MARKED');
+            setAttendanceCheckInTime(null);
           }
         }
       }
     } catch {
       // Background attendance fetch
     }
-  }, [currentStaffCode, currentStaffName]);
+  }, [currentStaffId, currentStaffCode, currentStaffName]);
 
   const handlePunchInSelf = async () => {
     try {
@@ -186,7 +197,11 @@ export default function StaffPage() {
       const today = new Date().toISOString().split('T')[0];
       const res = await fetch('/api/admin/staff/attendance', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         body: JSON.stringify({
           staffId: currentStaffId || 'current',
           staffCode: currentStaffCode,
@@ -196,12 +211,15 @@ export default function StaffPage() {
           notes: 'Punch-in from Showroom Staff portal',
         }),
       });
-      const data = await res.json();
-      if (res.ok && data.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        if (data.record?.status) setAttendanceStatus(data.record.status);
+        if (data.record?.checkInTime) setAttendanceCheckInTime(data.record.checkInTime);
+        if (data.record?.staffId && !currentStaffId) setCurrentStaffId(data.record.staffId);
         showToast('✓ Attendance marked PRESENT for today!');
         fetchMyAttendance();
       } else {
-        showToast(data.error || 'Failed to punch in');
+        showToast(data?.error || 'Failed to punch in');
       }
     } catch {
       showToast('Network error punching in.');
@@ -213,20 +231,32 @@ export default function StaffPage() {
   const fetchMyAttendanceHistory = async () => {
     try {
       setLoadingAttendanceHistory(true);
-      const res = await fetch(`/api/admin/staff/attendance?month=${new Date().toISOString().slice(0, 7)}`);
+      const res = await fetch(`/api/admin/staff/attendance?month=${new Date().toISOString().slice(0, 7)}`, {
+        cache: 'no-store',
+        credentials: 'include',
+      });
       if (res.ok) {
         const data = await res.json();
-        if (Array.isArray(data.records)) {
-          const mine = data.records.filter(
-            (r: any) =>
-              (currentStaffCode && r.staffCode?.toLowerCase() === currentStaffCode.toLowerCase()) ||
-              (currentStaffName && r.staffName?.toLowerCase() === currentStaffName.toLowerCase())
-          );
-          setMyAttendanceRecords(mine);
-        }
+        const rawList = Array.isArray(data.history)
+          ? data.history
+          : Array.isArray(data.records)
+          ? data.records
+          : [];
+        const mine = rawList.filter(
+          (r: any) =>
+            (currentStaffId && r.staffId === currentStaffId) ||
+            (currentStaffCode &&
+              currentStaffCode !== 'PIN-DESK' &&
+              currentStaffCode !== 'COUNTER' &&
+              r.staffCode?.toLowerCase() === currentStaffCode.toLowerCase()) ||
+            (currentStaffName && r.staffName?.toLowerCase() === currentStaffName.toLowerCase())
+        );
+        setMyAttendanceRecords(mine);
+      } else {
+        showToast('Attendance log load nahi ho saka.');
       }
     } catch {
-      // Ignore background log fetch error
+      showToast('Network error loading attendance log.');
     } finally {
       setLoadingAttendanceHistory(false);
     }
@@ -235,12 +265,13 @@ export default function StaffPage() {
   // Check existing session once on mount
   useEffect(() => {
     let active = true;
-    fetch('/api/staff/auth', { cache: 'no-store' })
+    fetch('/api/staff/auth', { cache: 'no-store', credentials: 'include' })
       .then((res) => res.json())
       .then((data) => {
         if (!active) return;
         if (data.authenticated) {
           setIsAuthenticated(true);
+          if (data.staffId) setCurrentStaffId(data.staffId);
           const name = data.staffName || 'Showroom Staff';
           setCurrentStaffName(name);
           setCurrentStaffCode(data.staffCode || 'COUNTER');
@@ -540,6 +571,7 @@ export default function StaffPage() {
         setStaffPassword('');
         setStaffPin('');
         setIsAuthenticated(true);
+        setCurrentStaffId(data.staffId || '');
         setCurrentStaffName(name);
         setCurrentStaffCode(code);
         setCurrentStaffRole(data.role || 'COUNTER');
@@ -561,8 +593,12 @@ export default function StaffPage() {
 
   // Handle Logout
   const handleLogout = async () => {
-    await fetch('/api/staff/auth', { method: 'DELETE' });
+    await fetch('/api/staff/auth', { method: 'DELETE', credentials: 'include' });
     setIsAuthenticated(false);
+    setCurrentStaffId('');
+    setAttendanceStatus('NOT_MARKED');
+    setAttendanceCheckInTime(null);
+    setMyAttendanceRecords([]);
     setStaffPin('');
     setStaffPassword('');
     hasFetchedOnceRef.current = false;
@@ -641,11 +677,11 @@ export default function StaffPage() {
       `Hello *${order.customerName}*,\n` +
       `Your order *#${order.orderId}* is packed and ready for pickup at our showroom counter!\n\n` +
       `Items: ${order.items.map((i) => `${i.name} (x${i.quantity})`).join(', ')}\n` +
-      `Total: ₹${order.totalAmount.toLocaleString('en-IN')}\n` +
+      `Total: ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')}\n` +
       `Showroom Address: In front of G P Plaza, Chiniya Road, Garhwa\n` +
       `Lapiez Team Garhwa`
     );
-    window.open(`https://wa.me/91${order.phone.replace(/\D/g, '').slice(-10)}?text=${text}`, '_blank');
+    window.open(`https://wa.me/91${String(order.phone || '').replace(/\D/g, '').slice(-10)}?text=${text}`, '_blank');
   };
 
   const sendWhatsAppDispatchMessage = (order: StaffOrder) => {
@@ -654,10 +690,10 @@ export default function StaffPage() {
       `Hello *${order.customerName}*,\n` +
       `Your order *#${order.orderId}* has been dispatched for delivery!\n` +
       (order.rider ? `Delivery Rider: ${order.rider.name} (${order.rider.phone})\n` : '') +
-      `Total Payable: ₹${order.totalAmount.toLocaleString('en-IN')} (${order.paymentStatus})\n\n` +
+      `Total Payable: ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')} (${order.paymentStatus})\n\n` +
       `Help: +91 9608828288 • Lapiez Garhwa`
     );
-    window.open(`https://wa.me/91${order.phone.replace(/\D/g, '').slice(-10)}?text=${text}`, '_blank');
+    window.open(`https://wa.me/91${String(order.phone || '').replace(/\D/g, '').slice(-10)}?text=${text}`, '_blank');
   };
 
   // Filtered Orders Calculation
@@ -1086,7 +1122,9 @@ export default function StaffPage() {
 
       {activeSection === 'warranty' ? (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-5">
-          <WarrantyManager staffMode staffName={`${currentStaffName} (${currentStaffCode})`} />
+          <SectionErrorBoundary title="Warranty & RMA Desk">
+            <WarrantyManager staffMode staffName={`${currentStaffName} (${currentStaffCode})`} />
+          </SectionErrorBoundary>
         </div>
       ) : activeSection === 'fleet' ? (
         <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-5 space-y-6">
@@ -1802,7 +1840,7 @@ export default function StaffPage() {
                               </span>
                             )}
                             <span className="text-slate-400 font-mono text-[11px]">
-                              ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                              ₹{(Number(item.price || 0) * Number(item.quantity || 1)).toLocaleString('en-IN')}
                             </span>
                           </div>
                         ))}
@@ -1810,7 +1848,7 @@ export default function StaffPage() {
                       <div className="text-right">
                         <div className="text-[10px] font-bold text-slate-400 uppercase">Total</div>
                         <div className="text-lg font-black text-slate-900">
-                          ₹{order.totalAmount.toLocaleString('en-IN')}
+                          ₹{Number(order.totalAmount || 0).toLocaleString('en-IN')}
                         </div>
                       </div>
                     </div>
@@ -2016,7 +2054,7 @@ export default function StaffPage() {
 
             <form onSubmit={handleConfirmHandover} className="space-y-4">
               <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs space-y-1">
-                <div className="font-extrabold text-sm">Amount: ₹{handoverModalOrder.totalAmount.toLocaleString('en-IN')}</div>
+                <div className="font-extrabold text-sm">Amount: ₹{Number(handoverModalOrder.totalAmount || 0).toLocaleString('en-IN')}</div>
                 <div>{handoverModalOrder.paymentMethod} • {handoverModalOrder.paymentStatus}</div>
               </div>
 

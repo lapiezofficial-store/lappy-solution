@@ -86,7 +86,11 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const staffIdParam = searchParams.get('staffId');
-    const monthParam = searchParams.get('month') || new Date().toISOString().slice(0, 7); // e.g. "2026-11"
+    const rawMonth = searchParams.get('month');
+    const monthParam =
+      rawMonth && /^\d{4}-\d{2}$/.test(rawMonth.trim())
+        ? rawMonth.trim()
+        : new Date().toISOString().slice(0, 7); // e.g. "2026-11"
 
     const allStaff = await prisma.staffUser.findMany({
       orderBy: { createdAt: 'asc' },
@@ -150,17 +154,24 @@ export async function GET(request: NextRequest) {
     const totalDisbursedThisMonth = staffSalaries.reduce((sum, s) => sum + (s.totalPaidThisMonth || 0), 0);
     const totalPendingPayroll = Math.max(0, totalMonthlyPayroll - totalDisbursedThisMonth);
 
+    const recentPayments = store.payments.slice(-30).reverse();
+
     return NextResponse.json({
       success: true,
       month: monthParam,
       stats: {
         totalStaff: allStaff.length,
+        totalStaffCount: allStaff.length,
         totalMonthlyPayroll,
         totalDisbursedThisMonth,
+        totalPaidThisMonth: totalDisbursedThisMonth,
         totalPendingPayroll,
+        totalPendingBalance: totalPendingPayroll,
       },
+      staffProfiles: filtered,
       staffSalaries: filtered,
-      recentPayments: store.payments.slice(-30).reverse(),
+      paymentHistory: recentPayments,
+      recentPayments,
     });
   } catch (error: any) {
     console.error('Error fetching staff salaries:', error);
