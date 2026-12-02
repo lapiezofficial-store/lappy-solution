@@ -161,7 +161,8 @@ export function formatProductPayload(p: any, rich?: any) {
     image: primaryImage,
     images: galleryImages.length > 0 ? galleryImages : (primaryImage ? [primaryImage] : []),
     reviews: rich?.reviews || p.reviews || [],
-    subcategory: rich?.subcategory || p.subcategory || '',
+    subcategory: p.subcategory || rich?.subcategory || p.subCategory || '',
+    subCategory: p.subcategory || rich?.subcategory || p.subCategory || '',
     isScraped: rich?.isScraped ?? p.isScraped ?? false,
     sourceUrl: rich?.sourceUrl || p.sourceUrl || '',
   };
@@ -262,6 +263,7 @@ export async function POST(request: Request) {
         name: body.name,
         slug,
         category: body.category,
+        subcategory: typeof body.subcategory === 'string' && body.subcategory.trim() ? body.subcategory.trim() : null,
         brand: body.brand,
         price: Number(body.price),
         mrp: Number(body.mrp) || Number(body.price),
@@ -350,10 +352,16 @@ export async function PUT(request: Request) {
 
     const { id } = body;
     if (typeof id !== 'string') return NextResponse.json({ error: 'Product ID is required.' }, { status: 400 });
-    const allowedFields = ['name', 'slug', 'category', 'brand', 'price', 'mrp', 'discount', 'specs', 'description', 'image', 'inStock', 'stockQuantity', 'sku', 'serialNumber', 'rating', 'featured', 'status', 'gstRate', 'hsnCode', 'stores'];
+    const allowedFields = ['name', 'slug', 'category', 'subcategory', 'brand', 'price', 'mrp', 'discount', 'specs', 'description', 'image', 'inStock', 'stockQuantity', 'sku', 'serialNumber', 'rating', 'featured', 'status', 'gstRate', 'hsnCode', 'stores'];
     const data: Record<string, any> = Object.fromEntries(
       Object.entries(body).filter(([key]) => allowedFields.includes(key))
     );
+
+    if (data.subcategory !== undefined) {
+      data.subcategory = typeof data.subcategory === 'string' && data.subcategory.trim()
+        ? data.subcategory.trim()
+        : null;
+    }
 
     if (Array.isArray(body.stores)) {
       data.stores = body.stores.join(',');

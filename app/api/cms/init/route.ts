@@ -34,7 +34,7 @@ function formatProduct(p: any, rich?: any) {
     : (p.image ? [p.image] : (rich?.image ? [rich.image] : []));
 
   const isOutOfStock = p.inStock === false || (p.stockQuantity !== undefined && p.stockQuantity !== null && Number(p.stockQuantity) <= 0);
-  const resolvedSubcat = p.subcategory || p.subCategory || rich?.subcategory || rich?.subCategory || '';
+  const resolvedSubcat = p.subcategory || rich?.subcategory || p.subCategory || rich?.subCategory || '';
 
   return {
     id: p.id,

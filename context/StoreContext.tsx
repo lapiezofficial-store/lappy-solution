@@ -3706,14 +3706,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const addSubcategory = async (parentId: string, subData: Partial<CMSSubcategory>) => {
     const prevCategories = categories;
+    const resolvedImg = subData.image ?? subData.imageUrl ?? '';
     const newSub: CMSSubcategory = {
       id: subData.id || `sub-${Date.now()}`,
       name: subData.name || 'New Subcategory',
       slug: subData.slug || (subData.name || 'new-sub').toLowerCase().replace(/[^a-z0-9]/g, '-'),
       parentId,
+      image: resolvedImg,
+      imageUrl: resolvedImg,
       startingPrice: subData.startingPrice || '',
-      position: 0,
-      status: 'active',
+      position: subData.position ?? 0,
+      status: subData.status || 'active',
       ...subData,
     };
 
@@ -3754,9 +3757,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const updateSubcategory = async (id: string, updates: Partial<CMSSubcategory>) => {
     const prevCategories = categories;
+    const syncedUpdates: Partial<CMSSubcategory> = {
+      ...updates,
+      ...(updates.image !== undefined ? { image: updates.image, imageUrl: updates.image } : {}),
+    };
     const updated = categories.map((c) => ({
       ...c,
-      subcategories: (c.subcategories || []).map((s) => (s.id === id || s.slug === id ? { ...s, ...updates } : s)),
+      subcategories: (c.subcategories || []).map((s) =>
+        s.id === id || s.slug === id ? { ...s, ...syncedUpdates } : s
+      ),
     }));
     setCategories(updated);
     try { localStorage.setItem('ls_categories', JSON.stringify(updated)); } catch (e) { }
@@ -3764,9 +3773,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       const res = await adminFetch('/api/cms/categories', {
         method: 'PUT',
-        body: JSON.stringify({ id, ...updates }),
+        body: JSON.stringify({ id, ...syncedUpdates }),
       });
       if (res.ok) {
+        await fetchCategories();
         broadcastCmsUpdate('categories');
         showToast('Subcategory updated!');
         return true;

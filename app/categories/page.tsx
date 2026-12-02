@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useStore, CMSCategory, CMSSubcategory } from '../../context/StoreContext';
 import { CATEGORIES, Category } from '../../data/categories';
+import { isProductInCategory, isProductInSubcategory } from '../../lib/categoryMatcher';
 
 // Category fallback icon mapping
 function getCategoryIcon(name: string) {
@@ -33,9 +34,8 @@ function resolveSubcategoryImage(
   if (sub.image && sub.image.trim() !== '') return sub.image;
 
   // Search matching product in this subcategory
-  const matchingProd = products.find(p => 
-    (p.category?.toLowerCase() === cat.name.toLowerCase()) &&
-    (p.subcategory?.toLowerCase() === sub.name.toLowerCase() || sub.name.toLowerCase().includes(p.subcategory?.toLowerCase() || '---'))
+  const matchingProd = products.find(p =>
+    isProductInCategory(p, cat.name) && isProductInSubcategory(p, sub.name)
   );
   if (matchingProd) {
     if (Array.isArray(matchingProd.images) && matchingProd.images.length > 0 && matchingProd.images[0]) {
@@ -82,10 +82,7 @@ function CategoriesExplorerContent() {
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const cat of categoriesList) {
-      const matchCount = products.filter(p => 
-        p.category?.toLowerCase() === cat.name.toLowerCase() ||
-        p.category?.toLowerCase() === cat.slug?.toLowerCase()
-      ).length;
+      const matchCount = products.filter(p => isProductInCategory(p, cat.name)).length;
       counts[cat.id] = matchCount;
     }
     return counts;
@@ -112,7 +109,9 @@ function CategoriesExplorerContent() {
   // Subcategories of selected category
   const subcategories = useMemo(() => {
     if (!selectedCategory) return [];
-    const subs = selectedCategory.subcategories || [];
+    const subs = (selectedCategory.subcategories || [])
+      .filter((s: any) => s.status !== 'inactive')
+      .sort((a: any, b: any) => (a.position ?? 0) - (b.position ?? 0));
     if (searchFilter.trim() === '') return subs;
     
     const q = searchFilter.toLowerCase();
@@ -122,10 +121,7 @@ function CategoriesExplorerContent() {
   // Products belonging to the selected category (for direct fallback if no subs, or preview)
   const categoryProducts = useMemo(() => {
     if (!selectedCategory) return [];
-    return products.filter(p => 
-      p.category?.toLowerCase() === selectedCategory.name.toLowerCase() ||
-      p.category?.toLowerCase() === selectedCategory.slug?.toLowerCase()
-    );
+    return products.filter(p => isProductInCategory(p, selectedCategory.name));
   }, [selectedCategory, products]);
 
   // Filtered categories for left rail when search is typed
@@ -290,9 +286,9 @@ function CategoriesExplorerContent() {
                       const subImg = resolveSubcategoryImage(sub, selectedCategory, products);
                       
                       // Count products in this subcategory
-                      const subProductCount = products.filter(p => 
-                        (p.category?.toLowerCase() === selectedCategory.name.toLowerCase() || p.category?.toLowerCase() === selectedCategory.slug?.toLowerCase()) &&
-                        (p.subcategory?.toLowerCase() === sub.name.toLowerCase() || sub.name.toLowerCase().includes(p.subcategory?.toLowerCase() || '---'))
+                      const subProductCount = products.filter(p =>
+                        isProductInCategory(p, selectedCategory.name) &&
+                        isProductInSubcategory(p, sub.name)
                       ).length;
 
                       // Display badge text: count (e.g. 2460 in reference image) or starting price

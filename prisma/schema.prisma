@@ -104,6 +104,7 @@ model Product {
   name          String
   slug          String   @unique
   category      String
+  subcategory   String?
   brand         String
   price         Float
   mrp           Float
@@ -126,6 +127,7 @@ model Product {
   updatedAt     DateTime @updatedAt
 
   @@index([category])
+  @@index([subcategory])
   @@index([brand])
   @@index([status])
   @@index([featured])
