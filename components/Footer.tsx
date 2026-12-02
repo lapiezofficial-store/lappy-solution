@@ -108,7 +108,7 @@ export const Footer: React.FC = () => {
               <span>•</span>
               <button type="button" onClick={() => setActivePolicy('refund')} className="hover:text-blue-600 cursor-pointer">7-Day Replacement</button>
               <span>•</span>
-              <button type="button" onClick={() => setActivePolicy('gst')} className="hover:text-blue-600 cursor-pointer">GST 18% ITC</button>
+              <button type="button" onClick={() => setActivePolicy('gst')} className="hover:text-blue-600 cursor-pointer">Billing Info</button>
               <span>•</span>
               <Link href="/contact" className="hover:text-blue-600 font-semibold text-blue-700">Support</Link>
               <span>•</span>
@@ -124,7 +124,7 @@ export const Footer: React.FC = () => {
                 <span>GSTIN:</span>
                 <span className="text-[#1A56DB] tracking-wide font-extrabold">{currentGstin}</span>
               </div>
-              <p className="text-[10px] text-slate-400">100% Tax Invoiced with 18% Input Tax Credit (ITC)</p>
+              <p className="text-[10px] text-slate-400">Official Showroom Invoice Provided</p>
             </div>
           </div>
         </footer>
@@ -267,7 +267,7 @@ export const Footer: React.FC = () => {
                     <FileText className="w-3.5 h-3.5 text-emerald-600" />
                   </span>
                   <span className="text-xs text-slate-700">
-                    GSTIN: <strong className="font-mono text-slate-900 font-extrabold">{currentGstin}</strong> (18% ITC)
+                    GSTIN: <strong className="font-mono text-slate-900 font-extrabold">{currentGstin}</strong>
                   </span>
                 </div>
               </div>
@@ -525,9 +525,9 @@ export const Footer: React.FC = () => {
                   <Receipt className="w-4 h-4" />
                   <span>Tax Billing</span>
                 </div>
-                <h3 className="text-xl font-bold text-slate-900">18% GST Input Tax Credit (ITC)</h3>
+                <h3 className="text-xl font-bold text-slate-900">Official Billing & Tax Invoice</h3>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  All products sold at Lapiez include authentic GST Tax Invoices with accurate HSN codes. Registered businesses, schools, colleges, and coaching centers can claim 18% input credit by providing their GSTIN during checkout or at our showroom counter.
+                  All products sold at Lapiez include authentic Showroom Invoices with product details and serial numbers. Registered businesses, schools, colleges, and coaching centers can provide their GSTIN during checkout or at our showroom counter.
                 </p>
               </div>
             )}

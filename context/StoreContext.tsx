@@ -537,7 +537,7 @@ const defaultSiteSettings: SiteSettings = {
   email: STORE_INFO.email,
   address: `${STORE_INFO.address}, ${STORE_INFO.city}, ${STORE_INFO.state} - ${STORE_INFO.pincode}`,
   timings: STORE_INFO.timings,
-  announcementText: '100% Asli Samaan • 18% GST Bill • Garhwa & Palamu Delivery',
+  announcementText: '100% Original Products • Official Warranty • Lapiez Garhwa',
   maintenanceMode: false,
   facebookUrl: 'https://facebook.com',
   instagramUrl: 'https://instagram.com',

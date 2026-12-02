@@ -188,7 +188,7 @@ export const CartDrawer: React.FC = () => {
               </div>
 
               <div className="flex items-center justify-center gap-3 text-[10px] text-gray-500 pt-0.5">
-                <span>18% GST Tax Invoice</span>
+                <span>Official Tax Invoice</span>
                 <span>•</span>
                 <span>UPI / Cash on Delivery</span>
               </div>

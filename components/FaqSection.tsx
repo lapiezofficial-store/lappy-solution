@@ -21,8 +21,8 @@ export const FAQ_DATA: FAQItem[] = [
   {
     id: 'faq-1',
     category: 'billing',
-    question: 'Do you provide 18% GST Invoices with ITC for all products?',
-    answer: 'Yes, 100%! Every purchase from Lapiez Garhwa comes with an official computer-generated 18% GST Tax Invoice mentioning valid HSN codes, product serial numbers, and store GSTIN (20AABCL1234F1Z5). Business buyers can provide their GSTIN during checkout to claim full Input Tax Credit (ITC).'
+    question: 'Do you provide official Showroom Invoices for all products?',
+    answer: 'Yes, 100%! Every purchase from Lapiez Garhwa comes with an official computer-generated Tax Invoice mentioning product serial numbers and warranty coverage.'
   },
   {
     id: 'faq-2',
@@ -84,7 +84,7 @@ export const FaqSection: React.FC<{ compact?: boolean }> = ({ compact = false })
   const categories = [
     { id: 'all', label: 'All Questions' },
     { id: 'refurbished', label: 'Refurbished Laptops' },
-    { id: 'billing', label: '18% GST Billing' },
+    { id: 'billing', label: 'Billing & Invoices' },
     { id: 'warranty', label: 'Warranty & Testing' },
     { id: 'delivery', label: 'Delivery in Garhwa' },
     { id: 'cctv', label: 'CCTV Security' },

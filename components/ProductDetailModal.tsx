@@ -204,7 +204,7 @@ export const ProductDetailModal: React.FC = () => {
                 )}
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
-                Inclusive of all taxes + GST 18% ITC Invoicing Available
+                Inclusive of all taxes • Official Showroom Invoice
               </p>
             </div>
 

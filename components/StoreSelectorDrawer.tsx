@@ -175,7 +175,7 @@ export const StoreSelectorDrawer: React.FC<StoreSelectorDrawerProps> = ({
 
           {/* Footer Assistance */}
           <div className="p-4 border-t border-gray-200 bg-[#F8FAFC] text-center text-xs text-gray-500 space-y-1">
-            <p>Orders are dispatched from your chosen store with official 18% GST Invoice & Manufacturer Warranty.</p>
+            <p>Orders are dispatched from your chosen store with Official Invoice & Manufacturer Warranty.</p>
             <p className="text-[11px] font-semibold text-gray-700">Helpline: +91 9471152304 / +91 9608828288</p>
           </div>
 

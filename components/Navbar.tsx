@@ -220,7 +220,10 @@ export const Navbar: React.FC<NavbarProps> = () => {
           <div className="flex items-center gap-1.5 truncate">
             <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
             <span className="font-semibold text-white truncate">
-              {siteSettings?.announcementText || '100% Asli Samaan • 18% GST Bill • Garhwa Showroom'}
+              {(siteSettings?.announcementText || '100% Original Products • Official Warranty • Lapiez Garhwa')
+                .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
+                .replace(/\s*•\s*•\s*/g, ' • ')
+                .trim()}
             </span>
           </div>
           <span className="text-[10px] font-bold text-yellow-200 bg-blue-700/60 px-2 py-0.5 rounded-full border border-blue-400/40 flex-shrink-0">
@@ -495,7 +498,10 @@ export const Navbar: React.FC<NavbarProps> = () => {
             <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-white">
               <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
               <span className="text-blue-100 font-medium">
-                {siteSettings?.announcementText || '100% Original Products • 18% GST Invoice • Garhwa Showroom'}
+                {(siteSettings?.announcementText || '100% Original Products • Official Warranty • Lapiez Garhwa')
+                  .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
+                  .replace(/\s*•\s*•\s*/g, ' • ')
+                  .trim()}
               </span>
             </div>
 
@@ -722,7 +728,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
                       href="/account?tab=gst"
                       className="block px-4 py-2 hover:bg-blue-50 text-gray-700 hover:text-[#1A56DB] font-medium"
                     >
-                      18% GST Invoicing & ITC
+                      Invoices & Billing
                     </Link>
                     <Link
                       href="/warranty"
@@ -1230,7 +1236,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
                     <div className="pt-3 mt-4 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
                       <div className="flex items-center gap-1.5 font-medium">
                         <MapPin className="w-3.5 h-3.5 text-[#1A56DB]" />
-                        <span>Opp G P Plaza, Chiniya Road, Garhwa • 18% GST Invoice</span>
+                        <span>Opp G P Plaza, Chiniya Road, Garhwa • Official Showroom</span>
                       </div>
                       <Link
                         href="/shop"

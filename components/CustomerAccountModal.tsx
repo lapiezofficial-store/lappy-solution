@@ -115,7 +115,7 @@ export const CustomerAccountModal: React.FC = () => {
                   <span>Sign in for Seamless Checkout & Tracking</span>
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Save addresses, download 18% GST invoices, and access your saved wishlist.
+                  Save addresses, download official invoices, and access your saved wishlist.
                 </p>
               </div>
               <button
