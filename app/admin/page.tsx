@@ -33,6 +33,8 @@ import MyBillBookCockpit from '../../components/admin/MyBillBookCockpit';
 import StaffManager from '../../components/admin/StaffManager';
 import { SecurityManager } from '../../components/admin/SecurityManager';
 import { DeliveryManager } from '../../components/admin/DeliveryManager';
+import { FleetOpsConsole } from '../../components/admin/FleetOpsConsole';
+import { UpiAutomationManager } from '../../components/admin/UpiAutomationManager';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import { BulkSerialNumberInput } from '../../components/admin/BulkSerialNumberInput';
 import { StoreListingSelector } from '../../components/admin/StoreListingSelector';
@@ -154,6 +156,7 @@ export default function AdminPage() {
     | 'staff'
     | 'security'
     | 'delivery'
+    | 'fleetops'
     | 'stores';
 
   const [staffSubTab, setStaffSubTab] = useState<'ROSTER' | 'ATTENDANCE' | 'SALARY'>('ROSTER');
@@ -169,7 +172,7 @@ export default function AdminPage() {
       if (tabParam === 'payouts') {
         return 'riders';
       }
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'stores'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'fleetops', 'stores'].includes(tabParam)) {
         return tabParam as AdminTab;
       }
     }
@@ -3957,6 +3960,17 @@ export default function AdminPage() {
                   </button>
 
                   <button
+                    onClick={() => { setActiveTab('fleetops'); setIsMobileMenuOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'fleetops' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Truck className="w-4 h-4 text-slate-500" />
+                      <span>Fleet-Ops Live Dispatch</span>
+                    </div>
+                    <span className="text-[10px] bg-blue-100 text-[#1A56DB] font-extrabold px-2 py-0.5 rounded">Map / OSRM</span>
+                  </button>
+
+                  <button
                     onClick={() => { setActiveTab('orders'); setIsMobileMenuOpen(false); }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'orders' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
                       }`}
@@ -4411,6 +4425,23 @@ export default function AdminPage() {
                   </div>
                 )}
               </div>
+
+              <button
+                onClick={() => setActiveTab('fleetops')}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'fleetops'
+                  ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                title="Fleet-Ops Live Dispatch Map, Kanban Board, Vehicles & Geofences"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Truck className="w-4 h-4 flex-shrink-0 text-slate-500" />
+                  {!isWpSidebarCollapsed && <span>Fleet-Ops Dispatch</span>}
+                </div>
+                {!isWpSidebarCollapsed && (
+                  <span className="text-[9px] bg-blue-100 text-[#1A56DB] font-extrabold px-1.5 py-0.5 rounded">MAP</span>
+                )}
+              </button>
 
               <button
                 onClick={() => setActiveTab('warranty')}
@@ -9804,6 +9835,9 @@ export default function AdminPage() {
       </div>
     </div>
 
+                {/* UPILerify Zero-Fee Auto Verification Engine */ }
+                <UpiAutomationManager />
+
                 {/* Integration Notice Card */ }
   <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3 text-xs text-blue-900">
     <CheckCircle2 className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
@@ -11748,6 +11782,15 @@ export default function AdminPage() {
   activeTab === 'delivery' && (
     <div className="space-y-6">
       <DeliveryManager />
+    </div>
+  )
+}
+
+{/* Fleet-Ops Live Dispatch & Route Map Tab */ }
+{
+  activeTab === 'fleetops' && (
+    <div className="space-y-6">
+      <FleetOpsConsole />
     </div>
   )
 }

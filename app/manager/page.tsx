@@ -13,11 +13,13 @@ import { getCleanWhatsAppNumber } from '@/data/storeData';
 import { WhatsAppIcon } from '@/components/WhatsAppIcon';
 import StaffManager from '@/components/admin/StaffManager';
 import RidersManager from '@/components/admin/RidersManager';
+import { FleetOpsConsole } from '@/components/admin/FleetOpsConsole';
+import { UpiAutomationManager } from '@/components/admin/UpiAutomationManager';
 import WarrantyManager from '@/components/admin/WarrantyManager';
 import OrderRiderAssignModal from '@/components/admin/OrderRiderAssignModal';
 import OrderChatModal from '@/components/OrderChatModal';
 
-type ManagerTab = 'overview' | 'orders' | 'staff' | 'riders' | 'warranty' | 'inventory';
+type ManagerTab = 'overview' | 'orders' | 'staff' | 'riders' | 'fleetops' | 'warranty' | 'inventory';
 
 interface LeadRecord {
   id: string;
@@ -666,6 +668,13 @@ export default function MainManagerPortalPage() {
               badgeColor: 'bg-rose-500 text-white',
             },
             {
+              id: 'fleetops',
+              label: 'Fleet-Ops Map',
+              icon: ClipboardList,
+              badge: undefined,
+              badgeColor: 'bg-blue-500 text-white',
+            },
+            {
               id: 'warranty',
               label: 'Warranty & RMA',
               icon: Wrench,
@@ -981,6 +990,10 @@ export default function MainManagerPortalPage() {
               </div>
             </div>
 
+            {orderFilter === 'verify' && (
+              <UpiAutomationManager usePlainFetch />
+            )}
+
             {filteredOrders.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm font-bold text-slate-400">
                 Is filter mein koi order nahi mila.
@@ -1155,6 +1168,13 @@ export default function MainManagerPortalPage() {
         {activeTab === 'riders' && (
           <div className="space-y-4">
             <RidersManager initialTab={pendingRiders.length > 0 ? 'pending' : 'all'} />
+          </div>
+        )}
+
+        {/* TAB 4B: FLEET-OPS DISPATCH & LIVE MAP */}
+        {activeTab === 'fleetops' && (
+          <div className="space-y-4">
+            <FleetOpsConsole usePlainFetch />
           </div>
         )}
 

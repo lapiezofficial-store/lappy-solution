@@ -1,0 +1,16 @@
+{
+  "approvedDevices": {
+    "dev_jcmnb2yc_1796217766911": {
+      "deviceId": "dev_jcmnb2yc_1796217766911",
+      "deviceName": "Unknown Device",
+      "deviceInfo": "Win32 • Desktop Browser",
+      "ip": "::1",
+      "approvedAt": "2026-12-02T13:26:15.327Z",
+      "approvedBy": "Store Owner 1 (Primary Malik) PIN Verification",
+      "token256": "dev_jcmnb2yc_1796217766911.3a3aef5d85c19592913fc1a46ff6c663c3e9753fea46d3906249eff1101f0e77.2b7f3ebb3e1a1647ca6230ff766c3fc2fbdf3a19763f2506a99f1a5bf3d2566d",
+      "lastUsedAt": "2026-12-02T13:26:15.327Z",
+      "status": "ACTIVE"
+    }
+  },
+  "pendingRequests": {}
+}

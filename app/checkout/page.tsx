@@ -111,6 +111,20 @@ export default function CheckoutPage() {
   const [tempOrderId, setTempOrderId] = useState('');
   const [inputCouponCode, setInputCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
+  const [upiSession, setUpiSession] = useState<{
+    sessionId: string;
+    expectedAmount: number;
+    upiUri: string;
+    apps: Array<{ id: string; name: string; uri: string }>;
+    automationActive: boolean;
+    microOffsetEnabled: boolean;
+  } | null>(null);
+  const [upiAutoVerified, setUpiAutoVerified] = useState<{
+    utr: string;
+    bank: string;
+    amount: number;
+  } | null>(null);
+  const autoSubmitTriggeredRef = React.useRef(false);
 
   // Fallback if current payment method is disabled by admin in CMS
   useEffect(() => {
@@ -176,6 +190,9 @@ export default function CheckoutPage() {
     setPaymentTimerSeconds(300);
     setIsTimerExpired(false);
     setUtrNumber('');
+    setUpiSession(null);
+    setUpiAutoVerified(null);
+    autoSubmitTriggeredRef.current = false;
     showToast('UPI payment session refreshed! 5-minute timer restarted.');
   };
 
@@ -190,10 +207,74 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const finalTotal = Math.max(0, subtotal - (couponDiscount || 0) + currentDeliveryFee);
 
-  // Official Merchant UPI URI from CMS Database
+  // Official Merchant UPI URI from CMS Database + UPILerify Session Override
   const upiId = paymentSettings.upiId || 'lappy.solution@ybl';
   const upiName = paymentSettings.upiName || 'LAPIEZ GARHWA';
-  const upiPaymentUri = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${finalTotal}&cu=INR&tn=Order%20${tempOrderId}`;
+  const activePayableAmount = upiSession?.expectedAmount ?? finalTotal;
+  const fallbackUpiUri = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&am=${activePayableAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Order ${tempOrderId}`)}`;
+  const upiPaymentUri = upiSession?.upiUri || fallbackUpiUri;
+
+  // Initialize UPILerify session when entering Step 3 with Online UPI
+  useEffect(() => {
+    const isOnlineUpi = paymentMethod === 'upi_qr' || (paymentMethod === 'store_pickup' && pickupPaymentMode === 'online');
+    if (step !== 3 || !isOnlineUpi || !tempOrderId || finalTotal <= 0 || isTimerExpired) return;
+
+    let cancelled = false;
+    fetch('/api/upilerify/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: tempOrderId, amount: finalTotal }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.success) {
+          setUpiSession({
+            sessionId: data.sessionId,
+            expectedAmount: Number(data.expectedAmount) || finalTotal,
+            upiUri: data.upiUri,
+            apps: data.apps || [],
+            automationActive: Boolean(data.automationActive),
+            microOffsetEnabled: Boolean(data.microOffsetEnabled),
+          });
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [step, paymentMethod, pickupPaymentMode, tempOrderId, finalTotal, isTimerExpired]);
+
+  // Poll UPILerify IMAP auto-verification status every 4 seconds
+  useEffect(() => {
+    const isOnlineUpi = paymentMethod === 'upi_qr' || (paymentMethod === 'store_pickup' && pickupPaymentMode === 'online');
+    if (step !== 3 || !isOnlineUpi || !upiSession?.sessionId || upiAutoVerified || isTimerExpired) return;
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/upilerify/session/${encodeURIComponent(upiSession.sessionId)}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.status === 'VERIFIED' && data.verifiedUtr) {
+          setUpiAutoVerified({
+            utr: data.verifiedUtr,
+            bank: data.verifiedBank || 'UPI Bank',
+            amount: Number(data.verifiedAmount) || upiSession.expectedAmount,
+          });
+          setUtrNumber(data.verifiedUtr);
+          showToast(`Payment Verified Automatically (${data.verifiedBank || 'Bank'})!`);
+          if (paymentMethod === 'upi_qr' && !autoSubmitTriggeredRef.current) {
+            autoSubmitTriggeredRef.current = true;
+            handleFinalOrderSubmit(true, data.verifiedUtr);
+          }
+        }
+      } catch {}
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [step, paymentMethod, pickupPaymentMode, upiSession, upiAutoVerified, isTimerExpired]);
 
   const handleApplyCouponCode = (e?: React.FormEvent, codeToApply?: string) => {
     if (e) e.preventDefault();
@@ -282,7 +363,7 @@ export default function CheckoutPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleFinalOrderSubmit = async () => {
+  const handleFinalOrderSubmit = async (autoVerifiedOverride?: boolean, verifiedUtrOverride?: string) => {
     const isPickup = deliveryType === 'pickup' || paymentMethod === 'store_pickup';
 
     // Strict mandatory staff verification check for showroom pickup orders
@@ -295,25 +376,50 @@ export default function CheckoutPage() {
       }
     }
 
-    if (paymentMethod === 'upi_qr') {
-      if (isTimerExpired) {
-        showToast('UPI payment session timed out. Please tap "Regenerate QR & Restart Timer" to proceed.');
-        return;
-      }
-      if (!utrNumber.trim()) {
-        showToast('Please enter the 12-digit UPI UTR / Transaction Reference number after scanning the QR code');
-        return;
-      }
+    const isOnlineUpiFlow =
+      paymentMethod === 'upi_qr' || (paymentMethod === 'store_pickup' && pickupPaymentMode === 'online');
+
+    const effectiveUtr = (verifiedUtrOverride || utrNumber).trim();
+
+    if (paymentMethod === 'upi_qr' && isTimerExpired && autoVerifiedOverride !== true) {
+      showToast('UPI payment session timed out. Please tap "Regenerate QR & Restart Timer" to proceed.');
+      return;
     }
 
-    if (paymentMethod === 'store_pickup' && pickupPaymentMode === 'online') {
-      if (!utrNumber.trim()) {
-        showToast('Please enter the UPI UTR / Transaction Reference number for Online Pickup payment');
-        return;
-      }
+    if (isOnlineUpiFlow && !effectiveUtr) {
+      showToast('Please enter the 12-digit UPI UTR / Transaction Reference number after completing payment');
+      return;
     }
 
     setIsSubmitting(true);
+
+    let bankVerifiedNow = autoVerifiedOverride === true || Boolean(upiAutoVerified);
+
+    if (isOnlineUpiFlow && autoVerifiedOverride !== true && !upiAutoVerified) {
+      try {
+        const claimRes = await fetch('/api/upilerify/claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId: upiSession?.sessionId,
+            orderId: tempOrderId,
+            utr: effectiveUtr,
+          }),
+        });
+        const claimData = await claimRes.json();
+        if (!claimRes.ok || !claimData.success) {
+          setIsSubmitting(false);
+          showToast(claimData.error || 'Please enter a valid unused 12-digit UTR number.');
+          return;
+        }
+        bankVerifiedNow = Boolean(claimData.verified);
+        if (bankVerifiedNow) {
+          showToast('UTR verified automatically with Bank Email!');
+        }
+      } catch {
+        // Proceed cleanly to pending verification if network hiccups
+      }
+    }
 
     const showroomAddr = siteSettings?.address || `${STORE_INFO.address}, ${STORE_INFO.city}, ${STORE_INFO.state} - ${STORE_INFO.pincode}`;
     const pickupStaffText = pickupHandedBy.trim() ? ` • Handed Over By: ${pickupHandedBy.trim()}` : '';
@@ -350,7 +456,7 @@ export default function CheckoutPage() {
         category: item.product.category,
         sku: item.product.sku || item.product.id
       })),
-      totalAmount: finalTotal,
+      totalAmount: isOnlineUpiFlow ? activePayableAmount : finalTotal,
       subtotalAmount: subtotal,
       deliveryFee: currentDeliveryFee,
       distanceKm: isPickup ? 0 : (customerLocation?.distanceKm ?? 2),
@@ -365,8 +471,14 @@ export default function CheckoutPage() {
             : paymentMethod === 'store_pickup'
               ? (pickupPaymentMode === 'online' ? 'Store Pickup (Online UPI QR)' : 'Store Pickup (Cash at Counter)')
               : `NetBanking / Bank Transfer (${selectedBank})`,
-      paymentStatus: (paymentMethod === 'upi_qr' || (paymentMethod === 'store_pickup' && pickupPaymentMode === 'online') || paymentMethod === 'netbanking' || Boolean(utrNumber)) ? 'Paid' : 'Pending',
-      utrNumber: utrNumber || null,
+      paymentStatus: isOnlineUpiFlow
+        ? bankVerifiedNow
+          ? 'Paid'
+          : 'Verification Pending'
+        : paymentMethod === 'netbanking' && Boolean(utrNumber)
+          ? 'Verification Pending'
+          : 'Pending',
+      utrNumber: effectiveUtr || null,
       orderDate: billedAt,
       date: dateStr,
       gstin: needGst ? gstin : null,
@@ -1101,8 +1213,13 @@ export default function CheckoutPage() {
 
                             <div className="mt-2.5 text-center space-y-0.5">
                               <span className="text-xs font-black text-slate-900 block font-mono">
-                                Payable: ₹{finalTotal.toLocaleString('en-IN')}
+                                Payable: ₹{activePayableAmount.toLocaleString('en-IN', { minimumFractionDigits: activePayableAmount % 1 !== 0 ? 2 : 0 })}
                               </span>
+                              {upiSession?.automationActive && Math.abs(activePayableAmount - finalTotal) > 0.001 && (
+                                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full inline-block">
+                                  Exact Auto-Verify Amount (includes unique paise)
+                                </span>
+                              )}
                               <span className="text-[10px] text-slate-500 block">
                                 Order Ref: {tempOrderId}
                               </span>
@@ -1115,8 +1232,35 @@ export default function CheckoutPage() {
                               className="w-full mt-3.5 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/25 transition-all cursor-pointer text-center"
                             >
                               <Smartphone className="w-4 h-4 shrink-0" />
-                              <span>Pay Money (₹{finalTotal.toLocaleString('en-IN')})</span>
+                              <span>Pay Money (₹{activePayableAmount.toLocaleString('en-IN', { minimumFractionDigits: activePayableAmount % 1 !== 0 ? 2 : 0 })})</span>
                             </a>
+
+                            {/* 1-Tap UPI App Deep Links */}
+                            {upiSession?.apps && upiSession.apps.length > 0 && (
+                              <div className="grid grid-cols-3 gap-1.5 w-full mt-2">
+                                {upiSession.apps.map((app) => (
+                                  <a
+                                    key={app.id}
+                                    href={app.uri}
+                                    target="_top"
+                                    className="py-1.5 px-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 text-[10.5px] font-bold text-slate-800 text-center"
+                                  >
+                                    {app.name}
+                                  </a>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Live Bank Email Auto-Verification Banner */}
+                            {upiAutoVerified ? (
+                              <div className="w-full mt-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
+                                ✓ Payment Confirmed by {upiAutoVerified.bank} (UTR: {upiAutoVerified.utr})
+                              </div>
+                            ) : upiSession?.automationActive ? (
+                              <div className="w-full mt-3 p-2 rounded-xl bg-blue-50 border border-blue-200 text-[#1A56DB] text-[10.5px] font-semibold animate-pulse">
+                                Auto-checking Bank Alert every 4s after payment...
+                              </div>
+                            ) : null}
                           </>
                         )}
                       </div>
@@ -1314,23 +1458,23 @@ export default function CheckoutPage() {
                           <div className="flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-50 border border-slate-200 max-w-xs mx-auto text-center w-full">
                             <div className="p-3 bg-white border-2 border-slate-900 rounded-2xl shadow-xs mb-2">
                               <QRCodeSVG
-                                value={`upi://pay?pa=${paymentSettings?.upiId || 'lappy.solution@ybl'}&pn=${encodeURIComponent(paymentSettings?.upiName || 'LAPIEZ GARHWA')}&am=${finalTotal}&cu=INR&tn=Pickup%20Order%20${tempOrderId}`}
+                                value={upiPaymentUri}
                                 size={160}
                                 level="H"
                               />
                             </div>
 
                             <span className="text-xs font-black text-slate-900 block font-mono mb-3">
-                              ₹{finalTotal.toLocaleString('en-IN')}
+                              ₹{activePayableAmount.toLocaleString('en-IN', { minimumFractionDigits: activePayableAmount % 1 !== 0 ? 2 : 0 })}
                             </span>
 
                             <a
-                              href={`upi://pay?pa=${paymentSettings?.upiId || 'lappy.solution@ybl'}&pn=${encodeURIComponent(paymentSettings?.upiName || 'LAPIEZ GARHWA')}&am=${finalTotal}&cu=INR&tn=Pickup%20Order%20${tempOrderId}`}
+                              href={upiPaymentUri}
                               target="_top"
                               className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer text-center"
                             >
                               <Smartphone className="w-4 h-4" />
-                              <span>Pay Money (₹{finalTotal.toLocaleString('en-IN')})</span>
+                              <span>Pay Money (₹{activePayableAmount.toLocaleString('en-IN', { minimumFractionDigits: activePayableAmount % 1 !== 0 ? 2 : 0 })})</span>
                             </a>
                           </div>
 
@@ -1494,7 +1638,7 @@ export default function CheckoutPage() {
                     <button
                       type="button"
                       disabled={isSubmitting}
-                      onClick={handleFinalOrderSubmit}
+                      onClick={() => handleFinalOrderSubmit()}
                       className="w-full sm:flex-1 h-13 sm:h-14 min-h-[52px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/25 shrink-0 active:scale-[0.98] cursor-pointer"
                     >
                       {isSubmitting ? (
