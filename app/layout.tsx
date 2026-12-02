@@ -4,7 +4,7 @@ import { ClientShell } from "../components/ClientShell";
 
 export const metadata: Metadata = {
   title: "Lapiez Garhwa | Genuine Laptops, Computers & CCTV Deals",
-  description: "Official Lapiez technology showroom in Garhwa, Jharkhand. Deals in 100% genuine laptops (HP, Dell, Lenovo, ASUS), custom PC rigs, CP-PLUS & Hikvision CCTV systems, printers, SSDs & original spare parts with 18% GST invoice & same-day delivery.",
+  description: "Official Lapiez technology showroom in Garhwa, Jharkhand. Deals in 100% genuine laptops (HP, Dell, Lenovo, ASUS), custom PC rigs, CP-PLUS & Hikvision CCTV systems, printers, SSDs & original spare parts with official warranty & same-day delivery.",
   keywords: [
     "Lapiez Garhwa",
     "Lapiez Chiniya Road",
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Lapiez Garhwa | Best Deals on Laptops, Desktops & CCTV",
-    description: "100% Original Products, 18% GST Invoicing, Direct Brand Warranty & Showroom Counter in Garhwa.",
+    description: "100% Original Products, Official Warranty, Direct Support & Showroom Counter in Garhwa.",
     url: "https://www.lapiez.com",
     siteName: "Lapiez",
     locale: "en_IN",
