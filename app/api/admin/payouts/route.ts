@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 
 // POST: Settle payout to rider
 export async function POST(req: Request) {
+  if (!hasManagerOrAdminSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { riderId, amount, paymentMode, utrNumber, note } = await req.json();
 
@@ -55,6 +59,9 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const riderId = searchParams.get('riderId');
+    if (!riderId && !hasManagerOrAdminSession(req).authorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
     const payouts = await prisma.riderPayout.findMany({
       where: riderId ? { riderId } : undefined,

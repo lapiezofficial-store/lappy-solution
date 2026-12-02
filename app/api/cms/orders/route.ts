@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { INITIAL_COUPONS, Coupon, calculateCouponDiscount } from '@/data/coupons';
 import { notifyAdminOnNewOrder, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 
@@ -166,8 +167,8 @@ export async function GET(request: Request) {
     }
   }
 
-  // Bulk order list requires admin session
-  if (!hasAdminSession(request)) {
+  // Bulk order list requires manager or admin session
+  if (!hasManagerOrAdminSession(request).authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -498,7 +499,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!hasManagerOrAdminSession(request).authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {

@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { hasAdminSession } from '@/lib/adminAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!hasAdminSession(request)) {
+  if (!hasManagerOrAdminSession(request).authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
@@ -52,7 +52,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!hasAdminSession(request)) {
+  if (!hasManagerOrAdminSession(request).authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {

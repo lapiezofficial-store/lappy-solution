@@ -3,8 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { 
-  ShieldCheck, Lock, Key, AlertCircle, Eye, EyeOff, 
+import {
+  ShieldCheck, Lock, Key, AlertCircle, Eye, EyeOff,
   Store, CheckCircle2, ArrowRight, RefreshCw
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -92,13 +92,13 @@ export default function PortalAccessPage() {
 
   return (
     <div className="min-h-screen bg-[#070D1E] flex items-center justify-center p-4 relative overflow-hidden font-sans">
-      
+
       {/* Background Ambient Security Elements */}
       <div className="absolute w-[500px] h-[500px] bg-blue-600/10 rounded-full blur-3xl pointer-events-none -top-24 -left-24" />
       <div className="absolute w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-3xl pointer-events-none -bottom-24 -right-24" />
 
       <div className="max-w-md w-full bg-[#0F1D3D] border border-blue-900/60 rounded-3xl shadow-2xl p-6 sm:p-8 relative z-10 text-white">
-        
+
         {/* Header Security Badge */}
         <div className="text-center space-y-2 mb-6">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#1A56DB] to-[#0F2960] border border-blue-400/30 flex items-center justify-center mx-auto shadow-xl">
@@ -113,7 +113,7 @@ export default function PortalAccessPage() {
           <h1 className="text-2xl font-black tracking-tight text-white">
             {siteSettings?.siteName || 'Lapiez'} Console
           </h1>
-          
+
           <p className="text-xs text-blue-200/80 leading-relaxed">
             Chiniya Road, Garhwa • 413+ SKUs Inventory • 18% GST Invoicing. Please authenticate with high security passkey.
           </p>
@@ -194,8 +194,8 @@ export default function PortalAccessPage() {
             Garhwa Showroom Server • 256-bit Encrypted Session
           </div>
           <div>
-            <Link 
-              href="/" 
+            <Link
+              href="/"
               className="text-xs text-blue-400 hover:text-blue-300 font-semibold inline-flex items-center gap-1"
             >
               <span>← Return to Public Storefront</span>

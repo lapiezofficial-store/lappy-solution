@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
 
 export const dynamic = 'force-dynamic';
@@ -290,7 +291,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!hasManagerOrAdminSession(request).authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const body = await request.json();
 

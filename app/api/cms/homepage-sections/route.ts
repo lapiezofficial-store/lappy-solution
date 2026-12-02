@@ -8,15 +8,14 @@ export const revalidate = 0;
 
 export const DEFAULT_HOMEPAGE_SECTIONS = [
   { sectionKey: 'banners', title: 'Top Hero Slider Banners', position: 1, isVisible: true, badge: 'HERO DEALS' },
-  { sectionKey: 'brands', title: 'Top Brands We Deal In', position: 2, isVisible: true, badge: 'OFFICIAL BRANDS' },
-  { sectionKey: 'trust_bar', title: 'Indian E-Commerce 4 Trust Pillars', position: 3, isVisible: true, badge: 'TRUST BADGES' },
-  { sectionKey: 'categories', title: 'Shop by Hardware Category Grid', position: 4, isVisible: true, badge: 'DISCOVERY' },
+  { sectionKey: 'categories', title: 'Shop by Hardware Category Grid', position: 2, isVisible: true, badge: 'DISCOVERY' },
+  { sectionKey: 'brands', title: 'Top Brands We Deal In', position: 3, isVisible: true, badge: 'OFFICIAL BRANDS' },
   { 
     sectionKey: 'trending', 
     title: 'Trending Products', 
     subtitle: 'Top rated Frontech curved monitors, 12th/13th Gen laptops, and showroom verified hardware with instant counter pickup.',
     badge: '🔥 HOT & TRENDING',
-    position: 5, 
+    position: 4, 
     isVisible: true 
   },
   { 
@@ -24,7 +23,7 @@ export const DEFAULT_HOMEPAGE_SECTIONS = [
     title: 'Best Sellers', 
     subtitle: 'Most purchased computer accessories, genuine laptop spares, and bestselling hardware in Garhwa.',
     badge: '⭐ SHOWROOM FAVORITES',
-    position: 6, 
+    position: 5, 
     isVisible: true 
   },
   { 
@@ -32,7 +31,7 @@ export const DEFAULT_HOMEPAGE_SECTIONS = [
     title: 'Premium Segment', 
     subtitle: 'High-end 200Hz IPS gaming displays, Intel Core i7/i9 workstation rigs, and certified power laptops.',
     badge: '👑 HIGH-PERFORMANCE RIGS',
-    position: 7, 
+    position: 6, 
     isVisible: true 
   },
   { 
@@ -40,7 +39,7 @@ export const DEFAULT_HOMEPAGE_SECTIONS = [
     title: 'Refurbished Laptops & Printers', 
     subtitle: 'Tested quality Dell Latitude, HP EliteBook, Lenovo ThinkPad & commercial printers with local warranty support.',
     badge: '🏷️ WORK SMARTER SPEND LESS',
-    position: 8, 
+    position: 7, 
     isVisible: true 
   },
   { 
@@ -48,20 +47,9 @@ export const DEFAULT_HOMEPAGE_SECTIONS = [
     title: 'CCTV Security & Surveillance', 
     subtitle: 'Turnkey 4-camera and 8-camera CP-PLUS & Frontech kits with night vision, mobile live view, and installation.',
     badge: '📹 24/7 SURVEILLANCE',
-    position: 9, 
+    position: 8, 
     isVisible: true 
-  },
-  { 
-    sectionKey: 'blogs_preview', 
-    title: 'Latest Tech Guides & Hardware News', 
-    subtitle: 'Expert buying tips, laptop repair advice, and tech tutorials from Lapiez engineers.',
-    badge: '📰 GARHWA TECH DIARY',
-    position: 10, 
-    isVisible: true 
-  },
-  { sectionKey: 'promo', title: 'Dual Spotlight Promo Banners (SSD & Laptops)', position: 11, isVisible: true, badge: 'PROMOS' },
-  { sectionKey: 'catalog_cta', title: 'Complete Showroom Catalog Quick-Chips Card', position: 12, isVisible: true, badge: 'EXPLORE' },
-  { sectionKey: 'showroom', title: 'Garhwa Showroom Counter & Verification', position: 13, isVisible: true, badge: 'STORE VISIT' }
+  }
 ];
 
 export async function GET() {

@@ -324,11 +324,11 @@ export default function SingleBlogPostPage() {
                 >
                   <div className="w-full aspect-square bg-[#F8FAFC] rounded-lg overflow-hidden flex items-center justify-center p-2 mb-2">
                     <img
-                      src={p.images?.[0] || p.image || '/images/products/laptop-dell.png'}
+                      src={p.images?.[0] || p.image || '/images/product-placeholder.svg'}
                       alt={p.name}
                       className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/images/products/laptop-dell.png';
+                        (e.target as HTMLImageElement).src = '/images/product-placeholder.svg';
                       }}
                     />
                   </div>

@@ -236,6 +236,14 @@ export function hasStaffOrAdminSession(request: NextRequest | Request): { author
   return { authorized: false };
 }
 
+export function hasManagerOrAdminSession(request: NextRequest | Request): { authorized: boolean } & StaffSessionDetails {
+  const session = hasStaffOrAdminSession(request);
+  if (session.authorized && (session.role === 'ADMIN' || session.role === 'MANAGER')) {
+    return session;
+  }
+  return { authorized: false };
+}
+
 export const staffSessionCookie = {
   name: STAFF_COOKIE_NAME,
   options: {

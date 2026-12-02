@@ -41,7 +41,7 @@ const DynamicHeadSync: React.FC = () => {
 
     const targetFavicon = siteSettings?.favicon && siteSettings.favicon.trim() !== ''
       ? siteSettings.favicon
-      : '/icon.svg';
+      : '/favicon.ico';
 
     const links = document.querySelectorAll<HTMLLinkElement>("link[rel*='icon']");
     if (links.length > 0) {
@@ -65,6 +65,7 @@ export const ClientShell: React.FC<{ children: React.ReactNode }> = ({ children 
   const isStandaloneApp =
     pathname?.startsWith('/rider') ||
     pathname?.startsWith('/staff') ||
+    pathname?.startsWith('/manager') ||
     pathname?.startsWith('/admin') ||
     pathname?.startsWith('/portal-access') ||
     isInvoicePage;

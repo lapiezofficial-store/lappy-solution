@@ -117,8 +117,8 @@ export function triggerDesktopNotification(title: string, options?: Notification
   try {
     if (Notification.permission === 'granted') {
       new Notification(title, {
-        icon: '/images/favicon.ico',
-        badge: '/images/favicon.ico',
+        icon: '/favicon.ico',
+        badge: '/favicon.ico',
         ...options,
       });
     }

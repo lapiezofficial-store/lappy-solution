@@ -717,62 +717,45 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return DEFAULT_PAYMENT_METHODS_CONFIG;
   });
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>(DEFAULT_BANK_ACCOUNTS);
-  const [stores, setStores] = useState<StoreLocation[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('ls_stores_config');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch (e) { }
-    }
-    return LAPIEZ_STORES;
-  });
-  const [banners, setBanners] = useState<CMSBanner[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('ls_banners');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            const clean = parsed.filter((b: any) => !String(b.id || '').startsWith('banner-'));
-            if (clean.length > 0) return clean;
-          }
-        }
-      } catch (e) { }
-    }
-    return INITIAL_BANNERS;
-  });
-  const [homepageSections, setHomepageSections] = useState<CMSSection[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('ls_homepage_sections');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch (e) { }
-    }
-    return DEFAULT_HOMEPAGE_SECTIONS;
-  });
+  const [stores, setStores] = useState<StoreLocation[]>(LAPIEZ_STORES);
+  const [banners, setBanners] = useState<CMSBanner[]>([]);
+  const [homepageSections, setHomepageSections] = useState<CMSSection[]>(DEFAULT_HOMEPAGE_SECTIONS);
   const [customPages, setCustomPages] = useState<CMSCustomPage[]>([]);
   const [blogPosts, setBlogPosts] = useState<CMSBlogPost[]>([]);
   const [coupons, setCoupons] = useState<Coupon[]>(INITIAL_COUPONS);
   const [brands, setBrands] = useState<CMSBrand[]>(DEFAULT_BRANDS);
   const [brandsConfig, setBrandsConfig] = useState<BrandsCarouselConfig>(DEFAULT_BRANDS_CAROUSEL_CONFIG);
-  const [categories, setCategories] = useState<CMSCategory[]>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('ls_categories');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  const [categories, setCategories] = useState<CMSCategory[]>([]);
+
+  // Synchronously hydrate cached CMS data right after mount (avoids SSR mismatch & old-data flicker)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedStores = localStorage.getItem('ls_stores_config');
+      if (savedStores) {
+        const parsed = JSON.parse(savedStores);
+        if (Array.isArray(parsed) && parsed.length > 0) setStores(parsed);
+      }
+      const savedBanners = localStorage.getItem('ls_banners');
+      if (savedBanners) {
+        const parsed = JSON.parse(savedBanners);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const clean = parsed.filter((b: any) => !String(b.id || '').startsWith('banner-'));
+          if (clean.length > 0) setBanners(clean);
         }
-      } catch (e) { }
-    }
-    return DEFAULT_CMS_CATEGORIES;
-  });
+      }
+      const savedSections = localStorage.getItem('ls_homepage_sections');
+      if (savedSections) {
+        const parsed = JSON.parse(savedSections);
+        if (Array.isArray(parsed) && parsed.length > 0) setHomepageSections(parsed);
+      }
+      const savedCategories = localStorage.getItem('ls_categories');
+      if (savedCategories) {
+        const parsed = JSON.parse(savedCategories);
+        if (Array.isArray(parsed) && parsed.length > 0) setCategories(parsed);
+      }
+    } catch (e) { }
+  }, []);
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
   const [couponDiscount, setCouponDiscount] = useState<number>(0);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -794,7 +777,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const saved = localStorage.getItem('lapiez_customer_location');
         if (saved && (confirmed === 'true' || confirmed === '1')) {
           const parsed = JSON.parse(saved);
-          if (parsed && (parsed.area || parsed.distanceKm !== undefined)) {
+          if (parsed && typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
             return { ...parsed, isConfirmed: true };
           }
         }
@@ -803,6 +786,48 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return null;
   });
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+
+  // Enforce mandatory GPS Location Gate on storefront until live coordinates are verified
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const p = window.location.pathname || '/';
+    const isPortalRoute =
+      p.startsWith('/admin') ||
+      p.startsWith('/manager') ||
+      p.startsWith('/staff') ||
+      p.startsWith('/rider') ||
+      p.startsWith('/portal-access') ||
+      p.startsWith('/invoice');
+    if (isPortalRoute) return;
+
+    const hasGps = Boolean(
+      customerLocation &&
+      typeof customerLocation.lat === 'number' &&
+      typeof customerLocation.lng === 'number'
+    );
+
+    if (!hasGps) {
+      setIsLocationModalOpen(true);
+      return;
+    }
+
+    // Also verify browser geolocation permission was not later revoked
+    if (navigator.permissions && navigator.permissions.query) {
+      navigator.permissions
+        .query({ name: 'geolocation' as PermissionName })
+        .then((status) => {
+          if (status.state === 'denied' || status.state === 'prompt') {
+            setIsLocationModalOpen(true);
+          }
+          status.onchange = () => {
+            if (status.state !== 'granted') {
+              setIsLocationModalOpen(true);
+            }
+          };
+        })
+        .catch(() => {});
+    }
+  }, [customerLocation]);
   const [deliverySettings, setDeliverySettings] = useState<any>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -1241,7 +1266,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           // 3. Banners
           if (initData.banners && Array.isArray(initData.banners) && initData.banners.length > 0) {
             setBanners((prev) => {
-              if (prev && prev.length === initData.banners.length && prev.every((b: any, i: number) => b.id === initData.banners[i]?.id && b.imageUrl === initData.banners[i]?.imageUrl)) {
+              if (prev && JSON.stringify(prev) === JSON.stringify(initData.banners)) {
                 return prev;
               }
               try {

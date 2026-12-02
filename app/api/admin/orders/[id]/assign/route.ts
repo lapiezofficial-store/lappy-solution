@@ -2,8 +2,12 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
 import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!hasManagerOrAdminSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { id } = await params;
     const { riderId, orderStatus } = await req.json();

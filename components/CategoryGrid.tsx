@@ -3,7 +3,7 @@
 import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { useStore, DEFAULT_SHOP_BY_CATEGORIES } from '../context/StoreContext';
+import { useStore } from '../context/StoreContext';
 
 function formatShortCategoryName(rawName?: string | null): string {
   const name = (rawName || 'Category').trim();
@@ -35,7 +35,7 @@ export const CategoryGrid: React.FC = () => {
     if (visible.length > 0) {
       return [...visible].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
     }
-    return DEFAULT_SHOP_BY_CATEGORIES;
+    return [];
   }, [categories]);
 
   return (
@@ -58,6 +58,19 @@ export const CategoryGrid: React.FC = () => {
         </div>
 
         {/* Unified Responsive Category Grid (All categories upfront, zero horizontal swipe on mobile or desktop) */}
+        {displayCategories.length === 0 ? (
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-8 gap-2 sm:gap-2.5">
+            {Array.from({ length: 8 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="bg-white border border-gray-200 rounded-2xl p-2.5 sm:p-3 h-24 sm:h-28 animate-pulse flex flex-col items-center justify-center gap-2"
+              >
+                <div className="w-10 h-10 rounded-xl bg-slate-200/80" />
+                <div className="w-12 h-2.5 rounded bg-slate-200/80" />
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-2 sm:gap-2.5">
           {displayCategories.map((cat) => {
             const label = formatShortCategoryName(cat.name || cat.title);
@@ -86,6 +99,7 @@ export const CategoryGrid: React.FC = () => {
             );
           })}
         </div>
+        )}
 
       </div>
     </section>

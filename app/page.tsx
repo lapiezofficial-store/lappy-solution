@@ -1,26 +1,17 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
-import { 
-  ArrowRight, ShieldCheck, Truck, Receipt, 
-  Store, Sparkles, MessageSquare, Phone,
-  Layers, CheckCircle2, ChevronRight,
-  Star, Crown, Laptop, BookOpen, Clock, Tag
-} from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { TopBannerSlider } from '../components/TopBannerSlider';
-import { Hero } from '../components/Hero';
 import { CategoryGrid } from '../components/CategoryGrid';
 import { ProductCard } from '../components/ProductCard';
 import { BrandShowcase } from '../components/BrandShowcase';
 import { useStore, CMSSection, isDemoProduct } from '../context/StoreContext';
-import { STORE_INFO, getCleanWhatsAppNumber } from '../data/storeData';
 import { Product } from '../data/products';
 
 export default function Home() {
-  const { products, homepageSections, siteSettings, blogPosts } = useStore();
-
-  const [activeTrendingTab, setActiveTrendingTab] = useState<'all' | 'monitors' | 'printers' | 'memory' | 'laptops' | 'cctv' | 'accessories'>('all');
+  const { products, homepageSections } = useStore();
 
   // Curated collections from live showroom database
   const trendingMonitors = useMemo(() => {
@@ -43,44 +34,17 @@ export default function Home() {
     return products.filter(p => (p.category || '').toLowerCase().includes('cctv') || (p.category || '').toLowerCase().includes('security'));
   }, [products]);
 
-  const trendingAccessories = useMemo(() => {
-    return products.filter(p => {
-      const cat = (p.category || '').toLowerCase();
-      return (p.brand === 'Frontech' || cat.includes('accessories') || cat.includes('parts') || cat.includes('peripheral')) &&
-        !p.name.toLowerCase().includes('monitor') &&
-        !p.name.toLowerCase().includes('ram');
-    });
-  }, [products]);
-
   // Mixed Trending showcasing Frontech Displays + Printers + RAM & Memory
   const defaultTrendingProducts = useMemo(() => {
-    if (activeTrendingTab === 'monitors') return trendingMonitors.slice(0, 8);
-    if (activeTrendingTab === 'printers') return trendingPrinters.slice(0, 8);
-    if (activeTrendingTab === 'memory') return trendingMemory.slice(0, 8);
-    if (activeTrendingTab === 'laptops') return trendingLaptops.slice(0, 8);
-    if (activeTrendingTab === 'cctv') return trendingCctv.slice(0, 8);
-    if (activeTrendingTab === 'accessories') return trendingAccessories.slice(0, 8);
-
     const monitors = trendingMonitors.slice(0, 3);
     const printers = trendingPrinters.slice(0, 3);
     const memory = trendingMemory.slice(0, 2);
     const combined = [...monitors, ...printers, ...memory];
     return combined.length > 0 ? combined.slice(0, 8) : products.slice(0, 8);
-  }, [activeTrendingTab, trendingMonitors, trendingPrinters, trendingMemory, trendingLaptops, trendingCctv, trendingAccessories, products]);
+  }, [trendingMonitors, trendingPrinters, trendingMemory, products]);
 
-  // Quick category tags
-  const quickCategories = useMemo(() => [
-    { name: 'Frontech Monitors', count: products.filter(p => p.name.toLowerCase().includes('monitor')).length, href: '/shop?search=Monitor' },
-    { name: 'Printers & Inks', count: products.filter(p => (p.category || '').toLowerCase().includes('printer') || (p.category || '').toLowerCase().includes('ink') || (p.category || '').toLowerCase().includes('toner')).length, href: '/shop?cat=Printers' },
-    { name: 'Desktop & Laptop RAM', count: products.filter(p => p.name.toLowerCase().includes('ram')).length, href: '/shop?search=RAM' },
-    { name: 'Toner & Inks', count: products.filter(p => (p.category || '').toLowerCase().includes('toner') || (p.category || '').toLowerCase().includes('ink')).length, href: '/shop?cat=Toner%20%26%20ink' },
-    { name: 'CCTV Security', count: products.filter(p => (p.category || '').toLowerCase().includes('cctv') || (p.category || '').toLowerCase().includes('security')).length, href: '/shop?cat=CCTV%20%26%20Security' },
-  ], [products]);
-
-  // Sorted list of active homepage sections (Categories first right below banners, then Brands, then product sections)
+  // Sorted list of active homepage sections
   const sortedSections = useMemo(() => {
-    let sectionsList: CMSSection[] = [];
-    const excludedKeys = new Set(['hero', 'trust_bar', 'promo', 'blogs_preview', 'catalog_cta', 'showroom', 'faq']);
     const getPriority = (key: string, originalPos: number) => {
       if (key === 'banners') return -30;
       if (key === 'categories') return -20;
@@ -89,23 +53,21 @@ export default function Home() {
     };
 
     if (homepageSections && homepageSections.length > 0) {
-      sectionsList = [...homepageSections]
-        .filter((s) => s.isVisible && !excludedKeys.has(s.sectionKey))
+      return [...homepageSections]
+        .filter((s) => s.isVisible)
         .sort((a, b) => getPriority(a.sectionKey, a.position) - getPriority(b.sectionKey, b.position));
-    } else {
-      sectionsList = [
-        { sectionKey: 'banners', title: 'Banner Slider', position: 1, isVisible: true },
-        { sectionKey: 'categories', title: 'Categories', position: 2, isVisible: true },
-        { sectionKey: 'brands', title: 'Brands Showcase', position: 3, isVisible: true },
-        { sectionKey: 'trending', title: 'Trending Products', position: 4, isVisible: true },
-        { sectionKey: 'bestsellers', title: 'Best Sellers', position: 5, isVisible: true },
-        { sectionKey: 'premium', title: 'Premium Segment', position: 6, isVisible: true },
-        { sectionKey: 'refurbished_laptops', title: 'Refurbished Laptops & Printers', position: 7, isVisible: true },
-        { sectionKey: 'cctv_spotlight', title: 'CCTV & Security Surveillance', position: 8, isVisible: true },
-      ] as CMSSection[];
     }
 
-    return sectionsList;
+    return [
+      { sectionKey: 'banners', title: 'Banner Slider', position: 1, isVisible: true },
+      { sectionKey: 'categories', title: 'Categories', position: 2, isVisible: true },
+      { sectionKey: 'brands', title: 'Brands Showcase', position: 3, isVisible: true },
+      { sectionKey: 'trending', title: 'Trending Products', position: 4, isVisible: true },
+      { sectionKey: 'bestsellers', title: 'Best Sellers', position: 5, isVisible: true },
+      { sectionKey: 'premium', title: 'Premium Segment', position: 6, isVisible: true },
+      { sectionKey: 'refurbished_laptops', title: 'Refurbished Laptops & Printers', position: 7, isVisible: true },
+      { sectionKey: 'cctv_spotlight', title: 'CCTV & Security Surveillance', position: 8, isVisible: true },
+    ] as CMSSection[];
   }, [homepageSections]);
 
   // Helper to extract products assigned to a section or provide fallback
@@ -138,12 +100,6 @@ export default function Home() {
     switch (key) {
       case 'banners':
         return <TopBannerSlider key="banners" />;
-
-      case 'hero':
-        return <Hero key="hero" />;
-
-      case 'trust_bar':
-        return null;
 
       case 'categories':
         return <CategoryGrid key="categories" />;
@@ -286,11 +242,7 @@ export default function Home() {
         );
       }
 
-      // 5. PROMOTIONAL BANNERS (Removed from Homepage)
-      case 'promo':
-        return null;
-
-      // 6. CCTV SPOTLIGHT
+      // CCTV SPOTLIGHT
       case 'cctv_spotlight': {
         const cctvFallback = trendingCctv.filter(p => !isDemoProduct(p)).slice(0, 8);
         const cctvItems = getSectionProducts(sec, cctvFallback).filter(p => !isDemoProduct(p));
@@ -320,24 +272,9 @@ export default function Home() {
         );
       }
 
-      // 7. BLOGS PREVIEW REMOVED FROM HOMEPAGE (Dedicated /blogs page)
-      case 'blogs_preview':
-        return null;
-
       // BRANDS SHOWCASE
       case 'brands':
         return <BrandShowcase key="brands" />;
-
-      // FULL CATALOG CTA BANNER (Removed from Homepage)
-      case 'catalog_cta':
-        return null;
-
-      // SHOWROOM CONTACT (Removed from Homepage)
-      case 'showroom':
-        return null;
-
-      case 'faq':
-        return null;
 
       // GENERIC PRODUCT SECTION CREATED/EDITED BY ADMIN
       default: {

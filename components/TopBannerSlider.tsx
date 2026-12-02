@@ -20,16 +20,16 @@ export const TopBannerSlider: React.FC = () => {
   const { banners: cmsBanners } = useStore();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const [slideAspectRatios, setSlideAspectRatios] = useState<Record<string, number>>({});
   const touchStartX = useRef<number | null>(null);
   const touchEndX = useRef<number | null>(null);
 
   // Filter active banners - deterministic on both SSR and Client to prevent layout shift or flicker
   const slides: SlideItem[] = useMemo(() => {
-    const rawList: (CMSBanner | typeof INITIAL_BANNERS[0])[] = 
-      (cmsBanners && cmsBanners.length > 0) ? cmsBanners : INITIAL_BANNERS;
+    if (!cmsBanners || cmsBanners.length === 0) {
+      return [];
+    }
 
-    const activeList = rawList
+    const activeList = cmsBanners
       .filter((b) => b.status !== 'inactive' && !String(b.id || '').startsWith('banner-'))
       .sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
@@ -103,24 +103,13 @@ export const TopBannerSlider: React.FC = () => {
     touchEndX.current = null;
   };
 
-  const handleImageLoad = (id: string, e: React.SyntheticEvent<HTMLImageElement>) => {
-    const img = e.currentTarget;
-    if (img.naturalWidth && img.naturalHeight) {
-      const ratio = img.naturalWidth / img.naturalHeight;
-      if (ratio > 1.2 && ratio < 4.5) {
-        setSlideAspectRatios((prev) => {
-          if (prev[id] === ratio) return prev;
-          return { ...prev, [id]: ratio };
-        });
-      }
-    }
-  };
-
-  if (totalSlides === 0) return null;
-
-  const activeSlideItem = slides[currentSlide] || slides[0];
-  // Calculate natural aspect ratio: defaults to 3.0 (standard 1920x640 banner ratio)
-  const currentRatio = (activeSlideItem && slideAspectRatios[activeSlideItem.id]) || 3.0;
+  if (totalSlides === 0) {
+    return (
+      <section className="w-full relative pt-2 sm:pt-4 pb-1 px-2.5 sm:px-6">
+        <div className="w-full max-w-[1240px] mx-auto rounded-2xl md:rounded-[2rem] bg-slate-200/80 animate-pulse aspect-[2.4/1] sm:aspect-[3/1] max-h-[440px]" />
+      </section>
+    );
+  }
 
   return (
     <section 
@@ -132,13 +121,9 @@ export const TopBannerSlider: React.FC = () => {
       onTouchEnd={handleTouchEnd}
       aria-label="Promotional Banners Carousel"
     >
-      {/* Sleek, auto-proportional Hero Slider Frame: adapts to banner dimensions so phone & web show full banner without cropping */}
+      {/* Sleek, stable Hero Slider Frame: zero layout-jump flicker */}
       <div 
-        className="relative w-full max-w-[1240px] mx-auto overflow-hidden rounded-2xl md:rounded-[2rem] shadow-sm bg-[#071A33] border border-[#E5E7EB] transition-all duration-300"
-        style={{
-          aspectRatio: `${currentRatio}`,
-          maxHeight: '440px',
-        }}
+        className="relative w-full max-w-[1240px] mx-auto overflow-hidden rounded-2xl md:rounded-[2rem] shadow-sm bg-[#071A33] border border-[#E5E7EB] aspect-[2.4/1] sm:aspect-[3/1] max-h-[440px]"
       >
         
         {/* Smooth Crossfade Slide Deck: 100% active slide visible, zero half-cutoff glitches */}
@@ -148,7 +133,7 @@ export const TopBannerSlider: React.FC = () => {
             return (
               <div 
                 key={slide.id} 
-                className={`absolute inset-0 w-full h-full transition-opacity duration-500 ease-in-out ${
+                className={`absolute inset-0 w-full h-full ${totalSlides > 1 ? 'transition-opacity duration-500 ease-in-out' : ''} ${
                   isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
                 }`}
               >
@@ -162,7 +147,6 @@ export const TopBannerSlider: React.FC = () => {
                     <img
                       src={slide.desktopImage}
                       alt={slide.title}
-                      onLoad={(e) => handleImageLoad(slide.id, e)}
                       className="w-full h-full object-contain sm:object-cover object-center"
                       loading={index === 0 ? 'eager' : 'lazy'}
                       decoding="async"

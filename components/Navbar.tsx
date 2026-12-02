@@ -213,9 +213,10 @@ export const Navbar: React.FC<NavbarProps> = () => {
     <header ref={headerRef} className={`sticky top-0 z-50 w-full bg-white shadow-xs ${isCategoriesPage ? 'hidden lg:block' : ''}`}>
 
       {/* ========================================================= */}
-      {/* MOBILE HEADER (lg:hidden) - EXACT 3 LINES FROM SCREENSHOT */}
+      {/* MOBILE HEADER (lg:hidden) - Completely removed on /categories */}
       {/* ========================================================= */}
-      <div className={`lg:hidden bg-white border-b border-gray-200 shadow-2xs ${isCategoriesPage ? 'hidden' : ''}`}>
+      {!isCategoriesPage && (
+      <div className="lg:hidden bg-white border-b border-gray-200 shadow-2xs">
         {/* LINE 1: Top Micro Announcement Strip - Clean Delivery Location Pill */}
         <div
           onClick={() => setIsLocationModalOpen(true)}
@@ -483,6 +484,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* ========================================================= */}
       {/* DESKTOP HEADER (hidden lg:block)                           */}

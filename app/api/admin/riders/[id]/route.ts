@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 
 // PATCH: Update rider status (Approve/Reject, Block/Unblock, Online/Offline, Edit Details)
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,6 +16,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       commissionPerOrder, password, 
       bankAccountNo, bankIfsc, bankUpi 
     } = body;
+
+    const nonBankKeys = Object.keys(body || {}).filter(
+      (k) => !['bankAccountNo', 'bankIfsc', 'bankUpi'].includes(k)
+    );
+    if (nonBankKeys.length > 0 && !hasManagerOrAdminSession(req).authorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
 
     const updateData: any = {};
     if (typeof isBlocked === 'boolean') {
@@ -59,6 +67,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
 // DELETE: Remove Rider
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!hasManagerOrAdminSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { id } = await params;
     const cleanId = (id || '').trim();
