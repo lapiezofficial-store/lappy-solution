@@ -2750,10 +2750,6 @@ export default function AdminPage() {
   // Admin Password Change Handler (8 to 14 chars, mixed alphanumeric/special)
   const handleChangeAdminPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentAdminPassword) {
-      showToast('Please enter your current master password.');
-      return;
-    }
     if (newAdminPassword.length < 8 || newAdminPassword.length > 14) {
       showToast('Password length must be between 8 and 14 characters.');
       return;
@@ -2774,7 +2770,7 @@ export default function AdminPage() {
       const res = await adminFetch('/api/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({
-          currentPassword: currentAdminPassword,
+          ...(currentAdminPassword ? { currentPassword: currentAdminPassword } : {}),
           newPassword: newAdminPassword,
           confirmPassword: confirmAdminPassword,
         }),
@@ -3662,7 +3658,7 @@ export default function AdminPage() {
                   <div className="flex items-center gap-2">
                     <Bell className="w-4 h-4 text-[#1A56DB]" />
                     <span className="font-bold text-xs text-slate-900 uppercase tracking-wider">
-                      Live Order Alerts {unreadAdminNotifCount > 0 && `(${unreadAdminNotifCount})`}
+                      Live Alerts & Approvals {unreadAdminNotifCount > 0 && `(${unreadAdminNotifCount})`}
                     </span>
                   </div>
                   {adminNotifications.length > 0 && (
@@ -3679,25 +3675,63 @@ export default function AdminPage() {
                   {adminNotifications.length === 0 ? (
                     <div className="p-6 text-center text-slate-400">
                       <Bell className="w-6 h-6 mx-auto mb-1 opacity-50" />
-                      <p className="text-xs font-semibold text-slate-600">No order notifications yet</p>
-                      <p className="text-[10px] mt-0.5 text-slate-400">Customer orders will alert here instantly with audio sound chime.</p>
+                      <p className="text-xs font-semibold text-slate-600">No alerts or pending approvals</p>
+                      <p className="text-[10px] mt-0.5 text-slate-400">Orders, device logins, and rider approvals will alert here instantly.</p>
                     </div>
                   ) : (
                     adminNotifications.map((notif: any) => {
                       const isUnread = !notif.read;
+                      const linkStr = String(notif.link || '').toLowerCase();
+                      const titleStr = String(notif.title || '').toLowerCase();
+                      const isSecurityNotif = linkStr.includes('tab=security') || titleStr.includes('device') || titleStr.includes('security');
+                      const isRiderNotif = linkStr.includes('tab=riders') || titleStr.includes('rider');
+                      const isWarrantyNotif = linkStr.includes('tab=warranty') || titleStr.includes('warranty');
+                      const isStaffNotif = linkStr.includes('tab=staff') || titleStr.includes('staff');
+
+                      const handleNotifClick = () => {
+                        markAdminNotificationAsRead(notif.id);
+                        if (isSecurityNotif) {
+                          setActiveTab('security');
+                        } else if (isRiderNotif) {
+                          setActiveTab('riders');
+                          if (linkStr.includes('pending') || titleStr.includes('approval') || titleStr.includes('register')) {
+                            setRiderSubTab('pending');
+                          }
+                        } else if (isWarrantyNotif) {
+                          setActiveTab('warranty');
+                        } else if (isStaffNotif) {
+                          setActiveTab('staff');
+                        } else {
+                          setActiveTab('orders');
+                        }
+                        setIsNotifDropdownOpen(false);
+                      };
+
                       return (
                         <div
                           key={notif.id}
-                          onClick={() => {
-                            markAdminNotificationAsRead(notif.id);
-                            setActiveTab('orders');
-                            setIsNotifDropdownOpen(false);
-                          }}
+                          onClick={handleNotifClick}
                           className={`p-3 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-2.5 ${isUnread ? 'bg-blue-50/60' : ''
                             }`}
                         >
-                          <div className="w-7 h-7 rounded-lg bg-blue-100 text-[#1A56DB] flex items-center justify-center flex-shrink-0 mt-0.5">
-                            <ShoppingBag className="w-3.5 h-3.5" />
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5 ${
+                            isSecurityNotif
+                              ? 'bg-amber-100 text-amber-700'
+                              : isRiderNotif
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : isWarrantyNotif
+                              ? 'bg-indigo-100 text-indigo-700'
+                              : 'bg-blue-100 text-[#1A56DB]'
+                          }`}>
+                            {isSecurityNotif ? (
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                            ) : isRiderNotif ? (
+                              <Bike className="w-3.5 h-3.5" />
+                            ) : isWarrantyNotif ? (
+                              <ShieldAlert className="w-3.5 h-3.5" />
+                            ) : (
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                            )}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-1">
@@ -3709,7 +3743,23 @@ export default function AdminPage() {
                             </p>
                             <div className="flex items-center justify-between mt-1 text-[9.5px] text-slate-400">
                               <span>{new Date(notif.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                              <span className="text-[#1A56DB] font-bold">View Order →</span>
+                              <span className={`font-bold ${
+                                isSecurityNotif
+                                  ? 'text-amber-700'
+                                  : isRiderNotif
+                                  ? 'text-emerald-700'
+                                  : 'text-[#1A56DB]'
+                              }`}>
+                                {isSecurityNotif
+                                  ? 'Review Device →'
+                                  : isRiderNotif
+                                  ? 'Review Rider →'
+                                  : isWarrantyNotif
+                                  ? 'Open Warranty →'
+                                  : isStaffNotif
+                                  ? 'View Staff →'
+                                  : 'View Order →'}
+                              </span>
                             </div>
                           </div>
                         </div>
@@ -3718,15 +3768,24 @@ export default function AdminPage() {
                   )}
                 </div>
 
-                <div className="p-2 bg-slate-50 border-t border-slate-100 text-center">
+                <div className="p-2 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2 px-3">
+                  <button
+                    onClick={() => {
+                      setActiveTab('security');
+                      setIsNotifDropdownOpen(false);
+                    }}
+                    className="text-[11px] font-bold text-amber-700 hover:underline cursor-pointer"
+                  >
+                    Device & Approvals →
+                  </button>
                   <button
                     onClick={() => {
                       setActiveTab('orders');
                       setIsNotifDropdownOpen(false);
                     }}
-                    className="text-xs font-bold text-[#1A56DB] hover:underline"
+                    className="text-[11px] font-bold text-[#1A56DB] hover:underline cursor-pointer"
                   >
-                    Open Orders & UTR Tab →
+                    Orders & UTR →
                   </button>
                 </div>
               </div>
@@ -9630,9 +9689,44 @@ export default function AdminPage() {
                   );
                 })()}
 
-                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                              Primary
-                            </span>
+                  {/* LIST OF ALL BANK ACCOUNTS (Cards view with Add/Edit/Delete/Set Primary) */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-extrabold text-sm sm:text-base text-gray-900 flex items-center gap-2">
+                        <span>All Configured Showroom Bank Accounts</span>
+                        <span className="text-xs font-normal text-gray-500">({bankAccounts.length})</span>
+                      </h3>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {bankAccounts.map((acc) => (
+                        <div
+                          key={acc.id}
+                          className={`bg-white border rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3 transition-all ${acc.isPrimary
+                            ? 'border-emerald-400 ring-2 ring-emerald-400/20'
+                            : 'border-gray-200 hover:border-gray-300'
+                            }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${acc.isPrimary ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'
+                                }`}>
+                                <Building2 className="w-4 h-4" />
+                              </div>
+                              <div>
+                                <h4 className="font-bold text-sm text-gray-900">
+                                  {acc.bankName}
+                                </h4>
+                                <span className="text-[11px] text-gray-500 block">
+                                  {acc.branch ? `Branch: ${acc.branch}` : 'Main Branch'}
+                                </span>
+                              </div>
+                            </div>
+
+                            {acc.isPrimary ? (
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                Primary
+                              </span>
                           ) : (
                             <button
                               type="button"
@@ -10423,11 +10517,11 @@ export default function AdminPage() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {/* Current Password */}
             <div>
-              <label className="font-bold text-gray-700 block mb-1">Current Master Password *</label>
+              <label className="font-bold text-gray-700 block mb-1">Current Password (Optional)</label>
               <div className="relative">
                 <input
                   type={showCurrentPw ? 'text' : 'password'}
-                  placeholder="Current password"
+                  placeholder="Optional (already logged in)"
                   value={currentAdminPassword}
                   onChange={(e) => setCurrentAdminPassword(e.target.value)}
                   className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 pr-8 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
@@ -10522,11 +10616,19 @@ export default function AdminPage() {
             </div>
           )}
 
-          <div className="pt-2 flex justify-end">
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab('security')}
+              className="h-10 px-4 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center gap-2 border border-slate-200 transition-colors cursor-pointer"
+            >
+              <Key className="w-3.5 h-3.5 text-[#1A56DB]" />
+              <span>View All Passwords & Reset Staff/Rider Access →</span>
+            </button>
             <button
               type="button"
               onClick={handleChangeAdminPassword}
-              disabled={isChangingPassword || !currentAdminPassword || !newAdminPassword || !confirmAdminPassword}
+              disabled={isChangingPassword || !newAdminPassword || !confirmAdminPassword}
               className="h-10 px-6 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
             >
               <Lock className="w-3.5 h-3.5" />
@@ -11659,12 +11761,12 @@ export default function AdminPage() {
   )
 }
 
-          </div >
-        </main >
-      </div >
+          </div>
+        </main>
+      </div>
 
-  {/* MOBILE BOTTOM NAVIGATION BAR (Clean White / Slate) */ }
-  < nav className = "md:hidden fixed bottom-0 left-0 right-0 h-14 bg-white/98 backdrop-blur-md border-t border-slate-200 z-40 px-2 flex items-center justify-around select-none shadow-lg text-slate-600" >
+      {/* MOBILE BOTTOM NAVIGATION BAR (Clean White / Slate) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 h-14 bg-white/98 backdrop-blur-md border-t border-slate-200 z-40 px-2 flex items-center justify-around select-none shadow-lg text-slate-600">
         <button
           onClick={() => setActiveTab('dashboard')}
           className={`flex flex-col items-center gap-0.5 py-1 px-2.5 rounded-lg transition-colors cursor-pointer ${activeTab === 'dashboard' ? 'text-[#1A56DB] font-bold' : 'text-slate-400 hover:text-slate-700'

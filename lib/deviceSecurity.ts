@@ -1,6 +1,9 @@
 import { randomBytes, randomInt, createHmac, timingSafeEqual } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { prisma } from '@/lib/prisma';
+
+const DB_DEVICES_SLUG = '_system_admin_devices';
 
 export interface ApprovedDevice {
   deviceId: string;
@@ -69,11 +72,13 @@ const DEFAULT_EMERGENCY_KEYS: Record<string, MasterEmergencyKey> = {
   },
 };
 
-// In-memory cache
+// In-memory cache + custom Owner PIN overrides
 interface DeviceStore {
   approvedDevices: Record<string, ApprovedDevice>;
   pendingRequests: Record<string, PendingDeviceRequest>;
   emergencyKeys: Record<string, MasterEmergencyKey>;
+  ownerMasterPin?: string;
+  ownerCoPin?: string;
 }
 
 let memoryStore: DeviceStore = {
@@ -83,6 +88,66 @@ let memoryStore: DeviceStore = {
 };
 
 let isInitialized = false;
+let lastDbSyncAt = 0;
+
+function saveStoreToDbBackground() {
+  prisma.customPage
+    .upsert({
+      where: { slug: DB_DEVICES_SLUG },
+      update: { content: JSON.stringify(memoryStore), status: 'draft' },
+      create: {
+        slug: DB_DEVICES_SLUG,
+        title: 'System Admin Approved & Pending Devices',
+        content: JSON.stringify(memoryStore),
+        status: 'draft',
+      },
+    })
+    .catch((err) => console.warn('[DEVICE_SECURITY] DB sync warning:', err));
+}
+
+export async function syncDevicesFromDb(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - lastDbSyncAt < 2500) return;
+  ensureDataFile();
+  try {
+    const rec = await prisma.customPage.findUnique({ where: { slug: DB_DEVICES_SLUG } });
+    if (rec?.content) {
+      const parsed = JSON.parse(rec.content);
+      if (parsed && typeof parsed === 'object') {
+        memoryStore = {
+          approvedDevices: { ...memoryStore.approvedDevices, ...(parsed.approvedDevices || {}) },
+          pendingRequests: { ...(parsed.pendingRequests || {}) },
+          emergencyKeys: { ...DEFAULT_EMERGENCY_KEYS, ...(parsed.emergencyKeys || {}) },
+          ownerMasterPin: parsed.ownerMasterPin || memoryStore.ownerMasterPin,
+          ownerCoPin: parsed.ownerCoPin || memoryStore.ownerCoPin,
+        };
+      }
+    }
+    lastDbSyncAt = now;
+  } catch (err) {
+    console.warn('[DEVICE_SECURITY] DB load fallback to memory:', err);
+  }
+}
+
+export async function updateOwnerPinsInStore(pins: {
+  ownerMasterPin?: string;
+  ownerCoPin?: string;
+}): Promise<void> {
+  await syncDevicesFromDb(true);
+  if (pins.ownerMasterPin) memoryStore.ownerMasterPin = pins.ownerMasterPin;
+  if (pins.ownerCoPin) memoryStore.ownerCoPin = pins.ownerCoPin;
+  saveStore();
+  await prisma.customPage.upsert({
+    where: { slug: DB_DEVICES_SLUG },
+    update: { content: JSON.stringify(memoryStore), status: 'draft' },
+    create: {
+      slug: DB_DEVICES_SLUG,
+      title: 'System Admin Approved & Pending Devices',
+      content: JSON.stringify(memoryStore),
+      status: 'draft',
+    },
+  });
+}
 
 function ensureDataFile() {
   if (isInitialized) return;
@@ -131,6 +196,7 @@ function saveStore() {
   } catch (err) {
     console.warn('[DEVICE_SECURITY] Could not save store to disk:', err);
   }
+  saveStoreToDbBackground();
 }
 
 function saveEmergencyKeys() {
@@ -142,6 +208,7 @@ function saveEmergencyKeys() {
   } catch (err) {
     console.warn('[DEVICE_SECURITY] Could not save emergency keys to disk:', err);
   }
+  saveStoreToDbBackground();
 }
 
 /**
@@ -372,10 +439,12 @@ export function approveDevice(params: {
  */
 export function verifyOwnerPin(pin: string): { isValid: boolean; ownerName?: string } {
   if (!pin || typeof pin !== 'string' || pin.length > 64) return { isValid: false };
-  const owner2Pin = process.env.OWNER_CO_PIN || '822114';
+  ensureDataFile();
+  const owner1Pin = memoryStore.ownerMasterPin || OWNER_MASTER_PIN;
+  const owner2Pin = memoryStore.ownerCoPin || process.env.OWNER_CO_PIN || '822114';
 
   // Owner 1 (Primary Malik)
-  if (safeEqual(pin, OWNER_MASTER_PIN) || safeEqual(pin, '9608828288')) {
+  if (safeEqual(pin, owner1Pin) || safeEqual(pin, '9608828288')) {
     return { isValid: true, ownerName: 'Store Owner 1 (Primary Malik)' };
   }
 

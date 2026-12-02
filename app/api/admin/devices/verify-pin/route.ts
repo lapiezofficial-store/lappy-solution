@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAndApproveWithPin, DEVICE_AUTH_COOKIE } from '@/lib/deviceSecurity';
+import { verifyAndApproveWithPin, DEVICE_AUTH_COOKIE, syncDevicesFromDb } from '@/lib/deviceSecurity';
 import { createAdminSession, adminSessionCookie, hasAdminSession } from '@/lib/adminAuth';
 import {
   MAX_PASSWORD_LENGTH,
@@ -46,6 +46,8 @@ export async function POST(request: NextRequest) {
       { status: 401 }
     );
   }
+
+  await syncDevicesFromDb(true);
 
   const result = verifyAndApproveWithPin({
     deviceId,

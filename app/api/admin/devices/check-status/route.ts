@@ -3,6 +3,7 @@ import {
   isDeviceApproved,
   getApprovedDeviceTokenIfActive,
   DEVICE_AUTH_COOKIE,
+  syncDevicesFromDb,
 } from '@/lib/deviceSecurity';
 import { createAdminSession, adminSessionCookie } from '@/lib/adminAuth';
 import { verifyPendingDeviceCookie, pendingDeviceCookie } from '@/lib/security';
@@ -15,6 +16,8 @@ export async function GET(request: NextRequest) {
   if (!deviceId) {
     return NextResponse.json({ approved: false, error: 'DeviceId required' }, { status: 400 });
   }
+
+  await syncDevicesFromDb(true);
 
   const deviceCookie = request.cookies.get(DEVICE_AUTH_COOKIE.name)?.value || null;
   const hasSignedDeviceCookie = isDeviceApproved(deviceId, deviceCookie);

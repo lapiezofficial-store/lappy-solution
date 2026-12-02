@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { hasStaffOrAdminSession, hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
+import { saveVaultEntries } from '@/lib/credentialVault';
 
 // GET: Fetch all riders + real order/COD stats + undispatched queue (Staff / Manager / Admin only)
 export async function GET(req: Request) {
@@ -213,6 +214,12 @@ export async function POST(req: Request) {
     if (!newRider) {
       throw new Error('Rider generate nahi ho paya. Kripya punah prayas karein.');
     }
+
+    await saveVaultEntries({
+      riderPasswords: {
+        [newRider.id]: password.trim(),
+      },
+    }).catch(() => {});
 
     const { password: _, ...sanitizedRider } = newRider;
     return NextResponse.json({ success: true, rider: sanitizedRider });

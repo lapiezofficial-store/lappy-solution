@@ -16,6 +16,10 @@ import {
   Clock,
   Eye,
   EyeOff,
+  Users,
+  Bike,
+  Search,
+  Save,
 } from 'lucide-react';
 import { adminFetch } from '@/lib/adminApi';
 
@@ -43,6 +47,36 @@ interface EmergencyKeyItem {
   isExpired: boolean;
 }
 
+interface StaffCredentialItem {
+  id: string;
+  staffCode: string;
+  name: string;
+  phone: string;
+  role: string;
+  isBlocked: boolean;
+  savedPassword: string | null;
+}
+
+interface RiderCredentialItem {
+  id: string;
+  riderCode: string;
+  name: string;
+  phone: string;
+  city: string;
+  approvalStatus: string;
+  isBlocked: boolean;
+  savedPassword: string | null;
+}
+
+interface VaultData {
+  adminPassword: string | null;
+  staffPin: string;
+  ownerMasterPin: string;
+  ownerCoPin: string;
+  staffAccounts: StaffCredentialItem[];
+  riderAccounts: RiderCredentialItem[];
+}
+
 export const SecurityManager: React.FC = () => {
   const [approvedDevices, setApprovedDevices] = useState<DeviceItem[]>([]);
   const [pendingDevices, setPendingDevices] = useState<DeviceItem[]>([]);
@@ -51,6 +85,115 @@ export const SecurityManager: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [showOwnerPin, setShowOwnerPin] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
+
+  // Unified Passwords & Credential Vault state
+  const [vault, setVault] = useState<VaultData | null>(null);
+  const [isVaultLoading, setIsVaultLoading] = useState<boolean>(false);
+  const [vaultSearch, setVaultSearch] = useState<string>('');
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [draftPasswords, setDraftPasswords] = useState<Record<string, string>>({});
+  const [draftOwnerMasterPin, setDraftOwnerMasterPin] = useState<string>('');
+  const [draftOwnerCoPin, setDraftOwnerCoPin] = useState<string>('');
+  const [savingTargetKey, setSavingTargetKey] = useState<string | null>(null);
+  const [vaultBanner, setVaultBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const fetchVault = async () => {
+    setIsVaultLoading(true);
+    try {
+      const res = await adminFetch('/api/admin/credentials');
+      if (res.ok) {
+        const data = await res.json();
+        setVault({
+          adminPassword: data.adminPassword ?? null,
+          staffPin: data.staffPin || '',
+          ownerMasterPin: data.ownerMasterPin || '',
+          ownerCoPin: data.ownerCoPin || '',
+          staffAccounts: data.staffAccounts || [],
+          riderAccounts: data.riderAccounts || [],
+        });
+      }
+    } catch (err) {
+      console.error('Error loading credential vault:', err);
+    } finally {
+      setIsVaultLoading(false);
+    }
+  };
+
+  const toggleReveal = (key: string) => {
+    setRevealedIds((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleResetCredential = async (
+    targetType: 'ADMIN' | 'STAFF_PIN' | 'OWNER_PINS' | 'STAFF' | 'RIDER',
+    targetId?: string,
+    keyOverride?: string
+  ) => {
+    const key = keyOverride || `${targetType}:${targetId || 'root'}`;
+    setVaultBanner(null);
+
+    if (targetType === 'OWNER_PINS') {
+      if (!draftOwnerMasterPin.trim() && !draftOwnerCoPin.trim()) {
+        setVaultBanner({ type: 'err', text: 'Kam se kam ek Owner PIN (6 digits) dalein.' });
+        return;
+      }
+      setSavingTargetKey(key);
+      try {
+        const res = await adminFetch('/api/admin/credentials', {
+          method: 'POST',
+          body: JSON.stringify({
+            targetType: 'OWNER_PINS',
+            ...(draftOwnerMasterPin.trim() ? { ownerMasterPin: draftOwnerMasterPin.trim() } : {}),
+            ...(draftOwnerCoPin.trim() ? { ownerCoPin: draftOwnerCoPin.trim() } : {}),
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          setVaultBanner({ type: 'ok', text: data.message || 'Owner PINs updated!' });
+          setDraftOwnerMasterPin('');
+          setDraftOwnerCoPin('');
+          await fetchVault();
+        } else {
+          setVaultBanner({ type: 'err', text: data.error || 'Owner PIN update fail hua.' });
+        }
+      } catch {
+        setVaultBanner({ type: 'err', text: 'Network error while updating Owner PINs.' });
+      } finally {
+        setSavingTargetKey(null);
+      }
+      return;
+    }
+
+    const newPassword = (draftPasswords[key] || '').trim();
+    if (!newPassword) {
+      setVaultBanner({ type: 'err', text: 'Pehle naya password / PIN box me type karein.' });
+      return;
+    }
+
+    setSavingTargetKey(key);
+    try {
+      const res = await adminFetch('/api/admin/credentials', {
+        method: 'POST',
+        body: JSON.stringify({
+          targetType,
+          targetId,
+          newPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setVaultBanner({ type: 'ok', text: data.message || 'Password updated successfully!' });
+        setDraftPasswords((prev) => ({ ...prev, [key]: '' }));
+        setRevealedIds((prev) => ({ ...prev, [key]: true }));
+        await fetchVault();
+      } else {
+        setVaultBanner({ type: 'err', text: data.error || 'Password update fail hua.' });
+      }
+    } catch {
+      setVaultBanner({ type: 'err', text: 'Network error while updating credential.' });
+    } finally {
+      setSavingTargetKey(null);
+    }
+  };
 
   const fetchDevices = async () => {
     setIsLoading(true);
@@ -73,6 +216,7 @@ export const SecurityManager: React.FC = () => {
 
   useEffect(() => {
     fetchDevices();
+    fetchVault();
     const interval = setInterval(fetchDevices, 15000); // Poll every 15s for new pending logins
     return () => clearInterval(interval);
   }, []);
@@ -167,7 +311,7 @@ export const SecurityManager: React.FC = () => {
                   Owner 1 (Primary Malik PIN)
                 </span>
                 <span className="font-mono font-bold text-xs text-slate-900 tracking-wider">
-                  {showOwnerPin ? 'Configured via OWNER_MASTER_PIN' : '••••••'}
+                  {showOwnerPin ? (vault?.ownerMasterPin || 'Loading...') : '••••••'}
                 </span>
               </div>
             </div>
@@ -178,7 +322,7 @@ export const SecurityManager: React.FC = () => {
                   Owner 2 PIN
                 </span>
                 <span className="font-mono font-bold text-xs text-slate-900 tracking-wider">
-                  {showOwnerPin ? 'Configured via OWNER_CO_PIN' : '••••••'}
+                  {showOwnerPin ? (vault?.ownerCoPin || 'Loading...') : '••••••'}
                 </span>
               </div>
             </div>
@@ -412,7 +556,401 @@ export const SecurityManager: React.FC = () => {
         )}
       </div>
 
-      {/* 4. SURAKSHA DIRECTIVES NOTE */}
+      {/* 4. UNIFIED PASSWORDS & ACCESS VAULT */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="flex items-start gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center flex-shrink-0">
+              <Key className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-black text-sm text-slate-900 uppercase tracking-wider">
+                All Accounts Password & PIN Vault
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Yahan se aap Admin, Owner PIN, Counter Staff PIN, Manager/Staff aur sabhi Riders ka saved password dekh sakte hain aur bina purane password ke seedha naya password set kar sakte hain.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={fetchVault}
+            disabled={isVaultLoading}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A56DB] hover:text-[#1E40AF] bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg cursor-pointer self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isVaultLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh Vault</span>
+          </button>
+        </div>
+
+        {vaultBanner && (
+          <div
+            className={`p-3 rounded-xl border text-xs font-bold flex items-center justify-between ${
+              vaultBanner.type === 'ok'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            <span>{vaultBanner.text}</span>
+            <button
+              type="button"
+              onClick={() => setVaultBanner(null)}
+              className="text-slate-400 hover:text-slate-700 font-black px-1 cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* Master Admin + Staff PIN + Owner 2FA PINs */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+          {/* Master Admin Password */}
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-amber-600" />
+                Master Admin Password
+              </span>
+              <button
+                type="button"
+                onClick={() => toggleReveal('ADMIN:root')}
+                className="text-slate-500 hover:text-slate-900 p-1 rounded cursor-pointer"
+                title={revealedIds['ADMIN:root'] ? 'Hide' : 'Show Saved Password'}
+              >
+                {revealedIds['ADMIN:root'] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-white border border-slate-200 font-mono text-xs font-bold text-slate-900 flex items-center justify-between">
+              <span className="truncate select-all">
+                {revealedIds['ADMIN:root']
+                  ? vault?.adminPassword || 'Not saved yet — set new below'
+                  : vault?.adminPassword
+                  ? '••••••••••'
+                  : 'Encrypted (Reset below)'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="New password (8-14 chars)"
+                maxLength={14}
+                value={draftPasswords['ADMIN:root'] || ''}
+                onChange={(e) => setDraftPasswords((p) => ({ ...p, 'ADMIN:root': e.target.value }))}
+                className="flex-1 min-w-0 h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+              />
+              <button
+                type="button"
+                disabled={savingTargetKey === 'ADMIN:root'}
+                onClick={() => handleResetCredential('ADMIN', undefined, 'ADMIN:root')}
+                className="h-8 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer flex-shrink-0"
+              >
+                <Save className="w-3 h-3" />
+                <span>{savingTargetKey === 'ADMIN:root' ? 'Saving...' : 'Change'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Counter Staff PIN */}
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5 text-[#1A56DB]" />
+                Counter Staff PIN
+              </span>
+              <button
+                type="button"
+                onClick={() => toggleReveal('STAFF_PIN:root')}
+                className="text-slate-500 hover:text-slate-900 p-1 rounded cursor-pointer"
+                title={revealedIds['STAFF_PIN:root'] ? 'Hide' : 'Show Staff PIN'}
+              >
+                {revealedIds['STAFF_PIN:root'] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <div className="px-3 py-2 rounded-lg bg-white border border-slate-200 font-mono text-xs font-bold text-slate-900">
+              <span className="select-all">
+                {revealedIds['STAFF_PIN:root'] ? vault?.staffPin || 'Not set' : '••••••'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                placeholder="New 4-12 char Staff PIN"
+                maxLength={12}
+                value={draftPasswords['STAFF_PIN:root'] || ''}
+                onChange={(e) => setDraftPasswords((p) => ({ ...p, 'STAFF_PIN:root': e.target.value }))}
+                className="flex-1 min-w-0 h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+              />
+              <button
+                type="button"
+                disabled={savingTargetKey === 'STAFF_PIN:root'}
+                onClick={() => handleResetCredential('STAFF_PIN', undefined, 'STAFF_PIN:root')}
+                className="h-8 px-3 rounded-lg bg-[#1A56DB] hover:bg-blue-700 disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer flex-shrink-0"
+              >
+                <Save className="w-3 h-3" />
+                <span>{savingTargetKey === 'STAFF_PIN:root' ? 'Saving...' : 'Change'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Owner 1 & Owner 2 PINs */}
+          <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                Owner 2FA PINs (6 Digits)
+              </span>
+              <button
+                type="button"
+                onClick={() => toggleReveal('OWNER_PINS:root')}
+                className="text-slate-500 hover:text-slate-900 p-1 rounded cursor-pointer"
+                title={revealedIds['OWNER_PINS:root'] ? 'Hide' : 'Show Owner PINs'}
+              >
+                {revealedIds['OWNER_PINS:root'] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 font-mono font-bold text-slate-900">
+                <span className="text-[9px] text-slate-400 block uppercase">Owner 1</span>
+                {revealedIds['OWNER_PINS:root'] ? vault?.ownerMasterPin || '—' : '••••••'}
+              </div>
+              <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 font-mono font-bold text-slate-900">
+                <span className="text-[9px] text-slate-400 block uppercase">Owner 2</span>
+                {revealedIds['OWNER_PINS:root'] ? vault?.ownerCoPin || '—' : '••••••'}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                placeholder="New PIN 1"
+                maxLength={10}
+                value={draftOwnerMasterPin}
+                onChange={(e) => setDraftOwnerMasterPin(e.target.value)}
+                className="w-20 flex-1 min-w-0 h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+              />
+              <input
+                type="text"
+                placeholder="New PIN 2"
+                maxLength={10}
+                value={draftOwnerCoPin}
+                onChange={(e) => setDraftOwnerCoPin(e.target.value)}
+                className="w-20 flex-1 min-w-0 h-8 rounded-lg border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+              />
+              <button
+                type="button"
+                disabled={savingTargetKey === 'OWNER_PINS:root'}
+                onClick={() => handleResetCredential('OWNER_PINS', undefined, 'OWNER_PINS:root')}
+                className="h-8 px-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer flex-shrink-0"
+              >
+                <Save className="w-3 h-3" />
+                <span>{savingTargetKey === 'OWNER_PINS:root' ? '...' : 'Save'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Search Filter for Staff & Riders */}
+        <div className="relative max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Staff ya Rider ka naam, phone, ya code search karein..."
+            value={vaultSearch}
+            onChange={(e) => setVaultSearch(e.target.value)}
+            className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+          />
+        </div>
+
+        {/* Staff Accounts Passwords */}
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-violet-600" />
+            <h4 className="font-black text-xs text-slate-800 uppercase tracking-wider">
+              Manager & Staff Accounts ({vault?.staffAccounts.length || 0})
+            </h4>
+          </div>
+          {!vault || vault.staffAccounts.length === 0 ? (
+            <p className="text-xs text-slate-400 py-2">Koi staff account registered nahi hai.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {vault.staffAccounts
+                .filter((s) => {
+                  const q = vaultSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    s.name.toLowerCase().includes(q) ||
+                    s.staffCode.toLowerCase().includes(q) ||
+                    s.phone.toLowerCase().includes(q) ||
+                    s.role.toLowerCase().includes(q)
+                  );
+                })
+                .map((s) => {
+                  const rowKey = `STAFF:${s.id}`;
+                  const isRevealed = !!revealedIds[rowKey];
+                  return (
+                    <div
+                      key={s.id}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-xs text-slate-900 truncate">{s.name}</span>
+                            <span className="px-1.5 py-0.2 rounded bg-violet-100 text-violet-800 text-[9.5px] font-bold">
+                              {s.role}
+                            </span>
+                            {s.isBlocked && (
+                              <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 text-[9.5px] font-bold">
+                                Blocked
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10.5px] text-slate-500 font-mono mt-0.5">
+                            {s.staffCode} • {s.phone}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal(rowKey)}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
+                          title={isRevealed ? 'Hide Password' : 'Show Saved Password'}
+                        >
+                          {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+
+                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono font-bold text-slate-800 flex items-center justify-between">
+                        <span className="text-slate-400 font-sans font-semibold mr-2">Saved:</span>
+                        <span className="truncate select-all">
+                          {isRevealed
+                            ? s.savedPassword || 'Legacy encrypted — set new below'
+                            : s.savedPassword
+                            ? '••••••••'
+                            : 'Encrypted'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Set new password (min 4 chars)"
+                          value={draftPasswords[rowKey] || ''}
+                          onChange={(e) => setDraftPasswords((p) => ({ ...p, [rowKey]: e.target.value }))}
+                          className="flex-1 min-w-0 h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingTargetKey === rowKey}
+                          onClick={() => handleResetCredential('STAFF', s.id, rowKey)}
+                          className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer flex-shrink-0"
+                        >
+                          {savingTargetKey === rowKey ? 'Saving...' : 'Reset'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+
+        {/* Rider Accounts Passwords */}
+        <div className="space-y-2.5 pt-2 border-t border-slate-100">
+          <div className="flex items-center gap-2">
+            <Bike className="w-4 h-4 text-emerald-600" />
+            <h4 className="font-black text-xs text-slate-800 uppercase tracking-wider">
+              Delivery Rider Accounts ({vault?.riderAccounts.length || 0})
+            </h4>
+          </div>
+          {!vault || vault.riderAccounts.length === 0 ? (
+            <p className="text-xs text-slate-400 py-2">Koi rider account registered nahi hai.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {vault.riderAccounts
+                .filter((r) => {
+                  const q = vaultSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    r.name.toLowerCase().includes(q) ||
+                    r.riderCode.toLowerCase().includes(q) ||
+                    r.phone.toLowerCase().includes(q) ||
+                    r.city.toLowerCase().includes(q)
+                  );
+                })
+                .map((r) => {
+                  const rowKey = `RIDER:${r.id}`;
+                  const isRevealed = !!revealedIds[rowKey];
+                  return (
+                    <div
+                      key={r.id}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-xs text-slate-900 truncate">{r.name}</span>
+                            <span
+                              className={`px-1.5 py-0.2 rounded text-[9.5px] font-bold ${
+                                r.approvalStatus === 'APPROVED'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : r.approvalStatus === 'PENDING'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-rose-100 text-rose-700'
+                              }`}
+                            >
+                              {r.approvalStatus}
+                            </span>
+                          </div>
+                          <div className="text-[10.5px] text-slate-500 font-mono mt-0.5">
+                            {r.riderCode} • {r.phone} • {r.city}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleReveal(rowKey)}
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
+                          title={isRevealed ? 'Hide Password' : 'Show Saved Password'}
+                        >
+                          {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        </button>
+                      </div>
+
+                      <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono font-bold text-slate-800 flex items-center justify-between">
+                        <span className="text-slate-400 font-sans font-semibold mr-2">Saved:</span>
+                        <span className="truncate select-all">
+                          {isRevealed
+                            ? r.savedPassword || 'Legacy encrypted — set new below'
+                            : r.savedPassword
+                            ? '••••••••'
+                            : 'Encrypted'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          placeholder="Set new password (min 4 chars)"
+                          value={draftPasswords[rowKey] || ''}
+                          onChange={(e) => setDraftPasswords((p) => ({ ...p, [rowKey]: e.target.value }))}
+                          className="flex-1 min-w-0 h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingTargetKey === rowKey}
+                          onClick={() => handleResetCredential('RIDER', r.id, rowKey)}
+                          className="h-8 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer flex-shrink-0"
+                        >
+                          {savingTargetKey === rowKey ? 'Saving...' : 'Reset'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 5. SURAKSHA DIRECTIVES NOTE */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5">
         <strong className="text-slate-900 font-black block uppercase tracking-wider text-[11px]">
           Suraksha Nirdesh (Admin Security Rules)

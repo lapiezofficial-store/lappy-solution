@@ -19,6 +19,7 @@ import {
   clearRateLimit,
   rateLimitErrorResponse,
 } from '@/lib/security';
+import { saveVaultEntries } from '@/lib/credentialVault';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -88,6 +89,7 @@ export async function POST(request: NextRequest) {
     }
 
     setRuntimeAdminPassword(hashedPassword);
+    await saveVaultEntries({ adminPassword: newPassword }).catch(() => {});
 
     const response = NextResponse.json({
       success: true,

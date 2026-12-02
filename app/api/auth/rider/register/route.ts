@@ -10,6 +10,7 @@ import {
   recordRateLimitFailure,
   rateLimitErrorResponse,
 } from '@/lib/security';
+import { saveVaultEntries } from '@/lib/credentialVault';
 
 export async function POST(req: Request) {
   if (!isSameOriginRequest(req)) {
@@ -143,6 +144,19 @@ export async function POST(req: Request) {
         title: 'New Rider Registered (Pending Verification)',
         description: `Rider ${newRider.name} (${newRider.riderCode}, phone: ${newRider.phone}) ne register kiya. Showroom Staff ya Admin se verification & approval pending hai.`,
         locationText: newRider.city || 'Garhwa',
+      },
+    }).catch(() => {});
+
+    await saveVaultEntries({ riderPasswords: { [newRider.id]: password.trim() } }).catch(() => {});
+
+    // Notify Admin & Manager bell alerts with direct link to Riders Pending tab
+    await prisma.notification.create({
+      data: {
+        recipient: 'ADMIN',
+        type: 'SYSTEM',
+        title: 'New Rider Approval Required',
+        message: `${newRider.name} (${newRider.riderCode} • ${newRider.phone}) ne rider application bheja hai.`,
+        link: '/admin?tab=riders&sub=PENDING',
       },
     }).catch(() => {});
 

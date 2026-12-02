@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { saveVaultEntries } from '@/lib/credentialVault';
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!hasManagerOrAdminSession(request).authorized) {
@@ -43,6 +44,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         createdAt: true,
       },
     });
+
+    if (typeof body.password === 'string' && body.password.trim().length > 0) {
+      await saveVaultEntries({ staffPasswords: { [updated.id]: body.password.trim() } }).catch(() => {});
+    }
 
     return NextResponse.json({ success: true, staff: updated });
   } catch (error: any) {

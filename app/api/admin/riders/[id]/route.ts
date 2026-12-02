@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
+import { saveVaultEntries } from '@/lib/credentialVault';
 
 // PATCH: Update rider status (Approve/Reject, Block/Unblock, Online/Offline, Edit Details)
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -66,6 +67,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       where: { id },
       data: updateData,
     });
+
+    if (password && password.trim().length > 0) {
+      await saveVaultEntries({ riderPasswords: { [updated.id]: password.trim() } }).catch(() => {});
+    }
 
     const { password: _, ...sanitized } = updated;
     return NextResponse.json({ success: true, rider: sanitized });

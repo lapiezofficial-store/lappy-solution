@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { hasAdminSession } from '@/lib/adminAuth';
-import { listAllDevices, approveDevice, revokeDevice, removeDevice, getEmergencyKeysSummary } from '@/lib/deviceSecurity';
+import { listAllDevices, approveDevice, revokeDevice, removeDevice, getEmergencyKeysSummary, syncDevicesFromDb } from '@/lib/deviceSecurity';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +11,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized. Admin session required.' }, { status: 401 });
   }
 
+  await syncDevicesFromDb(true);
   const data = listAllDevices();
   const emergencyKeys = getEmergencyKeysSummary();
   return NextResponse.json({ ...data, emergencyKeys });
@@ -30,6 +31,8 @@ export async function POST(request: NextRequest) {
   if (!deviceId) {
     return NextResponse.json({ error: 'Device ID is required.' }, { status: 400 });
   }
+
+  await syncDevicesFromDb(true);
 
   if (action === 'approve') {
     const { token, device } = approveDevice({

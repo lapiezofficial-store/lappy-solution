@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { saveVaultEntries } from '@/lib/credentialVault';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -105,6 +106,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      await saveVaultEntries({ staffPasswords: { [updated.id]: password } }).catch(() => {});
       return NextResponse.json({
         success: true,
         isUpdate: true,
@@ -176,6 +178,8 @@ export async function POST(request: NextRequest) {
     if (!created) {
       throw new Error('Staff ID generate nahi ho paya. Kripya punah prayas karein.');
     }
+
+    await saveVaultEntries({ staffPasswords: { [created.id]: password } }).catch(() => {});
 
     return NextResponse.json({
       success: true,

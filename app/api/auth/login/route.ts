@@ -14,6 +14,7 @@ import {
   verifyOwnerPin,
   verifyAndConsumeEmergencyKey,
   DEVICE_AUTH_COOKIE,
+  syncDevicesFromDb,
 } from '@/lib/deviceSecurity';
 import {
   MAX_PASSWORD_LENGTH,
@@ -70,6 +71,8 @@ export async function POST(request: NextRequest) {
       { status: 400, headers: { 'Cache-Control': 'no-store' } }
     );
   }
+
+  await syncDevicesFromDb(true);
 
   // 1. Check if submitted password is an Emergency Master Key (Max 2 Uses Each)
   const emergencyCheck = verifyAndConsumeEmergencyKey(password, deviceId, clientIp);
