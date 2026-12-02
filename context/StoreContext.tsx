@@ -532,7 +532,7 @@ export const CORE_STORE_DEPARTMENTS: CMSCategory[] = DEFAULT_CMS_CATEGORIES;
 const defaultSiteSettings: SiteSettings = {
   siteName: STORE_INFO.name,
   tagline: STORE_INFO.tagline,
-  logo: '',
+  logo: '/images/logo.png',
   favicon: '/favicon.ico',
   phone: STORE_INFO.phone,
   whatsapp: STORE_INFO.whatsapp,

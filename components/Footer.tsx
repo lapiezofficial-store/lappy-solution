@@ -48,7 +48,7 @@ export const Footer: React.FC = () => {
             {/* App Brand Header */}
             <div className="flex items-center justify-center gap-2">
               <img
-                src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/app-logo.png'}
+                src="/images/app-logo.png"
                 alt="Lapiez App Logo"
                 className="w-8 h-8 rounded-xl object-contain shadow-xs border border-slate-200/60"
               />
@@ -199,19 +199,25 @@ export const Footer: React.FC = () => {
                       src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/logo.png'} 
                       alt={siteSettings?.siteName || "Lapiez"} 
                       onError={() => setFooterLogoError(true)}
-                      className="h-9 w-9 object-contain rounded-xl shadow-2xs group-hover:scale-[1.04] transition-transform"
+                      className={
+                        !siteSettings?.logo || siteSettings.logo.trim() === '' || siteSettings.logo.includes('/images/logo.png')
+                          ? 'h-9 sm:h-10 w-auto max-w-[180px] object-contain group-hover:scale-[1.03] transition-transform'
+                          : 'h-9 w-9 object-contain rounded-xl shadow-2xs group-hover:scale-[1.04] transition-transform'
+                      }
                     />
-                    <span className="font-black text-slate-900 text-xl tracking-tight">
-                      {siteSettings?.siteName ? (
-                        siteSettings.siteName.toLowerCase().includes('lapiez') ? (
-                          <>LAP<span className="text-[#1A56DB]">IEZ</span></>
+                    {siteSettings?.logo && siteSettings.logo.trim() !== '' && !siteSettings.logo.includes('/images/logo.png') && (
+                      <span className="font-black text-slate-900 text-xl tracking-tight">
+                        {siteSettings?.siteName ? (
+                          siteSettings.siteName.toLowerCase().includes('lapiez') ? (
+                            <>LAP<span className="text-[#1A56DB]">IEZ</span></>
+                          ) : (
+                            siteSettings.siteName
+                          )
                         ) : (
-                          siteSettings.siteName
-                        )
-                      ) : (
-                        <>LAP<span className="text-[#1A56DB]">IEZ</span></>
-                      )}
-                    </span>
+                          <>LAP<span className="text-[#1A56DB]">IEZ</span></>
+                        )}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <>

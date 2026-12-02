@@ -245,11 +245,17 @@ export const Navbar: React.FC<NavbarProps> = () => {
                   src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/logo.png'}
                   alt={siteSettings?.siteName || "Lapiez"}
                   onError={() => setLogoError(true)}
-                  className="h-8 w-8 sm:h-9 sm:w-9 object-contain rounded-xl shadow-2xs"
+                  className={
+                    !siteSettings?.logo || siteSettings.logo.trim() === '' || siteSettings.logo.includes('/images/logo.png')
+                      ? 'h-8 sm:h-9 w-auto max-w-[155px] object-contain'
+                      : 'h-8 w-8 sm:h-9 sm:w-9 object-contain rounded-xl shadow-2xs'
+                  }
                 />
-                <span className="text-[20px] font-black tracking-tight text-[#111827] leading-none">
-                  LAP<span className="text-[#1A56DB]">IEZ</span>
-                </span>
+                {siteSettings?.logo && siteSettings.logo.trim() !== '' && !siteSettings.logo.includes('/images/logo.png') && (
+                  <span className="text-[20px] font-black tracking-tight text-[#111827] leading-none">
+                    LAP<span className="text-[#1A56DB]">IEZ</span>
+                  </span>
+                )}
               </div>
             ) : (
               <div className="flex items-center gap-2">
@@ -542,19 +548,25 @@ export const Navbar: React.FC<NavbarProps> = () => {
                       src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/logo.png'}
                       alt={siteSettings?.siteName || "Lapiez"}
                       onError={() => setLogoError(true)}
-                      className="h-9 w-9 object-contain rounded-xl shadow-2xs group-hover:scale-[1.04] transition-transform"
+                      className={
+                        !siteSettings?.logo || siteSettings.logo.trim() === '' || siteSettings.logo.includes('/images/logo.png')
+                          ? 'h-9 sm:h-10 w-auto max-w-[180px] object-contain group-hover:scale-[1.03] transition-transform'
+                          : 'h-9 w-9 object-contain rounded-xl shadow-2xs group-hover:scale-[1.04] transition-transform'
+                      }
                     />
-                    <span className="text-[20px] sm:text-[22px] font-black tracking-tight text-[#111827] leading-none">
-                      {siteSettings?.siteName ? (
-                        siteSettings.siteName.toLowerCase().includes('lapiez') ? (
-                          <>LAP<span className="text-[#1A56DB]">IEZ</span></>
+                    {siteSettings?.logo && siteSettings.logo.trim() !== '' && !siteSettings.logo.includes('/images/logo.png') && (
+                      <span className="text-[20px] sm:text-[22px] font-black tracking-tight text-[#111827] leading-none">
+                        {siteSettings?.siteName ? (
+                          siteSettings.siteName.toLowerCase().includes('lapiez') ? (
+                            <>LAP<span className="text-[#1A56DB]">IEZ</span></>
+                          ) : (
+                            <span className="text-[#111827]">{siteSettings.siteName}</span>
+                          )
                         ) : (
-                          <span className="text-[#111827]">{siteSettings.siteName}</span>
-                        )
-                      ) : (
-                        <>LAP<span className="text-[#1A56DB]">IEZ</span></>
-                      )}
-                    </span>
+                          <>LAP<span className="text-[#1A56DB]">IEZ</span></>
+                        )}
+                      </span>
+                    )}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">

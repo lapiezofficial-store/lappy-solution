@@ -81,14 +81,13 @@ export const LapiezLoader: React.FC<LapiezLoaderProps> = ({
         </svg>
 
         {/* Center Lapiez Brand Emblem */}
-        <div className={`relative rounded-full bg-white p-2.5 shadow-md border border-slate-100 flex items-center justify-center ${logoSizes[size]}`}>
+        <div className={`relative rounded-full bg-white p-1.5 shadow-md border border-slate-100 flex items-center justify-center overflow-hidden ${logoSizes[size]}`}>
           <img
-            src="/images/logo.png"
+            src="/images/logo-icon.png"
             alt="Lapiez"
-            className="w-full h-full object-contain drop-shadow-xs"
+            className="w-full h-full object-cover rounded-full drop-shadow-xs"
             onError={(e) => {
-              // Fallback to SVG if PNG fails
-              (e.currentTarget as HTMLImageElement).src = '/images/logo.svg';
+              (e.currentTarget as HTMLImageElement).src = '/images/app-logo.png';
             }}
           />
         </div>

@@ -102,7 +102,7 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
           <div className="flex items-center gap-3.5 pr-8">
             <div className="w-13 h-13 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200 p-0.5 flex items-center justify-center shadow-xs flex-shrink-0 overflow-hidden">
               <img 
-                src={siteSettings?.logo && siteSettings.logo.trim() !== '' ? siteSettings.logo : '/images/app-logo.png'} 
+                src="/images/app-logo.png" 
                 alt="Lapiez App Icon" 
                 className="w-full h-full object-contain rounded-2xl"
               />

@@ -3302,8 +3302,8 @@ export default function AdminPage() {
 
         <div className="max-w-md w-full bg-white border border-slate-200/90 rounded-3xl shadow-xl p-6 sm:p-8 relative z-10 text-slate-800">
           <div className="text-center space-y-2 mb-6">
-            <div className="w-16 h-16 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto shadow-xs p-2">
-              <img src="/images/logo.png" alt="Lapiez" className="w-full h-full object-contain rounded-full" />
+            <div className="flex items-center justify-center mx-auto mb-1">
+              <img src="/images/logo.png" alt="Lapiez" className="h-11 w-auto max-w-[200px] object-contain" />
             </div>
 
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#1A56DB] text-[11px] font-bold uppercase tracking-wider">
@@ -3512,9 +3512,9 @@ export default function AdminPage() {
             className="flex items-center gap-2 cursor-pointer group"
             title="Dashboard"
           >
-            <div className="w-6 h-6 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center p-0.5 shadow-2xs">
+            <div className="w-6 h-6 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center overflow-hidden shadow-2xs">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/images/logo.png" alt="Lapiez" className="w-full h-full object-contain rounded-full" />
+              <img src="/images/logo-icon.png" alt="Lapiez" className="w-full h-full object-cover rounded-full" />
             </div>
             <span className="font-extrabold text-slate-900 text-xs tracking-tight hidden sm:inline">
               {siteSettings?.siteName || 'Lapiez'} Admin
@@ -3904,9 +3904,9 @@ export default function AdminPage() {
                 {/* Header */}
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center p-0.5 shadow-2xs">
+                    <div className="w-7 h-7 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center overflow-hidden shadow-2xs">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src="/images/logo.png" alt="Lapiez" className="w-full h-full object-contain rounded-full" />
+                      <img src="/images/logo-icon.png" alt="Lapiez" className="w-full h-full object-cover rounded-full" />
                     </div>
                     <div>
                       <strong className="block text-slate-900 text-xs font-bold leading-tight">
