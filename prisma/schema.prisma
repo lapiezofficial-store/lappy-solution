@@ -218,6 +218,29 @@ model Order {
   deliveryBreakdownJson String?
   deliveredAt     DateTime?
 
+  // Operational Workflow & COD Settlement
+  assignedStaffId         String?
+  assignedStaffName       String?
+  packedByStaffId         String?
+  packedByStaffName       String?
+  packedAt                DateTime?
+  packedWeightKg          Float?
+  packedLengthCm          Float?
+  packedWidthCm           Float?
+  packedHeightCm          Float?
+  dimensionMismatchFlagged Boolean  @default(false)
+  dimensionMismatchNote   String?
+  pickedUpAt              DateTime?
+  outForDeliveryAt        DateTime?
+  failureReason           String?
+  returnStatus            String?   @default("NONE") // NONE | RETURN_REQUESTED | RETURNED_TO_STORE | REFUND_APPROVED
+  codStatus               String    @default("NONE") // NONE | PENDING_COLLECTION | COLLECTED | SUBMITTED | RECONCILED
+  codCollectedAmount      Float     @default(0)
+  codCollectedAt          DateTime?
+  codSettlementId         String?
+  deliveryPhotoUrl        String?
+  requiredVehicleCode     String?
+
   @@index([phone])
   @@index([createdAt])
   @@index([customerId])
@@ -405,6 +428,17 @@ model Rider {
   blockReason        String?
   commissionPerOrder Float           @default(25) // ₹25 per delivery default
   walletBalance      Float           @default(0)
+  codCollectedBalance Float          @default(0)
+  codSubmittedTotal  Float           @default(0)
+  deliveriesCount    Int             @default(0)
+  failedCount        Int             @default(0)
+  salaryModel        String          @default("PER_DELIVERY") // FIXED_MONTHLY | PER_DELIVERY | FIXED_PLUS_INCENTIVE
+  monthlySalary      Float           @default(0)
+  assignedVehicleId  String?
+  assignedStore      String?         @default("LAPIEZ_GARHWA")
+  joiningDate        String?
+  permissionsJson    String          @default("{}")
+  notes              String?
   bankAccountNo      String?
   bankIfsc           String?
   bankUpi            String?
@@ -524,18 +558,26 @@ model Notification {
 }
 
 model StaffUser {
-  id                String    @id @default(cuid())
-  staffCode         String    @unique // e.g. "LAP-STF-001"
-  name              String
-  phone             String    @unique
-  password          String
-  role              String    @default("COUNTER") // COUNTER | TECHNICIAN | MANAGER
-  canHandleOrders   Boolean   @default(true)
-  canHandleWarranty Boolean   @default(true)
-  isBlocked         Boolean   @default(false)
-  lastActiveAt      DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                   String    @id @default(cuid())
+  staffCode            String    @unique // e.g. "LAP-STF-001"
+  name                 String
+  phone                String    @unique
+  email                String?
+  password             String
+  role                 String    @default("COUNTER") // COUNTER | TECHNICIAN | MANAGER
+  canHandleOrders      Boolean   @default(true)
+  canHandleWarranty    Boolean   @default(true)
+  permissionsJson      String    @default("{}")
+  assignedStore        String?   @default("LAPIEZ_GARHWA")
+  joiningDate          String?
+  salaryModel          String    @default("FIXED_MONTHLY") // FIXED_MONTHLY | PER_DELIVERY | FIXED_PLUS_INCENTIVE
+  monthlySalary        Float     @default(12000)
+  perDeliveryIncentive Float     @default(0)
+  isActive             Boolean   @default(true)
+  isBlocked            Boolean   @default(false)
+  lastActiveAt         DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   @@index([phone])
   @@index([isBlocked])
@@ -591,6 +633,174 @@ model OrderChatMessage {
 
   @@index([orderId])
   @@index([riderId])
+  @@index([createdAt])
+}
+
+model StaffTask {
+  id             String    @id @default(cuid())
+  title          String
+  description    String?
+  taskType       String    @default("GENERAL") // GENERAL | PACKING | INVENTORY | RETURNS | DISPATCH
+  orderId        String?
+  assignedToId   String?
+  assignedToName String?
+  assignedById   String?
+  assignedByName String?
+  status         String    @default("PENDING") // PENDING | IN_PROGRESS | COMPLETED
+  priority       String    @default("NORMAL") // LOW | NORMAL | HIGH
+  dueDate        String?
+  completedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([assignedToId])
+  @@index([orderId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model PackingRecord {
+  id                    String    @id @default(cuid())
+  orderId               String    @unique
+  staffId               String?
+  staffName             String?
+  checklistJson         String    @default("[]")
+  totalExpectedWeightKg Float     @default(0)
+  actualWeightKg        Float?
+  actualLengthCm        Float?
+  actualWidthCm         Float?
+  actualHeightCm        Float?
+  recommendedVehicle    String?
+  dimensionMismatch     Boolean   @default(false)
+  mismatchNote          String?
+  damagedReported       Boolean   @default(false)
+  damageNotes           String?
+  status                String    @default("PENDING") // PENDING | PICKING | PACKING | PACKED
+  completedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([staffId])
+  @@index([status])
+}
+
+model ReturnRequest {
+  id             String   @id @default(cuid())
+  returnNumber   String   @unique
+  orderId        String
+  customerName   String
+  customerPhone  String
+  returnType     String   @default("RETURN") // RETURN | EXCHANGE | FAILED_DELIVERY
+  reason         String
+  itemsJson      String   @default("[]")
+  refundAmount   Float    @default(0)
+  status         String   @default("REQUESTED") // REQUESTED | RECEIVED_BY_STAFF | APPROVED | REJECTED | EXCHANGED
+  receivedById   String?
+  receivedByName String?
+  approvedById   String?
+  approvedByName String?
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model CodCollection {
+  id               String    @id @default(cuid())
+  orderId          String    @unique
+  riderId          String
+  riderName        String
+  payableAmount    Float     @default(0)
+  collectedAmount  Float     @default(0)
+  collectionMethod String    @default("CASH") // CASH | UPI
+  status           String    @default("COLLECTED") // COLLECTED | SUBMITTED | RECONCILED
+  settlementId     String?
+  collectedAt      DateTime  @default(now())
+  submittedAt      DateTime?
+  reconciledAt     DateTime?
+  reconciledById   String?
+  reconciledByName String?
+  notes            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([riderId])
+  @@index([status])
+  @@index([settlementId])
+}
+
+model CodSettlement {
+  id               String    @id @default(cuid())
+  settlementNumber String    @unique
+  riderId          String
+  riderName        String
+  amountSubmitted  Float     @default(0)
+  amountConfirmed  Float     @default(0)
+  orderIdsJson     String    @default("[]")
+  status           String    @default("SUBMITTED") // SUBMITTED | CONFIRMED | DISCREPANCY
+  confirmedById    String?
+  confirmedByName  String?
+  notes            String?
+  submittedAt      DateTime  @default(now())
+  confirmedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([riderId])
+  @@index([status])
+}
+
+model ExpenseRecord {
+  id             String   @id @default(cuid())
+  title          String
+  category       String   @default("Operations") // Fuel | Packaging | Maintenance | Utilities | Operations | Other
+  amount         Float
+  paymentMode    String   @default("CASH") // CASH | UPI | BANK
+  recordedById   String?
+  recordedByName String
+  notes          String?
+  expenseDate    String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([expenseDate])
+  @@index([category])
+}
+
+model LeaveRequest {
+  id             String   @id @default(cuid())
+  employeeType   String   @default("STAFF") // STAFF | RIDER
+  employeeId     String
+  employeeName   String
+  employeeCode   String?
+  fromDate       String
+  toDate         String
+  reason         String
+  status         String   @default("PENDING") // PENDING | APPROVED | REJECTED
+  reviewedByName String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorRole   String
+  actorId     String?
+  actorName   String
+  action      String
+  entityType  String
+  entityId    String
+  detailsJson String?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorRole])
   @@index([createdAt])
 }
 

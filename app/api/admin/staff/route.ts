@@ -45,9 +45,14 @@ export async function POST(request: NextRequest) {
     let cleanPhone = rawPhone.replace(/\D/g, '').slice(-10);
 
     const password = typeof body?.password === 'string' ? body.password.trim() : '';
-    const role = typeof body?.role === 'string' && ['COUNTER', 'TECHNICIAN', 'MANAGER'].includes(body.role)
+    const requestedRole = typeof body?.role === 'string' && ['COUNTER', 'TECHNICIAN', 'MANAGER'].includes(body.role)
       ? body.role
       : 'COUNTER';
+    const isAdmin = hasManagerOrAdminSession(request).role === 'ADMIN';
+    if (!isAdmin && requestedRole === 'MANAGER') {
+      return NextResponse.json({ error: 'Only Admin can create Manager accounts.' }, { status: 403 });
+    }
+    const role = requestedRole;
     const canHandleOrders = body?.canHandleOrders !== false;
     const canHandleWarranty = body?.canHandleWarranty !== false;
 

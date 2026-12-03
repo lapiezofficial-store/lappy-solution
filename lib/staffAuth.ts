@@ -104,8 +104,8 @@ export async function verifyStaffCredentials(identifier: string, password: strin
       return { ok: false, error: 'Staff ID or Phone number not found.' };
     }
 
-    if (staff.isBlocked) {
-      return { ok: false, error: 'Your Staff ID has been blocked by Admin.' };
+    if (staff.isBlocked || (staff as any).isActive === false) {
+      return { ok: false, error: 'Your account has been deactivated by Admin.' };
     }
 
     const match = await bcrypt.compare(cleanPass, staff.password);

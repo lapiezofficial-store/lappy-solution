@@ -703,7 +703,26 @@ export async function PUT(request: Request) {
 
     const { orderId, paymentStatus, orderStatus, items: newItems, itemsJson: newItemsJson } = body;
     const paymentStatuses = new Set(['Pending Payment', 'Verification Pending', 'Paid', 'Rejected']);
-    const orderStatuses = new Set(['Confirmed', 'Packed', 'Shipped', 'Delivered', 'Cancelled']);
+    const orderStatuses = new Set([
+      'Pending',
+      'Confirmed',
+      'Assigned to Staff',
+      'Picking',
+      'Packing',
+      'Packed',
+      'Ready',
+      'Ready for Pickup',
+      'Rider Assigned',
+      'Picked Up',
+      'Out For Delivery',
+      'Out for Delivery',
+      'Shipped',
+      'Delivered',
+      'Customer Unavailable',
+      'Delivery Failed',
+      'Returned to Store',
+      'Cancelled',
+    ]);
 
     const hasStatusUpdate = paymentStatuses.has(paymentStatus) || orderStatuses.has(orderStatus);
     const hasItemsUpdate = typeof newItemsJson === 'string' || Array.isArray(newItems);

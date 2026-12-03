@@ -5,13 +5,21 @@ import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { saveVaultEntries } from '@/lib/credentialVault';
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!hasManagerOrAdminSession(request).authorized) {
+  const sess = hasManagerOrAdminSession(request);
+  if (!sess.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const isAdmin = sess.role === 'ADMIN';
   try {
     const { id } = await params;
     const body = await request.json().catch(() => null);
     if (!body) return NextResponse.json({ error: 'Invalid payload' }, { status: 400 });
+
+    const existingTarget = await prisma.staffUser.findUnique({ where: { id }, select: { role: true } });
+    if (!existingTarget) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    if (!isAdmin && (existingTarget.role === 'MANAGER' || body.role === 'MANAGER')) {
+      return NextResponse.json({ error: 'Only Admin can modify Manager accounts or assign Manager role.' }, { status: 403 });
+    }
 
     const updateData: any = {};
     if (typeof body.name === 'string' && body.name.trim()) updateData.name = body.name.trim();
@@ -57,9 +65,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!hasManagerOrAdminSession(request).authorized) {
+  const sess = hasManagerOrAdminSession(request);
+  if (!sess.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const isAdmin = sess.role === 'ADMIN';
   try {
     const { id } = await params;
     const cleanId = (id || '').trim();
@@ -77,6 +87,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
         ],
       },
     });
+    if (existing && existing.role === 'MANAGER' && !isAdmin) {
+      return NextResponse.json({ error: 'Only Admin can delete Manager accounts.' }, { status: 403 });
+    }
 
     if (!existing) {
       return NextResponse.json({ success: true, message: 'Staff already removed or not found.' });

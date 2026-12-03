@@ -67,7 +67,7 @@ function defaultFleetOpsState(): FleetOpsState {
       {
         id: 'veh-2',
         plateNumber: 'JH-14-EV-204',
-        modelName: 'Ola S1 Pro Cargo',
+        modelName: ' ola V2',
         vehicleType: 'EV',
         assignedRiderId: null,
         status: 'ACTIVE',
@@ -131,7 +131,7 @@ export async function getFleetOpsState(): Promise<FleetOpsState> {
     // Fall back to defaults
   }
   const initial = defaultFleetOpsState();
-  await saveFleetOpsState(initial).catch(() => {});
+  await saveFleetOpsState(initial).catch(() => { });
   return initial;
 }
 
@@ -177,9 +177,9 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLng / 2) *
-      Math.sin(dLng / 2);
+    Math.cos((lat2 * Math.PI) / 180) *
+    Math.sin(dLng / 2) *
+    Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c * 10) / 10;
 }

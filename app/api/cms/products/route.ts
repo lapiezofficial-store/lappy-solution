@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { requireRoleAccess } from '@/lib/rbac';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
 
 export const dynamic = 'force-dynamic';
@@ -171,7 +172,8 @@ export function formatProductPayload(p: any, rich?: any) {
 }
 
 export async function POST(request: Request) {
-  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER', 'STAFF'], 'add_products');
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
     if (typeof body.name !== 'string' || typeof body.category !== 'string' || typeof body.brand !== 'string' || !Number.isFinite(Number(body.price)) || Number(body.price) < 0) {
@@ -346,9 +348,36 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!hasManagerOrAdminSession(request).authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER', 'STAFF']);
+  if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
+
+    // Enforce permission boundaries server-side
+    const actor = auth.actor;
+    const touchesPrice =
+      body.price !== undefined ||
+      body.mrp !== undefined ||
+      body.discount !== undefined ||
+      (Array.isArray(body.batch) && body.batch.some((it: any) => it.price !== undefined || it.mrp !== undefined));
+    if (touchesPrice && !actor.permissions.edit_product_price) {
+      return NextResponse.json({ error: 'Permission denied: cannot modify product pricing.' }, { status: 403 });
+    }
+    const touchesMeta =
+      body.name !== undefined ||
+      body.specs !== undefined ||
+      body.description !== undefined ||
+      body.category !== undefined ||
+      body.brand !== undefined ||
+      body.status !== undefined ||
+      body.weightKg !== undefined ||
+      body.lengthCm !== undefined;
+    if (touchesMeta && !actor.permissions.add_products) {
+      return NextResponse.json({ error: 'Permission denied: cannot edit product details.' }, { status: 403 });
+    }
+    if (!touchesMeta && !touchesPrice && !actor.permissions.update_stock && !actor.permissions.add_products) {
+      return NextResponse.json({ error: 'Permission denied: cannot update stock.' }, { status: 403 });
+    }
 
     // 1. Bulk toggle / update across multiple IDs
     if (Array.isArray(body.ids) && body.ids.length > 0) {

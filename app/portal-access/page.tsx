@@ -24,6 +24,7 @@ export default function PortalAccessPage() {
   const router = useRouter();
   const { siteSettings, showToast } = useStore();
 
+  const [identifier, setIdentifier] = useState('');
   const [passkey, setPasskey] = useState('');
   const [showPasskey, setShowPasskey] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
@@ -33,19 +34,17 @@ export default function PortalAccessPage() {
 
   const submitGuard = useRef(false);
 
-  // Probe existing session safely with cancellation guard
+  // Probe existing role session safely and redirect to role dashboard
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/auth/session', { credentials: 'include', cache: 'no-store' })
+    fetch('/api/ops/session', { credentials: 'include', cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : { authenticated: false }))
       .then((data) => {
-        if (!cancelled && data?.authenticated === true) {
-          router.replace('/admin');
+        if (!cancelled && data?.authenticated === true && data?.redirectTo) {
+          router.replace(data.redirectTo);
         }
       })
-      .catch(() => {
-        /* network error — stay on login page */
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -107,6 +106,39 @@ export default function PortalAccessPage() {
           : 'Web Client';
 
       try {
+        if (identifier.trim()) {
+          const opsRes = await fetch('/api/ops/session', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            credentials: 'include',
+            body: JSON.stringify({
+              identifier: identifier.trim(),
+              password: passkey,
+            }),
+          });
+          const opsData = await opsRes.json().catch(() => null);
+          if (opsRes.ok && opsData?.success) {
+            setPasskey('');
+            if (opsData.token && opsData.role === 'ADMIN') setAdminToken(opsData.token);
+            router.replace(opsData.redirectTo || '/staff');
+            return;
+          }
+          if (opsRes.status === 429) {
+            const retryAfter = Math.max(1, Number(opsRes.headers.get('Retry-After')) || 30);
+            setIsLockedOut(true);
+            setLockoutTimer(retryAfter);
+            setError(`Too many attempts. Please wait ${retryAfter}s.`);
+            setPasskey('');
+            return;
+          }
+          setError(opsData?.error || 'Invalid credentials.');
+          setPasskey('');
+          return;
+        }
+
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: {
@@ -161,7 +193,7 @@ export default function PortalAccessPage() {
         setIsAuthenticating(false);
       }
     },
-    [passkey, isAuthenticating, isLockedOut, router, showToast]
+    [identifier, passkey, isAuthenticating, isLockedOut, router, showToast]
   );
 
   const submitDisabled = isLockedOut || isAuthenticating || passkey.length === 0;
@@ -186,10 +218,31 @@ export default function PortalAccessPage() {
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
             <label
+              htmlFor="portal-identifier"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
+            >
+              Employee ID or Phone (leave blank for Admin)
+            </label>
+            <input
+              id="portal-identifier"
+              type="text"
+              placeholder="Staff / Manager / Rider ID or Phone"
+              value={identifier}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                if (error) setError('');
+              }}
+              disabled={isLockedOut || isAuthenticating}
+              className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#1A56DB] focus:bg-white transition-colors disabled:opacity-60"
+            />
+          </div>
+
+          <div>
+            <label
               htmlFor="portal-passkey"
               className="block text-xs font-semibold text-slate-700 mb-1.5"
             >
-              Passkey
+              Password / Passkey
             </label>
 
             <div className="relative">

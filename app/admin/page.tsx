@@ -31,6 +31,7 @@ import OrderRiderAssignModal from '../../components/admin/OrderRiderAssignModal'
 import WarrantyManager from '../../components/admin/WarrantyManager';
 import MyBillBookCockpit from '../../components/admin/MyBillBookCockpit';
 import StaffManager from '../../components/admin/StaffManager';
+import { RolesPermissionsManager, AdminFinanceConsole } from '../../components/admin/RolesPermissionsManager';
 import { SecurityManager } from '../../components/admin/SecurityManager';
 import { DeliveryManager } from '../../components/admin/DeliveryManager';
 import { ProductShippingSection, ProductShippingState, DEFAULT_PRODUCT_SHIPPING } from '../../components/admin/ProductShippingSection';
@@ -159,6 +160,8 @@ export default function AdminPage() {
     | 'security'
     | 'delivery'
     | 'fleetops'
+    | 'roles'
+    | 'finance'
     | 'stores';
 
   const [staffSubTab, setStaffSubTab] = useState<'ROSTER' | 'ATTENDANCE' | 'SALARY'>('ROSTER');
@@ -174,7 +177,7 @@ export default function AdminPage() {
       if (tabParam === 'payouts') {
         return 'riders';
       }
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'fleetops', 'stores'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'fleetops', 'roles', 'finance', 'stores'].includes(tabParam)) {
         return tabParam as AdminTab;
       }
     }
@@ -4082,6 +4085,26 @@ export default function AdminPage() {
                   </div>
 
                   <button
+                    onClick={() => { setActiveTab('roles'); setIsMobileMenuOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'roles' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <ShieldCheck className="w-4 h-4 text-slate-500" />
+                      <span>Roles &amp; Permissions</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => { setActiveTab('finance'); setIsMobileMenuOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'finance' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Receipt className="w-4 h-4 text-slate-500" />
+                      <span>Finance &amp; Collections</span>
+                    </div>
+                  </button>
+
+                  <button
                     onClick={() => { setActiveTab('warranty'); setIsMobileMenuOpen(false); }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'warranty' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
                       }`}
@@ -4492,6 +4515,34 @@ export default function AdminPage() {
                 <div className="flex items-center gap-2.5">
                   <Truck className="w-4 h-4 flex-shrink-0 text-slate-500" />
                   {!isWpSidebarCollapsed && <span>Delivery Dispatch</span>}
+                </div>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('roles')}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'roles'
+                  ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                title="Roles & Permissions"
+              >
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 flex-shrink-0 text-slate-500" />
+                  {!isWpSidebarCollapsed && <span>Roles &amp; Permissions</span>}
+                </div>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('finance')}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'finance'
+                  ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                title="Finance & Cash Collections"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Receipt className="w-4 h-4 flex-shrink-0 text-slate-500" />
+                  {!isWpSidebarCollapsed && <span>Finance</span>}
                 </div>
               </button>
 
@@ -4932,7 +4983,7 @@ export default function AdminPage() {
                 {['inventory', 'trash', 'categories', 'brands', 'coupons', 'scraper'].includes(activeTab) && 'Store & Catalog'}
                 {['orders', 'billing', 'mybillbook', 'bank', 'leads'].includes(activeTab) && 'Sales & Operations'}
                 {['homepage', 'banners', 'header_footer', 'theme', 'pages', 'blogs', 'media'].includes(activeTab) && 'Appearance & CMS'}
-                {['delivery', 'security', 'settings', 'tools', 'warranty', 'staff', 'riders', 'dashboard'].includes(activeTab) && 'Management'}
+                {['delivery', 'security', 'settings', 'tools', 'warranty', 'staff', 'riders', 'roles', 'finance', 'dashboard'].includes(activeTab) && 'Management'}
               </span>
               <ChevronRight className="w-3 h-3 text-slate-400" />
               <span className="font-extrabold text-[#1A56DB] bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200/70">
@@ -4952,6 +5003,8 @@ export default function AdminPage() {
                 {activeTab === 'banners' && 'Hero Banners'}
                 {activeTab === 'pages' && 'CMS Pages'}
                 {activeTab === 'blogs' && 'Tech Blogs'}
+                {activeTab === 'roles' && 'Roles & Permissions'}
+                {activeTab === 'finance' && 'Finance'}
                 {activeTab === 'warranty' && 'Warranty Desk'}
                 {activeTab === 'stores' && 'Store Branches'}
                 {activeTab === 'settings' && 'Store Settings'}
@@ -4997,6 +5050,8 @@ export default function AdminPage() {
                   {activeTab === 'stores' && `Store Branches & Showrooms (${stores.length})`}
                   {activeTab === 'settings' && 'Store & Payment Settings'}
                   {activeTab === 'tools' && 'System Tools, Backups & Diagnostics'}
+                  {activeTab === 'roles' && 'Roles & Permissions'}
+                  {activeTab === 'finance' && 'Finance & Cash Collections'}
                   {activeTab === 'warranty' && 'Warranty & RMA Claims Desk'}
                 </h1>
 
@@ -11982,6 +12037,28 @@ export default function AdminPage() {
     <div className="space-y-6">
       <SectionErrorBoundary title="Delivery Charges & Distance Scale">
         <DeliveryManager />
+      </SectionErrorBoundary>
+    </div>
+  )
+}
+
+{/* Roles & Permissions Tab */ }
+{
+  activeTab === 'roles' && (
+    <div className="space-y-6">
+      <SectionErrorBoundary title="Roles & Permissions">
+        <RolesPermissionsManager />
+      </SectionErrorBoundary>
+    </div>
+  )
+}
+
+{/* Finance & COD Reconciliation Tab */ }
+{
+  activeTab === 'finance' && (
+    <div className="space-y-6">
+      <SectionErrorBoundary title="Finance">
+        <AdminFinanceConsole />
       </SectionErrorBoundary>
     </div>
   )
