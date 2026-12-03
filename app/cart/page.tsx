@@ -66,9 +66,6 @@ export default function CartPage() {
             <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827] tracking-tight">
               Shopping Cart ({cart.reduce((s, i) => s + i.quantity, 0)} items)
             </h1>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Review your selected technology items and proceed to secure checkout.
-            </p>
           </div>
           <Link
             href="/shop"
@@ -87,7 +84,7 @@ export default function CartPage() {
             </div>
             <h2 className="text-lg font-bold text-gray-900">Your Cart is Empty</h2>
             <p className="text-xs text-gray-500 max-w-sm mx-auto leading-relaxed">
-              Looks like you haven't added any laptops, computer parts, or CCTV security packages yet. Explore our genuine Garhwa inventory!
+              Add products from the catalog to get started.
             </p>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
               <Link
@@ -127,11 +124,11 @@ export default function CartPage() {
                     <Truck className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
-                    <strong className="font-extrabold text-sm leading-tight block">
-                      {currentDeliveryFee === 0 ? 'Free Express Delivery' : `Direct Delivery (₹${currentDeliveryFee})`}
+                    <strong className="font-bold text-sm leading-tight block">
+                      {currentDeliveryFee === 0 ? 'Free Delivery' : `Delivery Estimate: ₹${currentDeliveryFee}`}
                     </strong>
                     <span className="text-[11.5px] opacity-85 block truncate mt-0.5">
-                      100% Insured Dispatch from Garhwa Showroom • Enter delivery address at checkout
+                      Final delivery charge calculated at checkout
                     </span>
                   </div>
                 </div>
@@ -214,19 +211,19 @@ export default function CartPage() {
                 ))}
               </div>
 
-              {/* Guarantees Box */}
+              {/* Store Info */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                 <div className="p-3 rounded-lg bg-white border border-[#E5E7EB] text-xs flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#15803D] flex-shrink-0" />
-                  <span className="text-gray-700 font-semibold">100% Brand Boxed</span>
+                  <span className="text-gray-700 font-semibold">Official Warranty</span>
                 </div>
                 <div className="p-3 rounded-lg bg-white border border-[#E5E7EB] text-xs flex items-center gap-2">
                   <Check className="w-4 h-4 text-[#1A56DB] flex-shrink-0" />
-                  <span className="text-gray-700 font-semibold">18% GST Tax Invoice</span>
+                  <span className="text-gray-700 font-semibold">Tax Invoice</span>
                 </div>
                 <div className="p-3 rounded-lg bg-white border border-[#E5E7EB] text-xs flex items-center gap-2">
                   <Store className="w-4 h-4 text-[#D97706] flex-shrink-0" />
-                  <span className="text-gray-700 font-semibold">Chiniya Road Showroom</span>
+                  <span className="text-gray-700 font-semibold">Garhwa Showroom</span>
                 </div>
               </div>
 
@@ -237,7 +234,7 @@ export default function CartPage() {
               
               <div className="rounded-xl bg-white border border-[#E5E7EB] p-5 shadow-xs space-y-4">
                 <h3 className="text-base font-bold text-gray-900 pb-2.5 border-b border-gray-100">
-                  PRICE DETAILS
+                  Order Summary
                 </h3>
 
                 {/* Price Calculations */}
@@ -271,8 +268,8 @@ export default function CartPage() {
                   </div>
 
                   <div className="flex justify-between text-gray-600">
-                    <span>GST Invoicing (18%)</span>
-                    <span className="text-gray-900 font-semibold">Included in Price</span>
+                    <span>Tax</span>
+                    <span className="text-gray-900 font-semibold">Included</span>
                   </div>
 
                   <div className="pt-3 border-t border-dashed border-gray-200 flex justify-between items-baseline">
@@ -334,16 +331,16 @@ export default function CartPage() {
                 <div className="space-y-2 pt-2">
                   <button
                     onClick={() => router.push('/checkout')}
-                    className="w-full h-12 rounded-xl bg-[#FB641B] hover:bg-[#E0530F] text-white font-extrabold text-[15px] flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-500/20 active:scale-[0.98] cursor-pointer"
+                    className="w-full h-12 rounded-xl bg-[#FB641B] hover:bg-[#E0530F] text-white font-bold text-[15px] flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-500/20 active:scale-[0.98] cursor-pointer"
                   >
-                    <span>PROCEED TO CHECKOUT</span>
+                    <span>Proceed to Checkout</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
 
                   <div className="text-center">
                     <span className="text-[11px] text-gray-500 font-medium flex items-center justify-center gap-1">
                       <Lock className="w-3 h-3 text-emerald-600" />
-                      <span>Secure Checkout • 18% GST Invoice</span>
+                      <span>Secure Checkout</span>
                     </span>
                   </div>
                 </div>

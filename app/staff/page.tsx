@@ -916,7 +916,7 @@ export default function StaffPage() {
   // MAIN STAFF APP CONSOLE (Clean White Theme + Sidebar)
   return (
     <PortalSidebarShell
-      brandTitle="LAPIEZ STAFF DESK"
+      brandTitle="Staff Desk"
       brandSubtitle={`${currentStaffName} • ${currentStaffRole}`}
       badgeText={currentStaffCode}
       activeNavId={activeSection}
@@ -929,15 +929,15 @@ export default function StaffPage() {
       navItems={[
         {
           id: 'orders',
-          label: 'Orders Desk',
-          subtitle: 'Counter & online orders',
+          label: 'Orders',
+          subtitle: 'Counter & online',
           icon: Package,
           badge: metrics.aayaCount,
         },
         {
           id: 'fleet',
-          label: 'Riders & Fleet',
-          subtitle: 'Approvals & live tracking',
+          label: 'Riders',
+          subtitle: 'Approvals & tracking',
           icon: Bike,
           badge: pendingRiders.length || riders.length || undefined,
         },
@@ -945,8 +945,8 @@ export default function StaffPage() {
           ? [
               {
                 id: 'warranty',
-                label: 'Warranty & RMA',
-                subtitle: 'Service & job sheets',
+                label: 'Warranty',
+                subtitle: 'Claims & repair',
                 icon: ShieldCheck,
               },
             ]
@@ -958,10 +958,10 @@ export default function StaffPage() {
             <Link
               href="/manager"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1A56DB] border border-blue-200 text-xs font-bold transition-colors"
-              title="Open Main Manager Command Center"
+              title="Manager Portal"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Manager HQ</span>
+              <span>Manager Portal</span>
             </Link>
           )}
 
@@ -1098,11 +1098,8 @@ export default function StaffPage() {
                   <div className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600">
                     <Bike className="w-4 h-4" />
                   </div>
-                  <h2 className="text-lg font-black text-slate-900">Showroom Fleet &amp; Rider Verification</h2>
+                  <h2 className="text-lg font-black text-slate-900">Riders</h2>
                 </div>
-                <p className="text-xs text-slate-500 mt-1">
-                  New rider verification, live on-road GPS monitoring, multi-delivery dispatch, and real-time milestone progress.
-                </p>
               </div>
 
               <div className="flex items-center gap-2">

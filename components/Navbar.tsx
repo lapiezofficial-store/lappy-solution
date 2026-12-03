@@ -220,7 +220,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
           <div className="flex items-center gap-1.5 truncate">
             <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
             <span className="font-semibold text-white truncate">
-              {(siteSettings?.announcementText || '100% Original Products • Official Warranty • Lapiez Garhwa')
+              {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
                 .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
                 .replace(/\s*•\s*•\s*/g, ' • ')
                 .trim()}
@@ -498,7 +498,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
             <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-white">
               <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
               <span className="text-blue-100 font-medium">
-                {(siteSettings?.announcementText || '100% Original Products • Official Warranty • Lapiez Garhwa')
+                {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
                   .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
                   .replace(/\s*•\s*•\s*/g, ' • ')
                   .trim()}

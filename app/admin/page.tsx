@@ -197,6 +197,10 @@ export default function AdminPage() {
     }
   }, []);
   const [assigningOrder, setAssigningOrder] = useState<any | null>(null);
+  const [handoverModalOrder, setHandoverModalOrder] = useState<any | null>(null);
+  const [handoverStaffName, setHandoverStaffName] = useState('Lapiez Admin');
+  const [handoverApproverName, setHandoverApproverName] = useState('Lapiez');
+  const [isSubmittingHandover, setIsSubmittingHandover] = useState(false);
 
   // Mobile Shell & Drawer State
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -1118,21 +1122,32 @@ export default function AdminPage() {
   };
 
   const handleHandoverPickupOrder = (orderId: string, currentStaffName?: string, currentApprover?: string) => {
-    const staff = typeof window !== 'undefined' ? window.prompt("Enter Seller / Staff Name who sold & handed over items (MANDATORY):", currentStaffName || "") : "";
-    if (staff === null) return;
-    const finalStaff = staff.trim();
+    const found = orders.find((o) => o.orderId === orderId) || { orderId };
+    setHandoverStaffName(currentStaffName?.trim() || 'Lapiez Admin');
+    setHandoverApproverName(
+      currentApprover && currentApprover !== 'Jay Prakash Chaubey' && currentApprover !== 'Jay Prakash'
+        ? currentApprover
+        : 'Lapiez'
+    );
+    setHandoverModalOrder(found);
+  };
+
+  const handleConfirmAdminHandover = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!handoverModalOrder) return;
+    const finalStaff = handoverStaffName.trim();
     if (!finalStaff) {
-      alert("Staff Name / Handovered By is MANDATORY! Order cannot be handed over without entering a staff name.");
+      showToast('Enter the staff member name for handover.');
       return;
     }
+    const finalApprover = handoverApproverName.trim() || 'Lapiez';
+    const orderId = handoverModalOrder.orderId;
+    setIsSubmittingHandover(true);
 
-    const approver = typeof window !== 'undefined' ? window.prompt("Enter Approver / Store Manager Name:", currentApprover && currentApprover !== 'Jay Prakash Chaubey' && currentApprover !== 'Jay Prakash' ? currentApprover : "Lapiez") : "Lapiez";
-    if (approver === null) return;
-    const finalApprover = approver.trim() || "Lapiez";
-
-    const updated = orders.map(o => {
-      if (o.orderId === orderId) {
-        let updatedAddr = o.address;
+    try {
+      const updated = orders.map((o) => {
+        if (o.orderId !== orderId) return o;
+        let updatedAddr = o.address || '';
         if (updatedAddr.includes('Handed Over By:')) {
           updatedAddr = updatedAddr.replace(/Handed Over By:\s*([^•\n]+)/i, `Handed Over By: ${finalStaff}`);
         } else if (updatedAddr.includes('Sold By:')) {
@@ -1140,13 +1155,11 @@ export default function AdminPage() {
         } else {
           updatedAddr = `${updatedAddr} • Handed Over By: ${finalStaff}`;
         }
-
         if (updatedAddr.includes('Approved By:')) {
           updatedAddr = updatedAddr.replace(/Approved By:\s*([^•\n]+)/i, `Approved By: ${finalApprover}`);
         } else {
           updatedAddr = `${updatedAddr} • Approved By: ${finalApprover}`;
         }
-
         return {
           ...o,
           address: updatedAddr,
@@ -1155,11 +1168,13 @@ export default function AdminPage() {
           pickupHandedBy: finalStaff,
           approvedBy: finalApprover,
         };
-      }
-      return o;
-    });
-    updateOrders(updated);
-    showToast(`Order ${orderId} handed over by ${finalStaff} & approved by ${finalApprover}! Official GST Bill is ready.`);
+      });
+      await updateOrders(updated);
+      setHandoverModalOrder(null);
+      showToast(`Order #${orderId} handed over by ${finalStaff}.`);
+    } finally {
+      setIsSubmittingHandover(false);
+    }
   };
 
   const handleShareBillFromAdmin = async (orderOrInv: any) => {
@@ -3358,17 +3373,12 @@ export default function AdminPage() {
               <img src={BRAND_ASSETS.LOGO_URL} alt="Lapiez" className="h-11 w-auto max-w-[200px] object-contain" />
             </div>
 
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#1A56DB] text-[11px] font-bold uppercase tracking-wider">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#1A56DB]" />
-              <span>256-Bit Hardware Protection Active</span>
-            </div>
-
             <h1 className="text-2xl font-black tracking-tight text-slate-900">
-              {siteSettings?.siteName || 'Lapiez'} Console
+              {siteSettings?.siteName || 'Lapiez'} Admin
             </h1>
 
             <p className="text-xs text-slate-500 leading-relaxed">
-              Showroom Inventory • Smart GST Billing • Operations HQ
+              Sign in to manage store orders, inventory, and settings.
             </p>
           </div>
 
@@ -4004,7 +4014,7 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-3">
                       <SlidersHorizontal className="w-4 h-4 text-slate-500" />
-                      <span>Delivery &amp; Distance Rates</span>
+                      <span>Delivery Settings</span>
                     </div>
                   </button>
 
@@ -4014,9 +4024,8 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-3">
                       <Truck className="w-4 h-4 text-slate-500" />
-                      <span>Fleet-Ops Live Dispatch</span>
+                      <span>Delivery Dispatch</span>
                     </div>
-                    <span className="text-[10px] bg-blue-100 text-[#1A56DB] font-extrabold px-2 py-0.5 rounded">Map / OSRM</span>
                   </button>
 
                   <button
@@ -4129,7 +4138,7 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-3">
                       <Store className="w-4 h-4 text-slate-500" />
-                      <span>Open Staff App</span>
+                      <span>Staff Desk</span>
                     </div>
                     <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                   </Link>
@@ -4141,7 +4150,7 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-3">
                       <ShieldCheck className="w-4 h-4 text-indigo-600" />
-                      <span>Open Manager HQ</span>
+                      <span>Manager Portal</span>
                     </div>
                     <ExternalLink className="w-3.5 h-3.5 text-indigo-600" />
                   </Link>
@@ -4381,11 +4390,11 @@ export default function AdminPage() {
                   ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
                   : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
-                title="Delivery Charges & Distance Scale Controller"
+                title="Delivery Settings"
               >
                 <div className="flex items-center gap-2.5">
                   <SlidersHorizontal className="w-4 h-4 flex-shrink-0 text-slate-500" />
-                  {!isWpSidebarCollapsed && <span>Delivery &amp; Rates</span>}
+                  {!isWpSidebarCollapsed && <span>Delivery Settings</span>}
                 </div>
               </button>
             </div>
@@ -4447,9 +4456,6 @@ export default function AdminPage() {
                     <Bike className="w-4 h-4 flex-shrink-0 text-slate-500" />
                     {!isWpSidebarCollapsed && <span>Delivery Riders</span>}
                   </div>
-                  {!isWpSidebarCollapsed && (
-                    <span className="text-[9px] bg-emerald-100 text-emerald-800 font-extrabold px-1.5 py-0.5 rounded">GPS</span>
-                  )}
                 </button>
                 {activeTab === 'riders' && !isWpSidebarCollapsed && (
                   <div className="pl-7 pr-2 space-y-0.5 py-1 text-[11px]">
@@ -4481,15 +4487,12 @@ export default function AdminPage() {
                   ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
                   : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
-                title="Fleet-Ops Live Dispatch Map, Kanban Board, Vehicles & Geofences"
+                title="Delivery Dispatch"
               >
                 <div className="flex items-center gap-2.5">
                   <Truck className="w-4 h-4 flex-shrink-0 text-slate-500" />
-                  {!isWpSidebarCollapsed && <span>Fleet-Ops Dispatch</span>}
+                  {!isWpSidebarCollapsed && <span>Delivery Dispatch</span>}
                 </div>
-                {!isWpSidebarCollapsed && (
-                  <span className="text-[9px] bg-blue-100 text-[#1A56DB] font-extrabold px-1.5 py-0.5 rounded">MAP</span>
-                )}
               </button>
 
               <button
@@ -4554,11 +4557,11 @@ export default function AdminPage() {
                 href="/staff"
                 target="_blank"
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-all"
-                title="Open Dedicated Staff App"
+                title="Staff Desk"
               >
                 <div className="flex items-center gap-2.5">
                   <Store className="w-4 h-4 flex-shrink-0 text-slate-500" />
-                  {!isWpSidebarCollapsed && <span>Open Staff App</span>}
+                  {!isWpSidebarCollapsed && <span>Staff Desk</span>}
                 </div>
                 {!isWpSidebarCollapsed && (
                   <ExternalLink className="w-3 h-3 text-slate-400" />
@@ -4569,11 +4572,11 @@ export default function AdminPage() {
                 href="/manager"
                 target="_blank"
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100/80 transition-all border border-indigo-200/70"
-                title="Open Main Manager Command Center"
+                title="Manager Portal"
               >
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 flex-shrink-0 text-indigo-600" />
-                  {!isWpSidebarCollapsed && <span className="font-bold">Open Manager HQ</span>}
+                  {!isWpSidebarCollapsed && <span className="font-bold">Manager Portal</span>}
                 </div>
                 {!isWpSidebarCollapsed && (
                   <ExternalLink className="w-3 h-3 text-indigo-600" />
@@ -4968,9 +4971,10 @@ export default function AdminPage() {
               <div className="flex items-center gap-3">
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
                   {activeTab === 'dashboard' && 'Dashboard'}
-                  {activeTab === 'staff' && 'Staff Management, Daily Attendance & Payroll'}
-                  {activeTab === 'riders' && 'Delivery Riders Fleet, Live GPS & Payouts'}
-                  {activeTab === 'delivery' && 'Delivery Charges & Distance Scale'}
+                  {activeTab === 'staff' && 'Staff Management'}
+                  {activeTab === 'riders' && 'Delivery Riders'}
+                  {activeTab === 'delivery' && 'Delivery Settings'}
+                  {activeTab === 'fleetops' && 'Delivery Dispatch'}
                   {activeTab === 'security' && 'Security & Approved Devices'}
                   {activeTab === 'inventory' && `All Products (${products.length} SKUs)`}
                   {activeTab === 'trash' && `Recycle Bin (${trashProducts.length} Items)`}
@@ -5038,10 +5042,10 @@ export default function AdminPage() {
                   href="/manager"
                   target="_blank"
                   className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
-                  title="Open Main Manager Command Center"
+                  title="Manager Portal"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
-                  <span className="hidden sm:inline">Manager HQ</span>
+                  <span className="hidden sm:inline">Manager Portal</span>
                   <span className="sm:hidden">Manager</span>
                   <ExternalLink className="w-3 h-3 text-indigo-600" />
                 </Link>
@@ -5049,10 +5053,10 @@ export default function AdminPage() {
                   href="/rider"
                   target="_blank"
                   className="px-2.5 sm:px-3 py-1.5 rounded bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
-                  title="Open Dedicated Rider Delivery App"
+                  title="Rider Portal"
                 >
                   <Truck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span className="hidden sm:inline">Open Rider App</span>
+                  <span className="hidden sm:inline">Rider Portal</span>
                   <span className="sm:hidden">Rider</span>
                   <ExternalLink className="w-3 h-3 text-emerald-600" />
                 </Link>
@@ -5060,10 +5064,10 @@ export default function AdminPage() {
                   href="/staff"
                   target="_blank"
                   className="px-2.5 sm:px-3 py-1.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors"
-                  title="Open Dedicated Staff Console"
+                  title="Staff Desk"
                 >
                   <Store className="w-3.5 h-3.5 text-blue-600" />
-                  <span className="hidden sm:inline">Open Staff App</span>
+                  <span className="hidden sm:inline">Staff Desk</span>
                   <span className="sm:hidden">Staff</span>
                   <ExternalLink className="w-3 h-3 text-blue-600" />
                 </Link>
@@ -5586,10 +5590,43 @@ export default function AdminPage() {
                                     <button
                                       onClick={() => handleUpdateOrderStatus(order.orderId, 'Packed')}
                                       className="px-2.5 h-8 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                                      title="Mark Order as Packed"
+                                      title="Mark as Packed"
                                     >
                                       <Package className="w-3.5 h-3.5 text-purple-600" />
                                       <span>Pack</span>
+                                    </button>
+                                  )}
+
+                                  {isPickupOrder && ['Confirmed', 'Packed'].includes(order.orderStatus) && (
+                                    <button
+                                      onClick={() => handleUpdateOrderStatus(order.orderId, 'Ready for Pickup')}
+                                      className="px-2.5 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                      title="Mark Ready for Pickup"
+                                    >
+                                      <Store className="w-3.5 h-3.5 text-amber-600" />
+                                      <span>Ready for Pickup</span>
+                                    </button>
+                                  )}
+
+                                  {!isPickupOrder && ['Confirmed', 'Packed'].includes(order.orderStatus) && (
+                                    <button
+                                      onClick={() => handleUpdateOrderStatus(order.orderId, 'Shipped')}
+                                      className="px-2.5 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                      title="Mark Shipped"
+                                    >
+                                      <Truck className="w-3.5 h-3.5 text-indigo-600" />
+                                      <span>Dispatch</span>
+                                    </button>
+                                  )}
+
+                                  {!isPickupOrder && order.orderStatus === 'Shipped' && (
+                                    <button
+                                      onClick={() => handleUpdateOrderStatus(order.orderId, 'Delivered')}
+                                      className="px-2.5 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                                      title="Mark Delivered"
+                                    >
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                      <span>Mark Delivered</span>
                                     </button>
                                   )}
                                 </div>
@@ -5624,6 +5661,66 @@ export default function AdminPage() {
                       <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingOrders ? 'animate-spin' : ''}`} />
                       <span>Refresh Orders from Database</span>
                     </button>
+                  </div>
+                )}
+
+                {/* COUNTER PICKUP HANDOVER MODAL */}
+                {handoverModalOrder && (
+                  <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+                    <form
+                      onSubmit={handleConfirmAdminHandover}
+                      className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4 text-xs"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Counter Handover — #{handoverModalOrder.orderId}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setHandoverModalOrder(null)}
+                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div>
+                        <label className="font-semibold text-slate-700 block mb-1">Handed Over By</label>
+                        <input
+                          type="text"
+                          required
+                          value={handoverStaffName}
+                          onChange={(e) => setHandoverStaffName(e.target.value)}
+                          placeholder="Staff or admin name"
+                          className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="font-semibold text-slate-700 block mb-1">Approved By</label>
+                        <input
+                          type="text"
+                          value={handoverApproverName}
+                          onChange={(e) => setHandoverApproverName(e.target.value)}
+                          placeholder="Lapiez"
+                          className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => setHandoverModalOrder(null)}
+                          className="h-9 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={isSubmittingHandover}
+                          className="h-9 px-4 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-semibold cursor-pointer"
+                        >
+                          {isSubmittingHandover ? 'Saving...' : 'Hand Over & Deliver'}
+                        </button>
+                      </div>
+                    </form>
                   </div>
                 )}
 
@@ -10893,7 +10990,7 @@ export default function AdminPage() {
                 className="p-3 rounded-xl bg-gray-50 hover:bg-sky-50 border border-gray-200 hover:border-sky-300 text-left transition-all cursor-pointer"
               >
                 <SlidersHorizontal className="w-4 h-4 text-sky-600 mb-1" />
-                <div className="font-bold text-gray-900">Delivery Rates</div>
+                <div className="font-bold text-gray-900">Delivery Settings</div>
               </button>
 
               <button
@@ -10901,7 +10998,7 @@ export default function AdminPage() {
                 className="p-3 rounded-xl bg-gray-50 hover:bg-rose-50 border border-gray-200 hover:border-rose-300 text-left transition-all cursor-pointer"
               >
                 <MapPin className="w-4 h-4 text-rose-600 mb-1" />
-                <div className="font-bold text-gray-900">Fleet-Ops Map</div>
+                <div className="font-bold text-gray-900">Delivery Dispatch</div>
               </button>
             </div>
           </div>
@@ -11065,21 +11162,21 @@ export default function AdminPage() {
 
             <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between py-1.5 border-b border-gray-100">
-                <span className="text-gray-500">Showroom Server</span>
+                <span className="text-gray-500">Store Status</span>
                 <span className="font-bold text-emerald-600 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Online (Port 3000)
+                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  Online
                 </span>
               </div>
 
               <div className="flex items-center justify-between py-1.5 border-b border-gray-100">
-                <span className="text-gray-500">Database Engine</span>
-                <span className="font-mono font-bold text-gray-800">SQLite + Prisma ORM</span>
+                <span className="text-gray-500">Database</span>
+                <span className="font-semibold text-gray-800">Connected</span>
               </div>
 
               <div className="flex items-center justify-between py-1.5 border-b border-gray-100">
-                <span className="text-gray-500">GST Invoice Policy</span>
-                <span className="font-bold text-blue-600">18% Compliant (CGST+SGST)</span>
+                <span className="text-gray-500">GST Billing</span>
+                <span className="font-semibold text-blue-600">Enabled (CGST + SGST)</span>
               </div>
 
               <div className="flex items-center justify-between py-1.5">
@@ -11800,27 +11897,23 @@ export default function AdminPage() {
 
       {/* Diagnostics Table */}
       <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-2xs space-y-3">
-        <h3 className="font-extrabold text-sm text-gray-900 flex items-center gap-2">
+        <h3 className="font-bold text-sm text-gray-900 flex items-center gap-2">
           <Wrench className="w-4 h-4 text-gray-600" />
-          <span>Environment & Host Diagnostics</span>
+          <span>Store Overview</span>
         </h3>
 
         <div className="divide-y divide-gray-100 text-xs">
           <div className="py-2 flex justify-between">
-            <span className="text-gray-500">Framework Engine</span>
-            <span className="font-mono font-bold text-gray-900">Next.js 16.3.8 (Turbopack)</span>
+            <span className="text-gray-500">Service Status</span>
+            <span className="font-semibold text-emerald-700">Active</span>
           </div>
           <div className="py-2 flex justify-between">
-            <span className="text-gray-500">Database Layer</span>
-            <span className="font-mono font-bold text-gray-900">SQLite (Prisma Client 6.4) + Supabase Edge</span>
-          </div>
-          <div className="py-2 flex justify-between">
-            <span className="text-gray-500">Total Catalog Products</span>
+            <span className="text-gray-500">Total Products</span>
             <span className="font-bold text-blue-600">{products.length} Items</span>
           </div>
           <div className="py-2 flex justify-between">
-            <span className="text-gray-500">Brand Taxonomy Depth</span>
-            <span className="font-bold text-orange-600">{brands.length} Verified Brands</span>
+            <span className="text-gray-500">Total Brands</span>
+            <span className="font-bold text-orange-600">{brands.length} Brands</span>
           </div>
         </div>
       </div>

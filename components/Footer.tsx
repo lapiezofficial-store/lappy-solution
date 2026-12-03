@@ -92,9 +92,9 @@ export const Footer: React.FC = () => {
                   href={siteSettings?.googleMapsUrl || siteSettings?.twitterUrl || STORE_INFO.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
+                  className="py-2 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[#1A56DB] text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
                 >
-                  <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                  <MapPin className="w-3.5 h-3.5 text-[#1A56DB]" />
                   Map
                 </a>
               </div>

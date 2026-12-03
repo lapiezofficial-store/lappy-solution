@@ -30,10 +30,17 @@ import {
   SmartDeliveryConfigInput,
   SmartDeliveryResult,
 } from '@/lib/smartDeliveryEngine';
-import { CustomerLocationRecord } from '@/lib/deliveryCalculator';
+import {
+  CustomerLocationRecord,
+  DEFAULT_BASE_PER_KM_CONFIG,
+  DEFAULT_DELIVERY_SETTINGS,
+  DeliveryPricingModel,
+  DeliverySettings,
+} from '@/lib/deliveryCalculator';
 
 type DeliverySubTab =
   | 'general'
+  | 'pricing'
   | 'vehicles'
   | 'rules'
   | 'calculator'
@@ -67,9 +74,8 @@ export const DeliveryManager: React.FC = () => {
   const { showToast, updateDeliverySettingsInStore } = useStore();
   const [activeSubTab, setActiveSubTab] = useState<DeliverySubTab>('general');
 
-  // Config & ORS state
   const [config, setConfig] = useState<SmartDeliveryConfigInput>(DEFAULT_SMART_CONFIG);
-  const [orsConfigured, setOrsConfigured] = useState(false);
+  const [rateSettings, setRateSettings] = useState<DeliverySettings>(DEFAULT_DELIVERY_SETTINGS);
   const [vehicles, setVehicles] = useState<DeliveryVehicleInput[]>([]);
   const [quotes, setQuotes] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -79,12 +85,10 @@ export const DeliveryManager: React.FC = () => {
   const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [banner, setBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  // Vehicle Modal State
   const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
   const [vehicleForm, setVehicleForm] = useState({ ...EMPTY_VEHICLE_FORM });
   const [savingVehicle, setSavingVehicle] = useState(false);
 
-  // Simulator State
   const [simWeightKg, setSimWeightKg] = useState('4.2');
   const [simLengthCm, setSimLengthCm] = useState('45');
   const [simWidthCm, setSimWidthCm] = useState('35');
@@ -100,7 +104,6 @@ export const DeliveryManager: React.FC = () => {
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState('');
 
-  // Manual Quote edit map
   const [quoteAmounts, setQuoteAmounts] = useState<Record<string, string>>({});
   const [quoteNotes, setQuoteNotes] = useState<Record<string, string>>({});
   const [quotingId, setQuotingId] = useState<string | null>(null);
@@ -109,8 +112,9 @@ export const DeliveryManager: React.FC = () => {
   const loadAll = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [cfgRes, vehRes, qRes, ordRes, locRes] = await Promise.all([
+      const [cfgRes, rateRes, vehRes, qRes, ordRes, locRes] = await Promise.all([
         adminFetch('/api/delivery/smart-config'),
+        adminFetch('/api/delivery/rates'),
         adminFetch('/api/delivery/vehicles'),
         adminFetch('/api/delivery/quote'),
         adminFetch('/api/cms/orders'),
@@ -120,7 +124,23 @@ export const DeliveryManager: React.FC = () => {
       if (cfgRes.ok) {
         const d = await cfgRes.json();
         if (d.config) setConfig(d.config);
-        setOrsConfigured(Boolean(d.orsConfigured));
+      }
+      if (rateRes.ok) {
+        const d = await rateRes.json();
+        if (d.settings) {
+          setRateSettings({
+            ...DEFAULT_DELIVERY_SETTINGS,
+            ...d.settings,
+            basePerKmConfig: {
+              ...DEFAULT_BASE_PER_KM_CONFIG,
+              ...(d.settings.basePerKmConfig || {}),
+            },
+            slabs:
+              Array.isArray(d.settings.slabs) && d.settings.slabs.length > 0
+                ? d.settings.slabs
+                : DEFAULT_DELIVERY_SETTINGS.slabs,
+          });
+        }
       }
       if (vehRes.ok) {
         const d = await vehRes.json();
@@ -139,7 +159,7 @@ export const DeliveryManager: React.FC = () => {
         if (Array.isArray(d.locations)) setLocations(d.locations);
       }
     } catch (e: any) {
-      setBanner({ type: 'err', text: e?.message || 'Failed to load delivery console data.' });
+      setBanner({ type: 'err', text: e?.message || 'Failed to load delivery settings.' });
     } finally {
       setIsLoading(false);
     }
@@ -153,33 +173,49 @@ export const DeliveryManager: React.FC = () => {
     setIsSavingConfig(true);
     setBanner(null);
     try {
-      const res = await adminFetch('/api/delivery/smart-config', {
-        method: 'POST',
-        body: JSON.stringify(config),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) {
-        setConfig(data.config);
-        setOrsConfigured(Boolean(data.orsConfigured));
-        setBanner({ type: 'ok', text: 'Delivery settings saved and synced live!' });
-        showToast('Delivery settings saved!');
+      const syncedRates: DeliverySettings = {
+        ...rateSettings,
+        enabled: config.enabled,
+        enableFreeDelivery: config.enableFreeDelivery,
+        freeDeliveryAbove: Math.round((config.freeDeliveryAbovePaise || 0) / 100),
+        storeCoordinates: {
+          lat: config.storeLat,
+          lng: config.storeLng,
+          address: config.storeAddress,
+        },
+      };
+
+      const [smartRes, ratesRes] = await Promise.all([
+        adminFetch('/api/delivery/smart-config', {
+          method: 'POST',
+          body: JSON.stringify(config),
+        }),
+        adminFetch('/api/delivery/rates', {
+          method: 'POST',
+          body: JSON.stringify(syncedRates),
+        }),
+      ]);
+
+      const smartData = await smartRes.json();
+      const ratesData = await ratesRes.json();
+
+      if (smartRes.ok && smartData.success && ratesRes.ok && ratesData.success) {
+        setConfig(smartData.config);
+        if (ratesData.settings) setRateSettings(ratesData.settings);
+        setBanner({ type: 'ok', text: 'Changes saved.' });
+        showToast('Delivery settings saved.');
         if (updateDeliverySettingsInStore) {
-          await updateDeliverySettingsInStore({
-            storeCoordinates: {
-              lat: data.config.storeLat,
-              lng: data.config.storeLng,
-              address: data.config.storeAddress,
-            },
-            enableFreeDelivery: data.config.enableFreeDelivery,
-            freeDeliveryAbove: Math.round(data.config.freeDeliveryAbovePaise / 100),
-          }).catch(() => {});
+          await updateDeliverySettingsInStore(syncedRates).catch(() => {});
         }
         broadcastCmsUpdate('delivery');
       } else {
-        setBanner({ type: 'err', text: data.error || 'Failed to save configuration.' });
+        setBanner({
+          type: 'err',
+          text: smartData.error || ratesData.error || 'Failed to save settings.',
+        });
       }
     } catch (e: any) {
-      setBanner({ type: 'err', text: e?.message || 'Error saving settings.' });
+      setBanner({ type: 'err', text: e?.message || 'Failed to save settings.' });
     } finally {
       setIsSavingConfig(false);
     }
@@ -250,13 +286,13 @@ export const DeliveryManager: React.FC = () => {
       const data = await res.json();
       if (res.ok && data.success) {
         setVehicleModalOpen(false);
-        showToast(isEdit ? 'Vehicle updated!' : 'New delivery vehicle created!');
+        showToast(isEdit ? 'Vehicle updated.' : 'Vehicle added.');
         await loadAll();
       } else {
-        alert(data.error || 'Failed to save vehicle.');
+        setBanner({ type: 'err', text: data.error || 'Failed to save vehicle.' });
       }
     } catch (e: any) {
-      alert(e?.message || 'Error saving vehicle.');
+      setBanner({ type: 'err', text: e?.message || 'Failed to save vehicle.' });
     } finally {
       setSavingVehicle(false);
     }
@@ -276,14 +312,14 @@ export const DeliveryManager: React.FC = () => {
   };
 
   const handleDeleteVehicle = async (v: DeliveryVehicleInput) => {
-    if (!confirm(`Delete vehicle "${v.name}"?`)) return;
+    if (!confirm(`Delete "${v.name}"?`)) return;
     try {
       const res = await adminFetch(`/api/delivery/vehicles?id=${encodeURIComponent(v.id)}`, {
         method: 'DELETE',
       });
       if (res.ok) {
         await loadAll();
-        showToast(`Deleted "${v.name}".`);
+        showToast(`${v.name} deleted.`);
       }
     } catch {}
   };
@@ -314,13 +350,13 @@ export const DeliveryManager: React.FC = () => {
       if (data.simulation) {
         setSimResult(data.simulation);
         if (!data.simulation.success) {
-          setSimError(data.simulation.errorMessage || 'Simulation reported an issue.');
+          setSimError(data.simulation.errorMessage || 'Unable to calculate delivery fee.');
         }
       } else {
-        setSimError(data.error || 'Failed to run simulation.');
+        setSimError(data.error || 'Calculation failed.');
       }
     } catch (err: any) {
-      setSimError(err?.message || 'Network error running simulation.');
+      setSimError(err?.message || 'Calculation failed.');
     } finally {
       setSimLoading(false);
     }
@@ -336,7 +372,7 @@ export const DeliveryManager: React.FC = () => {
     const raw = quoteAmounts[quoteId];
     const amt = Number(raw);
     if (!raw || isNaN(amt) || amt < 0) {
-      alert('Enter a valid quoted delivery fee in INR.');
+      setBanner({ type: 'err', text: 'Enter a valid delivery charge in INR.' });
       return;
     }
     setQuotingId(quoteId);
@@ -352,13 +388,13 @@ export const DeliveryManager: React.FC = () => {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        showToast('Manual quote sent! Customer can now confirm & pay at checkout.');
+        showToast('Quotation sent.');
         await loadAll();
       } else {
-        alert(data.error || 'Failed to send manual quote.');
+        setBanner({ type: 'err', text: data.error || 'Failed to send quotation.' });
       }
     } catch (e: any) {
-      alert(e?.message || 'Error updating quote.');
+      setBanner({ type: 'err', text: e?.message || 'Failed to send quotation.' });
     } finally {
       setQuotingId(null);
     }
@@ -372,12 +408,63 @@ export const DeliveryManager: React.FC = () => {
         body: JSON.stringify({ orderId, orderStatus }),
       });
       if (res.ok) {
-        showToast(`Order #${orderId} updated to ${orderStatus}`);
+        showToast(`Order #${orderId} updated.`);
         await loadAll();
       }
     } catch {} finally {
       setUpdatingOrderId(null);
     }
+  };
+
+  const pricingModel: DeliveryPricingModel = rateSettings.pricingModel || 'base_per_km';
+  const baseCfg = rateSettings.basePerKmConfig || DEFAULT_BASE_PER_KM_CONFIG;
+
+  const setPricingModel = (mode: DeliveryPricingModel) => {
+    setRateSettings((prev) => ({ ...prev, pricingModel: mode }));
+  };
+
+  const updateBaseCfg = (patch: Partial<typeof baseCfg>) => {
+    setRateSettings((prev) => ({
+      ...prev,
+      basePerKmConfig: {
+        ...(prev.basePerKmConfig || DEFAULT_BASE_PER_KM_CONFIG),
+        ...patch,
+      },
+    }));
+  };
+
+  const updateSlab = (index: number, patch: Record<string, any>) => {
+    setRateSettings((prev) => ({
+      ...prev,
+      slabs: prev.slabs.map((s, idx) => (idx === index ? { ...s, ...patch } : s)),
+    }));
+  };
+
+  const addSlab = () => {
+    setRateSettings((prev) => {
+      const lastMax = prev.slabs.reduce((m, s) => Math.max(m, Number(s.maxKm) || 0), 0);
+      return {
+        ...prev,
+        slabs: [
+          ...prev.slabs,
+          {
+            id: `slab-${Date.now()}`,
+            name: 'Area Zone',
+            minKm: lastMax,
+            maxKm: lastMax + 5,
+            price: 60,
+            estimatedTime: '1 - 2 hours',
+          },
+        ],
+      };
+    });
+  };
+
+  const removeSlab = (index: number) => {
+    setRateSettings((prev) => ({
+      ...prev,
+      slabs: prev.slabs.filter((_, idx) => idx !== index),
+    }));
   };
 
   const manualQuotes = quotes.filter(
@@ -390,81 +477,77 @@ export const DeliveryManager: React.FC = () => {
   const navItems: Array<{
     id: DeliverySubTab;
     label: string;
-    subtitle: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }> = [
-    { id: 'general', label: 'General Settings', subtitle: 'Store location, maps API', icon: MapPin },
-    { id: 'vehicles', label: 'Vehicle & Pricing', subtitle: 'Bike, auto, truck rates', icon: Truck, badge: vehicles.length },
-    { id: 'rules', label: 'Weight & Size Rules', subtitle: 'Volumetric weight & handling', icon: Scale },
-    { id: 'calculator', label: 'Delivery Calculator', subtitle: 'Test automatic pricing', icon: Calculator },
-    { id: 'quotations', label: 'Manual Quotations', subtitle: 'Special oversized orders', icon: ClipboardCheck, badge: manualQuotes.filter((q) => q.status === 'MANUAL_REQUESTED').length || undefined },
-    { id: 'orders', label: 'Delivery Orders', subtitle: 'Manage & update order status', icon: PackageCheck, badge: deliveryOrders.length },
+    { id: 'general', label: 'Store Location', icon: MapPin },
+    { id: 'pricing', label: 'Delivery Pricing', icon: SlidersHorizontal },
+    { id: 'vehicles', label: 'Vehicle Pricing', icon: Truck, badge: vehicles.length },
+    { id: 'rules', label: 'Weight & Size', icon: Scale },
+    { id: 'calculator', label: 'Pricing Preview', icon: Calculator },
+    {
+      id: 'quotations',
+      label: 'Manual Quotations',
+      icon: ClipboardCheck,
+      badge: manualQuotes.filter((q) => q.status === 'MANUAL_REQUESTED').length || undefined,
+    },
+    { id: 'orders', label: 'Delivery Orders', icon: PackageCheck, badge: deliveryOrders.length },
   ];
 
   return (
     <div className="space-y-4">
       {/* Header Bar */}
       <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-              Delivery Management
-            </h2>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 border border-emerald-200">
-              Smart Product-Based Engine
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-1">
-            Automatic multi-vehicle pricing calculated in integer paise from verified product dimensions, weight, and road distance.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
+          Delivery Settings
+        </h2>
+        <div className="flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
             onClick={loadAll}
             disabled={isLoading}
-            className="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </button>
-          {(activeSubTab === 'general' || activeSubTab === 'rules') && (
-            <button
-              type="button"
-              onClick={handleSaveConfig}
-              disabled={isSavingConfig}
-              className="h-9 px-4 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{isSavingConfig ? 'Saving...' : 'Save Settings'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleSaveConfig}
+            disabled={isSavingConfig}
+            className="h-9 px-4 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{isSavingConfig ? 'Saving...' : 'Save Changes'}</span>
+          </button>
         </div>
       </div>
 
       {banner && (
         <div
-          className={`p-3.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+          className={`px-4 py-3 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
             banner.type === 'ok'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
               : 'bg-rose-50 border-rose-200 text-rose-800'
           }`}
         >
-          {banner.type === 'ok' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-          )}
-          <span>{banner.text}</span>
+          <div className="flex items-center gap-2">
+            {banner.type === 'ok' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{banner.text}</span>
+          </div>
+          <button type="button" onClick={() => setBanner(null)} className="p-1 cursor-pointer">
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
-      {/* Organized 2-Pane White Layout: Left Sub-Page Sidebar + Content */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Sub-page Left Sidebar */}
-        <aside className="lg:col-span-3 bg-white border border-slate-200 rounded-2xl p-2.5 shadow-2xs space-y-1">
+        {/* Sidebar */}
+        <aside className="lg:col-span-3 bg-white border border-slate-200 rounded-2xl p-2 shadow-2xs space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeSubTab === item.id;
@@ -473,28 +556,19 @@ export const DeliveryManager: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveSubTab(item.id)}
-                className={`w-full text-left p-2.5 rounded-xl transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
                   active
-                    ? 'bg-blue-50 text-[#1A56DB] border border-blue-200 shadow-2xs'
-                    : 'text-slate-700 hover:bg-slate-50 border border-transparent'
+                    ? 'bg-blue-50 text-[#1A56DB] font-bold'
+                    : 'hover:bg-slate-50 text-slate-700 font-medium'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      active ? 'bg-[#1A56DB] text-white' : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <span className="block text-xs font-extrabold truncate">{item.label}</span>
-                    <span className="block text-[10.5px] text-slate-500 truncate">{item.subtitle}</span>
-                  </div>
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#1A56DB]' : 'text-slate-500'}`} />
+                  <span className="text-xs truncate">{item.label}</span>
                 </div>
-                {item.badge !== undefined && item.badge > 0 && (
+                {item.badge !== undefined && (
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
                       active ? 'bg-[#1A56DB] text-white' : 'bg-slate-100 text-slate-700'
                     }`}
                   >
@@ -506,35 +580,28 @@ export const DeliveryManager: React.FC = () => {
           })}
         </aside>
 
-        {/* Main Content Pane */}
+        {/* Content */}
         <div className="lg:col-span-9 space-y-5">
-          {/* 1. GENERAL SETTINGS */}
+          {/* 1. STORE LOCATION */}
           {activeSubTab === 'general' && (
             <div className="space-y-5">
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div>
-                    <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                      Store Dispatch Origin &amp; Maps API
-                    </h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Origin coordinates used by OpenRouteService / road routing for every checkout quote
-                    </p>
-                  </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-black border ${
-                      orsConfigured
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}
-                  >
-                    {orsConfigured ? 'OpenRouteService API Active' : 'ORS Key Optional (OSRM/Road Active)'}
-                  </span>
+                  <h3 className="text-sm font-bold text-slate-900">Store Location</h3>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={config.enabled}
+                      onChange={(e) => setConfig({ ...config, enabled: e.target.checked })}
+                      className="w-4 h-4 accent-[#1A56DB]"
+                    />
+                    <span>Delivery Active</span>
+                  </label>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Store Latitude</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Latitude</label>
                     <input
                       type="number"
                       step="0.0001"
@@ -544,7 +611,7 @@ export const DeliveryManager: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Store Longitude</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Longitude</label>
                     <input
                       type="number"
                       step="0.0001"
@@ -554,7 +621,7 @@ export const DeliveryManager: React.FC = () => {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="font-bold text-slate-700 block mb-1">Showroom Dispatch Address</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Store Address</label>
                     <input
                       type="text"
                       value={config.storeAddress}
@@ -563,51 +630,41 @@ export const DeliveryManager: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Delivery Quote Validity (Minutes)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Quote Validity (Minutes)</label>
                     <input
                       type="number"
                       min="5"
                       max="180"
                       value={config.quoteTtlMinutes}
                       onChange={(e) => setConfig({ ...config, quoteTtlMinutes: Number(e.target.value) || 20 })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-900"
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
                     />
                   </div>
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <div>
-                      <strong className="block text-slate-900">Allow Multiple Trips</strong>
-                      <span className="text-[11px] text-slate-500">Split large carts across multiple trips before manual quote</span>
-                    </div>
+                  <label className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+                    <span className="font-semibold text-slate-900">Allow Multiple Trips</span>
                     <input
                       type="checkbox"
                       checked={config.allowMultiTrip}
                       onChange={(e) => setConfig({ ...config, allowMultiTrip: e.target.checked })}
-                      className="w-4 h-4 accent-[#1A56DB] cursor-pointer"
+                      className="w-4 h-4 accent-[#1A56DB]"
                     />
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-blue-900">
-                  <strong>No Distance Rejection Policy:</strong> Orders are never blocked based on distance. Configure environment variable <code className="bg-white px-1.5 py-0.5 rounded border border-blue-200">OPENROUTESERVICE_API_KEY</code> for dedicated OpenRouteService quota (falls back smoothly to road routing when unset).
+                  </label>
                 </div>
               </div>
 
-              {/* Recent Customer Location Pings */}
               <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                  <div className="flex items-center gap-2">
-                    <Navigation className="w-4 h-4 text-[#1A56DB]" />
-                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-800">
-                      Recent Customer Distance Checks ({locations.length})
-                    </h4>
-                  </div>
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+                  <Navigation className="w-4 h-4 text-[#1A56DB]" />
+                  <h4 className="text-sm font-bold text-slate-900">
+                    Customer Locations ({locations.length})
+                  </h4>
                 </div>
                 {locations.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-4 text-center">No customer location checks recorded yet.</p>
+                  <p className="text-xs text-slate-400 py-4 text-center">No locations yet</p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto">
                     {locations.slice(0, 12).map((loc) => (
-                      <div key={loc.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex justify-between gap-2">
+                      <div key={loc.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs flex justify-between gap-2">
                         <div className="min-w-0">
                           <strong className="block text-slate-800 truncate">{loc.area}</strong>
                           <span className="text-[11px] text-slate-500">{loc.city} {loc.pincode}</span>
@@ -621,25 +678,224 @@ export const DeliveryManager: React.FC = () => {
             </div>
           )}
 
-          {/* 2. VEHICLE & PRICING */}
+          {/* 2. DELIVERY PRICING (ONLY ACTIVE MODE FIELDS) */}
+          {activeSubTab === 'pricing' && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold text-slate-900">Delivery Pricing</h3>
+                <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 text-xs font-semibold">
+                  {(
+                    [
+                      { id: 'base_per_km', label: 'Per Kilometre' },
+                      { id: 'slabs', label: 'Distance Slabs' },
+                      { id: 'fixed', label: 'Fixed Charge' },
+                    ] as Array<{ id: DeliveryPricingModel; label: string }>
+                  ).map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => setPricingModel(mode.id)}
+                      className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                        pricingModel === mode.id
+                          ? 'bg-white text-[#1A56DB] shadow-xs font-bold'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {pricingModel === 'base_per_km' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Included Distance (km)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={baseCfg.baseKm}
+                      onChange={(e) => updateBaseCfg({ baseKm: Number(e.target.value) || 0 })}
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Base Charge (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={baseCfg.baseCharge}
+                      onChange={(e) => updateBaseCfg({ baseCharge: Number(e.target.value) || 0 })}
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Rate per km (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={baseCfg.perKmRate}
+                      onChange={(e) => updateBaseCfg({ perKmRate: Number(e.target.value) || 0 })}
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Order Discount Above (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={baseCfg.highOrderMinAmount}
+                      onChange={(e) => updateBaseCfg({ highOrderMinAmount: Number(e.target.value) || 0 })}
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Order Discount (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={baseCfg.highOrderDiscount}
+                      onChange={(e) => updateBaseCfg({ highOrderDiscount: Number(e.target.value) || 0 })}
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {pricingModel === 'slabs' && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={addSlab}
+                      className="h-8 px-3 rounded-lg bg-[#1A56DB] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Slab</span>
+                    </button>
+                  </div>
+                  <div className="space-y-2.5">
+                    {rateSettings.slabs.map((slab, idx) => (
+                      <div
+                        key={slab.id || idx}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+                      >
+                        <div className="sm:col-span-4">
+                          <label className="font-semibold text-slate-700 block mb-1">Zone Name</label>
+                          <input
+                            type="text"
+                            value={slab.name}
+                            onChange={(e) => updateSlab(idx, { name: e.target.value })}
+                            className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="font-semibold text-slate-700 block mb-1">Min km</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={slab.minKm}
+                            onChange={(e) => updateSlab(idx, { minKm: Number(e.target.value) || 0 })}
+                            className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="font-semibold text-slate-700 block mb-1">Max km</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={slab.maxKm}
+                            onChange={(e) => updateSlab(idx, { maxKm: Number(e.target.value) || 0 })}
+                            className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
+                          />
+                        </div>
+                        <div className="sm:col-span-3">
+                          <label className="font-semibold text-slate-700 block mb-1">Charge (₹)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={slab.price}
+                            onChange={(e) => updateSlab(idx, { price: Number(e.target.value) || 0 })}
+                            className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
+                          />
+                        </div>
+                        <div className="sm:col-span-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => removeSlab(idx)}
+                            disabled={rateSettings.slabs.length <= 1}
+                            className="h-9 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 cursor-pointer disabled:opacity-40"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {pricingModel === 'fixed' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="font-semibold text-slate-700 block mb-1">Fixed Delivery Charge (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={baseCfg.baseCharge}
+                      onChange={(e) => updateBaseCfg({ baseCharge: Number(e.target.value) || 0 })}
+                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={config.enableFreeDelivery}
+                    onChange={(e) => setConfig({ ...config, enableFreeDelivery: e.target.checked })}
+                    className="w-4 h-4 accent-[#1A56DB]"
+                  />
+                  <span>Enable Free Delivery Threshold</span>
+                </label>
+                {config.enableFreeDelivery && (
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-700">Free Above (₹)</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={paiseToRupees(config.freeDeliveryAbovePaise)}
+                      onChange={(e) =>
+                        setConfig({
+                          ...config,
+                          freeDeliveryAbovePaise: Math.round((Number(e.target.value) || 0) * 100),
+                        })
+                      }
+                      className="w-32 h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 3. VEHICLE PRICING */}
           {activeSubTab === 'vehicles' && (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                    Delivery Vehicles &amp; Capacity Pricing
-                  </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Seeded values are editable defaults — review and confirm actual safe payload &amp; cargo hold measurements for your fleet.
-                  </p>
-                </div>
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold text-slate-900">Vehicle Pricing</h3>
                 <button
                   type="button"
                   onClick={openNewVehicle}
-                  className="h-9 px-3.5 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="h-9 px-3.5 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add Custom Vehicle</span>
+                  <span>Add Vehicle</span>
                 </button>
               </div>
 
@@ -647,49 +903,49 @@ export const DeliveryManager: React.FC = () => {
                 {vehicles.map((v) => (
                   <div
                     key={v.id}
-                    className={`p-4 rounded-2xl border transition-all space-y-3 ${
+                    className={`p-4 rounded-2xl border space-y-3 ${
                       v.isActive ? 'bg-white border-slate-200' : 'bg-slate-50 border-slate-200 opacity-75'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="font-black text-sm text-slate-900">{v.name}</h4>
+                          <h4 className="font-bold text-slate-900 text-sm">{v.name}</h4>
                           <span
-                            className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
-                              v.isActive
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : 'bg-slate-200 text-slate-600 border-slate-300'
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              v.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600'
                             }`}
                           >
-                            {v.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            {v.isActive ? 'Active' : 'Inactive'}
                           </span>
                         </div>
-                        <span className="text-[10.5px] font-mono text-slate-400">Code: {v.code}</span>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Max {v.maxPayloadWeightKg} kg • {v.cargoLengthCm}×{v.cargoWidthCm}×{v.cargoHeightCm} cm
+                        </p>
                       </div>
 
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => openEditVehicle(v)}
-                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-[#1A56DB] cursor-pointer"
-                          title="Edit Vehicle"
+                          title="Edit"
+                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-[#1A56DB] cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleToggleVehicleActive(v)}
-                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-700 cursor-pointer"
                           title={v.isActive ? 'Deactivate' : 'Activate'}
+                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-50 text-slate-600 hover:text-amber-700 cursor-pointer"
                         >
                           <Power className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteVehicle(v)}
-                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-600 cursor-pointer"
-                          title="Delete Vehicle"
+                          title="Delete"
+                          className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-700 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -698,45 +954,36 @@ export const DeliveryManager: React.FC = () => {
 
                     <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
                       <div>
-                        <span className="text-[10px] text-slate-500 block">Base / Included</span>
+                        <span className="text-slate-500 block">Base Charge</span>
                         <strong className="text-slate-900">
                           ₹{paiseToRupees(v.baseChargePaise)} ({v.includedDistanceKm} km)
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-500 block">Extra Distance</span>
-                        <strong className="text-slate-900">
-                          ₹{paiseToRupees(v.additionalPerKmPaise)}/km
-                        </strong>
+                        <span className="text-slate-500 block">Rate per km</span>
+                        <strong className="text-slate-900">₹{paiseToRupees(v.additionalPerKmPaise)}/km</strong>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-500 block">Weight Included / Extra</span>
-                        <strong className="text-slate-900">
-                          {v.includedChargeableWeightKg} kg • ₹{paiseToRupees(v.additionalWeightPerKgPaise)}/kg
-                        </strong>
+                        <span className="text-slate-500 block">Included Weight</span>
+                        <strong className="text-slate-900">{v.includedChargeableWeightKg} kg</strong>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-500 block">Max Payload</span>
-                        <strong className="text-slate-900">{v.maxPayloadWeightKg} kg</strong>
-                      </div>
-                      <div className="col-span-2 pt-1 border-t border-slate-200/70 flex items-center justify-between text-[11px]">
-                        <span className="text-slate-600">
-                          Cargo: <strong>{v.cargoLengthCm}×{v.cargoWidthCm}×{v.cargoHeightCm} cm</strong> ({Math.round(v.usableCargoVolumeCm3).toLocaleString()} cm³)
-                        </span>
+                        <span className="text-slate-500 block">Extra Weight</span>
+                        <strong className="text-slate-900">₹{paiseToRupees(v.additionalWeightPerKgPaise)}/kg</strong>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] flex-wrap gap-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] pt-1">
                       <span
-                        className={`inline-flex items-center gap-1 font-bold ${
+                        className={`inline-flex items-center gap-1 font-semibold ${
                           v.capacityConfirmedByAdmin ? 'text-emerald-700' : 'text-amber-700'
                         }`}
                       >
                         <ShieldCheck className="w-3.5 h-3.5" />
-                        {v.capacityConfirmedByAdmin ? 'Capacity Verified by Admin' : 'Verify Safe Capacity'}
+                        {v.capacityConfirmedByAdmin ? 'Capacity Confirmed' : 'Confirm Capacity'}
                       </span>
                       {v.roundTripEnabled && (
-                        <span className="px-2 py-0.5 rounded bg-blue-50 text-[#1A56DB] font-bold">
+                        <span className="px-2 py-0.5 rounded bg-blue-50 text-[#1A56DB] font-semibold">
                           Round-Trip ×{v.roundTripMultiplier}
                         </span>
                       )}
@@ -747,90 +994,81 @@ export const DeliveryManager: React.FC = () => {
             </div>
           )}
 
-          {/* 3. WEIGHT & SIZE RULES */}
+          {/* 4. WEIGHT & SIZE */}
           {activeSubTab === 'rules' && (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
               <div className="border-b border-slate-100 pb-3">
-                <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                  Volumetric Weight, Handling &amp; Missing-Data Policy
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Chargeable Weight = max(Actual Weight, (L × W × H) / Volumetric Divisor). Products with missing dimensions never default silently to zero.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">Weight &amp; Size</h3>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Volumetric Divisor</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Volumetric Divisor</label>
                   <input
                     type="number"
                     min="100"
                     value={config.volumetricDivisor}
                     onChange={(e) => setConfig({ ...config, volumetricDivisor: Number(e.target.value) || 5000 })}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-900"
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
                   />
-                  <span className="text-[10.5px] text-slate-400">Standard road courier divisor: 5000</span>
                 </div>
-
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Global Packaging Charge (₹)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Packaging Charge (₹)</label>
                   <input
                     type="number"
                     min="0"
                     step="1"
                     value={paiseToRupees(config.packagingChargePaise)}
-                    onChange={(e) => setConfig({ ...config, packagingChargePaise: Math.round((Number(e.target.value) || 0) * 100) })}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-900"
+                    onChange={(e) =>
+                      setConfig({ ...config, packagingChargePaise: Math.round((Number(e.target.value) || 0) * 100) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
                   />
                 </div>
-
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Fragile Item Handling Fee (₹)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Fragile Handling Fee (₹)</label>
                   <input
                     type="number"
                     min="0"
                     step="1"
                     value={paiseToRupees(config.fragileHandlingChargePaise)}
-                    onChange={(e) => setConfig({ ...config, fragileHandlingChargePaise: Math.round((Number(e.target.value) || 0) * 100) })}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-900"
+                    onChange={(e) =>
+                      setConfig({ ...config, fragileHandlingChargePaise: Math.round((Number(e.target.value) || 0) * 100) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
                   />
                 </div>
-
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Special Handling Fee (₹)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Special Handling Fee (₹)</label>
                   <input
                     type="number"
                     min="0"
                     step="1"
                     value={paiseToRupees(config.specialHandlingChargePaise)}
-                    onChange={(e) => setConfig({ ...config, specialHandlingChargePaise: Math.round((Number(e.target.value) || 0) * 100) })}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-900"
+                    onChange={(e) =>
+                      setConfig({ ...config, specialHandlingChargePaise: Math.round((Number(e.target.value) || 0) * 100) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
                   />
                 </div>
-
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Explicit Heavy/Oversized Surcharge (₹)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Oversized Surcharge (₹)</label>
                   <input
                     type="number"
                     min="0"
                     step="1"
                     value={paiseToRupees(config.explicitSizeSurchargePaise)}
-                    onChange={(e) => setConfig({ ...config, explicitSizeSurchargePaise: Math.round((Number(e.target.value) || 0) * 100) })}
-                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold text-slate-900"
+                    onChange={(e) =>
+                      setConfig({ ...config, explicitSizeSurchargePaise: Math.round((Number(e.target.value) || 0) * 100) })
+                    }
+                    className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold text-slate-900"
                   />
-                  <span className="text-[10.5px] text-slate-400">Set ₹0 if volumetric weight &amp; vehicle cover it</span>
                 </div>
               </div>
 
-              {/* Missing Shipping Data Handling */}
-              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3 text-xs">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <strong className="text-slate-900 block">Missing Product Shipping Information Policy</strong>
-                    <span className="text-[11px] text-slate-600">
-                      Choose whether products missing packed weight/dimensions block checkout or use your explicit fallback profile.
-                    </span>
-                  </div>
+                  <strong className="text-slate-900">Missing Shipping Data</strong>
                   <select
                     value={config.missingShippingPolicy}
                     onChange={(e) =>
@@ -839,78 +1077,74 @@ export const DeliveryManager: React.FC = () => {
                         missingShippingPolicy: e.target.value === 'admin_fallback' ? 'admin_fallback' : 'block',
                       })
                     }
-                    className="h-9 px-3 rounded-xl bg-white border border-amber-300 font-bold text-slate-900"
+                    className="h-9 px-3 rounded-xl bg-white border border-slate-300 font-semibold text-slate-900"
                   >
-                    <option value="block">Strict: Require Product Data (Recommended)</option>
-                    <option value="admin_fallback">Use Explicit Admin Fallback Dimensions</option>
+                    <option value="block">Require Product Data</option>
+                    <option value="admin_fallback">Use Fallback Dimensions</option>
                   </select>
                 </div>
 
                 {config.missingShippingPolicy === 'admin_fallback' && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-amber-200/80">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200">
                     <div>
-                      <label className="font-bold text-slate-700 block mb-1">Fallback Weight (kg)</label>
+                      <label className="font-semibold text-slate-700 block mb-1">Weight (kg)</label>
                       <input
                         type="number"
                         step="0.1"
                         min="0.1"
                         value={config.fallbackWeightKg ?? ''}
                         onChange={(e) => setConfig({ ...config, fallbackWeightKg: Number(e.target.value) || null })}
-                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-amber-200 font-bold"
+                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-slate-700 block mb-1">Length (cm)</label>
+                      <label className="font-semibold text-slate-700 block mb-1">Length (cm)</label>
                       <input
                         type="number"
                         min="1"
                         value={config.fallbackLengthCm ?? ''}
                         onChange={(e) => setConfig({ ...config, fallbackLengthCm: Number(e.target.value) || null })}
-                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-amber-200 font-bold"
+                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-slate-700 block mb-1">Width (cm)</label>
+                      <label className="font-semibold text-slate-700 block mb-1">Width (cm)</label>
                       <input
                         type="number"
                         min="1"
                         value={config.fallbackWidthCm ?? ''}
                         onChange={(e) => setConfig({ ...config, fallbackWidthCm: Number(e.target.value) || null })}
-                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-amber-200 font-bold"
+                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
                       />
                     </div>
                     <div>
-                      <label className="font-bold text-slate-700 block mb-1">Height (cm)</label>
+                      <label className="font-semibold text-slate-700 block mb-1">Height (cm)</label>
                       <input
                         type="number"
                         min="1"
                         value={config.fallbackHeightCm ?? ''}
                         onChange={(e) => setConfig({ ...config, fallbackHeightCm: Number(e.target.value) || null })}
-                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-amber-200 font-bold"
+                        className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
                       />
                     </div>
                   </div>
                 )}
               </div>
 
-              {/* Free Delivery Rules */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <strong className="text-slate-900 block">Order Value Free Delivery Threshold</strong>
-                    <span className="text-[11px] text-slate-500">Applies only when explicitly enabled below</span>
-                  </div>
+                <label className="flex items-center justify-between cursor-pointer">
+                  <strong className="text-slate-900">Free Delivery Above Order Value</strong>
                   <input
                     type="checkbox"
                     checked={config.enableFreeDelivery}
                     onChange={(e) => setConfig({ ...config, enableFreeDelivery: e.target.checked })}
-                    className="w-4 h-4 accent-emerald-600 cursor-pointer"
+                    className="w-4 h-4 accent-[#1A56DB]"
                   />
-                </div>
+                </label>
                 {config.enableFreeDelivery && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200">
                     <div>
-                      <label className="font-bold text-slate-700 block mb-1">Free Delivery Above (₹)</label>
+                      <label className="font-semibold text-slate-700 block mb-1">Minimum Order Value (₹)</label>
                       <input
                         type="number"
                         min="0"
@@ -921,7 +1155,7 @@ export const DeliveryManager: React.FC = () => {
                             freeDeliveryAbovePaise: Math.round((Number(e.target.value) || 0) * 100),
                           })
                         }
-                        className="w-full h-9 px-3 rounded-lg bg-white border border-slate-200 font-bold"
+                        className="w-full h-9 px-3 rounded-lg bg-white border border-slate-200 font-semibold"
                       />
                     </div>
                     <label className="flex items-center gap-2 pt-5 font-semibold text-slate-700 cursor-pointer">
@@ -931,9 +1165,9 @@ export const DeliveryManager: React.FC = () => {
                         onChange={(e) =>
                           setConfig({ ...config, freeDeliveryRequiresEligibleProduct: e.target.checked })
                         }
-                        className="w-4 h-4 accent-emerald-600"
+                        className="w-4 h-4 accent-[#1A56DB]"
                       />
-                      <span>Require Free-Delivery Eligible Flag on Product</span>
+                      <span>Require Eligible Products Only</span>
                     </label>
                   </div>
                 )}
@@ -941,7 +1175,7 @@ export const DeliveryManager: React.FC = () => {
             </div>
           )}
 
-          {/* 4. DELIVERY CALCULATOR (SIMULATOR) */}
+          {/* 5. PRICING PREVIEW */}
           {activeSubTab === 'calculator' && (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
               <form
@@ -949,105 +1183,100 @@ export const DeliveryManager: React.FC = () => {
                 className="xl:col-span-6 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4 text-xs"
               >
                 <div className="border-b border-slate-100 pb-2.5">
-                  <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                    Test Automatic Product Pricing
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Simulates exact backend integer-paise math against active vehicles and current rules
-                  </p>
+                  <h3 className="text-sm font-bold text-slate-900">Pricing Preview</h3>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Weight (kg)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Weight (kg)</label>
                     <input
                       type="number"
                       step="0.1"
-                      min="0"
+                      min="0.01"
                       value={simWeightKg}
                       onChange={(e) => setSimWeightKg(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Length (cm)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Length (cm)</label>
                     <input
                       type="number"
-                      step="1"
-                      min="0"
+                      min="1"
                       value={simLengthCm}
                       onChange={(e) => setSimLengthCm(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Width (cm)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Width (cm)</label>
                     <input
                       type="number"
-                      step="1"
-                      min="0"
+                      min="1"
                       value={simWidthCm}
                       onChange={(e) => setSimWidthCm(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Height (cm)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Height (cm)</label>
                     <input
                       type="number"
-                      step="1"
-                      min="0"
+                      min="1"
                       value={simHeightCm}
                       onChange={(e) => setSimHeightCm(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Quantity</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Quantity</label>
                     <input
                       type="number"
                       min="1"
                       value={simQty}
                       onChange={(e) => setSimQty(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Road Distance (km)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Distance (km)</label>
                     <input
                       type="number"
                       step="0.5"
                       min="0"
                       value={simDistanceKm}
                       onChange={(e) => setSimDistanceKm(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Cart Value (₹)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Order Total (₹)</label>
                     <input
                       type="number"
                       min="0"
                       value={simCartValue}
                       onChange={(e) => setSimCartValue(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Handling Fee (₹)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Handling (₹)</label>
                     <input
                       type="number"
                       min="0"
                       value={simHandlingRupees}
                       onChange={(e) => setSimHandlingRupees(e.target.value)}
-                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Delivery Class</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Delivery Class</label>
                     <select
                       value={simClass}
                       onChange={(e) => setSimClass(e.target.value)}
@@ -1061,7 +1290,7 @@ export const DeliveryManager: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Pricing Override</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Pricing Override</label>
                     <select
                       value={simOverride}
                       onChange={(e) => setSimOverride(e.target.value)}
@@ -1081,34 +1310,32 @@ export const DeliveryManager: React.FC = () => {
                     onChange={(e) => setSimIsFragile(e.target.checked)}
                     className="w-4 h-4 accent-[#1A56DB]"
                   />
-                  <span>Fragile / Special Handling</span>
+                  <span>Fragile Handling</span>
                 </label>
 
                 <button
                   type="submit"
                   disabled={simLoading}
-                  className="w-full h-10 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-extrabold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Calculator className="w-4 h-4" />
-                  <span>{simLoading ? 'Calculating...' : 'Run Delivery Simulation'}</span>
+                  <span>{simLoading ? 'Calculating...' : 'Calculate'}</span>
                 </button>
               </form>
 
               <div className="xl:col-span-6 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4 text-xs">
                 <div className="border-b border-slate-100 pb-2.5 flex items-center justify-between">
-                  <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                    Simulation Output
-                  </h3>
+                  <h3 className="text-sm font-bold text-slate-900">Estimate</h3>
                   {simResult?.selectedVehicle && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1A56DB] border border-blue-200 font-black text-[10.5px]">
-                      Selected: {simResult.selectedVehicle.name}
+                    <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1A56DB] font-semibold text-[11px]">
+                      {simResult.selectedVehicle.name}
                       {simResult.selectedVehicle.tripCount > 1 ? ` (${simResult.selectedVehicle.tripCount} trips)` : ''}
                     </span>
                   )}
                 </div>
 
                 {simError && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold">
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
                     {simError}
                   </div>
                 )}
@@ -1117,27 +1344,27 @@ export const DeliveryManager: React.FC = () => {
                   <>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <span className="text-[10px] text-slate-500 block">Actual Weight</span>
-                        <strong className="text-sm font-black text-slate-900">{simResult.metrics.totalActualWeightKg} kg</strong>
+                        <span className="text-[11px] text-slate-500 block">Actual Weight</span>
+                        <strong className="text-sm font-bold text-slate-900">{simResult.metrics.totalActualWeightKg} kg</strong>
                       </div>
                       <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <span className="text-[10px] text-slate-500 block">Volumetric Weight</span>
-                        <strong className="text-sm font-black text-slate-900">{simResult.metrics.totalVolumetricWeightKg} kg</strong>
+                        <span className="text-[11px] text-slate-500 block">Volumetric</span>
+                        <strong className="text-sm font-bold text-slate-900">{simResult.metrics.totalVolumetricWeightKg} kg</strong>
                       </div>
                       <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <span className="text-[10px] text-slate-500 block">Cargo Volume</span>
-                        <strong className="text-sm font-black text-slate-900">
+                        <span className="text-[11px] text-slate-500 block">Cargo Volume</span>
+                        <strong className="text-sm font-bold text-slate-900">
                           {Math.round(simResult.metrics.totalCargoVolumeCm3).toLocaleString()} cm³
                         </strong>
                       </div>
                       <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200">
-                        <span className="text-[10px] text-blue-700 font-bold block">Chargeable Weight</span>
-                        <strong className="text-sm font-black text-[#1A56DB]">{simResult.metrics.chargeableWeightKg} kg</strong>
+                        <span className="text-[11px] text-blue-700 font-semibold block">Chargeable</span>
+                        <strong className="text-sm font-bold text-[#1A56DB]">{simResult.metrics.chargeableWeightKg} kg</strong>
                       </div>
                     </div>
 
                     {simResult.requiresManualQuotation ? (
-                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-bold">
+                      <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
                         Manual Quotation Required: {simResult.manualQuotationReason}
                       </div>
                     ) : (
@@ -1147,11 +1374,11 @@ export const DeliveryManager: React.FC = () => {
                           <strong className="text-slate-900">₹{paiseToRupees(simResult.chargesPaise.distanceChargePaise)}</strong>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-slate-600">Weight Surcharge</span>
+                          <span className="text-slate-600">Weight Charge</span>
                           <strong className="text-slate-900">₹{paiseToRupees(simResult.chargesPaise.weightChargePaise)}</strong>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-slate-600">Additional Fees (Handling + Packaging + Size)</span>
+                          <span className="text-slate-600">Handling &amp; Packaging</span>
                           <strong className="text-slate-900">
                             ₹
                             {paiseToRupees(
@@ -1163,14 +1390,14 @@ export const DeliveryManager: React.FC = () => {
                           </strong>
                         </div>
                         <div className="flex justify-between pt-2 border-t border-slate-200 text-sm">
-                          <span className="font-bold text-slate-900">Final Delivery Charge</span>
-                          <strong className="font-black text-[#1A56DB]">
+                          <span className="font-bold text-slate-900">Delivery Charge</span>
+                          <strong className="font-bold text-[#1A56DB]">
                             ₹{paiseToRupees(simResult.chargesPaise.finalDeliveryChargePaise)}
                           </strong>
                         </div>
                         <div className="flex justify-between text-base">
-                          <span className="font-black text-slate-900">Grand Total Payable</span>
-                          <strong className="font-black text-emerald-700">
+                          <span className="font-bold text-slate-900">Total Payable</span>
+                          <strong className="font-bold text-emerald-700">
                             ₹{paiseToRupees(simResult.chargesPaise.totalPayablePaise).toLocaleString('en-IN')}
                           </strong>
                         </div>
@@ -1182,22 +1409,15 @@ export const DeliveryManager: React.FC = () => {
             </div>
           )}
 
-          {/* 5. MANUAL QUOTATIONS */}
+          {/* 6. MANUAL QUOTATIONS */}
           {activeSubTab === 'quotations' && (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
               <div className="border-b border-slate-100 pb-3">
-                <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                  Manual Delivery Quotations (Oversized &amp; Custom Loads)
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Quote exact delivery fees for customer requests that require custom dispatch. Customers confirm your quoted fee before checkout payment.
-                </p>
+                <h3 className="text-sm font-bold text-slate-900">Manual Quotations</h3>
               </div>
 
               {manualQuotes.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">
-                  No manual quotation requests at the moment.
-                </div>
+                <div className="py-10 text-center text-xs text-slate-400">No manual quotations</div>
               ) : (
                 <div className="space-y-3">
                   {manualQuotes.map((q) => (
@@ -1205,21 +1425,21 @@ export const DeliveryManager: React.FC = () => {
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono font-black text-[#1A56DB]">{q.quoteNumber}</span>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">
+                            <span className="font-mono font-bold text-[#1A56DB]">{q.quoteNumber}</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
                               {q.status}
                             </span>
                           </div>
-                          <p className="text-slate-700 font-bold mt-1">
+                          <p className="text-slate-700 font-semibold mt-1">
                             {q.customerName || 'Guest'} • {q.customerPhone || 'N/A'} • {q.deliveryAddress}
                           </p>
                           <p className="text-[11px] text-slate-500">
-                            {q.roadDistanceKm} km • {q.totalActualWeightKg} kg actual / {q.chargeableWeightKg} kg chargeable • {q.manualReason || 'Special dispatch'}
+                            {q.roadDistanceKm} km • {q.totalActualWeightKg} kg • {q.manualReason || 'Custom quote'}
                           </p>
                         </div>
                         <div className="text-right">
-                          <span className="text-[11px] text-slate-500 block">Order Subtotal</span>
-                          <strong className="text-sm font-black text-slate-900">
+                          <span className="text-[11px] text-slate-500 block">Subtotal</span>
+                          <strong className="text-sm font-bold text-slate-900">
                             ₹{paiseToRupees(q.subtotalPaise).toLocaleString('en-IN')}
                           </strong>
                         </div>
@@ -1229,14 +1449,14 @@ export const DeliveryManager: React.FC = () => {
                         <input
                           type="number"
                           min="0"
-                          placeholder={`Quoted Fee ₹ (Current: ${paiseToRupees(q.manualQuotedChargePaise ?? q.finalDeliveryChargePaise)})`}
+                          placeholder={`Fee ₹ (${paiseToRupees(q.manualQuotedChargePaise ?? q.finalDeliveryChargePaise)})`}
                           value={quoteAmounts[q.id] ?? ''}
                           onChange={(e) => setQuoteAmounts((p) => ({ ...p, [q.id]: e.target.value }))}
-                          className="h-9 px-3 rounded-xl bg-white border border-slate-300 font-bold w-full sm:w-48"
+                          className="h-9 px-3 rounded-xl bg-white border border-slate-300 font-semibold w-full sm:w-44"
                         />
                         <input
                           type="text"
-                          placeholder="Vehicle / dispatch note for customer..."
+                          placeholder="Delivery note"
                           value={quoteNotes[q.id] ?? ''}
                           onChange={(e) => setQuoteNotes((p) => ({ ...p, [q.id]: e.target.value }))}
                           className="h-9 px-3 rounded-xl bg-white border border-slate-300 flex-1"
@@ -1245,7 +1465,7 @@ export const DeliveryManager: React.FC = () => {
                           type="button"
                           onClick={() => handleSendManualQuote(q.id)}
                           disabled={quotingId === q.id}
-                          className="h-9 px-4 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold cursor-pointer shrink-0"
+                          className="h-9 px-4 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-semibold cursor-pointer shrink-0"
                         >
                           {quotingId === q.id ? 'Saving...' : 'Send Quote'}
                         </button>
@@ -1257,20 +1477,17 @@ export const DeliveryManager: React.FC = () => {
             </div>
           )}
 
-          {/* 6. DELIVERY ORDERS */}
+          {/* 7. DELIVERY ORDERS */}
           {activeSubTab === 'orders' && (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
               <div className="border-b border-slate-100 pb-3">
-                <h3 className="text-sm font-extrabold text-slate-900 uppercase tracking-wider">
-                  Delivery Orders &amp; Verified Shipping Snapshots ({deliveryOrders.length})
+                <h3 className="text-sm font-bold text-slate-900">
+                  Delivery Orders ({deliveryOrders.length})
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Manage dispatch status and inspect immutable vehicle, distance, weight, and charge snapshots locked at checkout.
-                </p>
               </div>
 
               {deliveryOrders.length === 0 ? (
-                <div className="py-10 text-center text-xs text-slate-400">No delivery orders recorded yet.</div>
+                <div className="py-10 text-center text-xs text-slate-400">No orders yet</div>
               ) : (
                 <div className="space-y-3">
                   {deliveryOrders.slice(0, 40).map((ord) => {
@@ -1280,21 +1497,21 @@ export const DeliveryManager: React.FC = () => {
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-mono font-black text-[#1A56DB]">#{ord.orderId}</span>
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800">
+                              <span className="font-mono font-bold text-[#1A56DB]">#{ord.orderId}</span>
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800">
                                 {ord.orderStatus}
                               </span>
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-slate-200 text-slate-700">
-                                Delivery Fee: ₹{Number(ord.deliveryFee || 0)}
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">
+                                Delivery: ₹{Number(ord.deliveryFee || 0)}
                               </span>
                             </div>
-                            <p className="font-bold text-slate-900 mt-1">
+                            <p className="font-semibold text-slate-900 mt-1">
                               {ord.customerName} ({ord.phone})
                             </p>
                             <p className="text-[11px] text-slate-500">{ord.address}</p>
                             {snap && (
-                              <p className="text-[11px] text-slate-600 mt-1 font-mono">
-                                Vehicle: {snap.selectedVehicleName || 'Auto'} • {snap.roadDistanceKm} km ({snap.distanceSource || 'road'}) • Actual: {snap.totalActualWeightKg} kg • Chargeable: {snap.chargeableWeightKg} kg
+                              <p className="text-[11px] text-slate-600 mt-1">
+                                {snap.selectedVehicleName || 'Auto'} • {snap.roadDistanceKm} km • {snap.chargeableWeightKg} kg
                               </p>
                             )}
                           </div>
@@ -1304,7 +1521,7 @@ export const DeliveryManager: React.FC = () => {
                               value={ord.orderStatus}
                               disabled={updatingOrderId === ord.orderId}
                               onChange={(e) => handleUpdateOrderStatus(ord.orderId, e.target.value)}
-                              className="h-9 px-3 rounded-xl bg-white border border-slate-300 font-bold text-slate-900 cursor-pointer"
+                              className="h-9 px-3 rounded-xl bg-white border border-slate-300 font-semibold text-slate-900 cursor-pointer"
                             >
                               <option value="Confirmed">Confirmed</option>
                               <option value="Packed">Packed</option>
@@ -1329,8 +1546,8 @@ export const DeliveryManager: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-black text-slate-900">
-                {vehicleForm.id ? 'Edit Delivery Vehicle' : 'Add Custom Delivery Vehicle'}
+              <h3 className="text-base font-bold text-slate-900">
+                {vehicleForm.id ? 'Edit Vehicle' : 'Add Vehicle'}
               </h3>
               <button
                 type="button"
@@ -1344,18 +1561,18 @@ export const DeliveryManager: React.FC = () => {
             <form onSubmit={handleSaveVehicle} className="space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Vehicle Name *</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Vehicle Name</label>
                   <input
                     type="text"
                     required
                     value={vehicleForm.name}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, name: e.target.value })}
-                    placeholder="e.g. Electric Cargo Van"
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    placeholder="Bike / Auto / Mini Truck"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Category</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Category</label>
                   <select
                     value={vehicleForm.vehicleCategory}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, vehicleCategory: e.target.value })}
@@ -1364,12 +1581,12 @@ export const DeliveryManager: React.FC = () => {
                     <option value="bike">Bike / Scooter</option>
                     <option value="auto">Auto / E-Rickshaw</option>
                     <option value="mini_truck">Mini Truck</option>
-                    <option value="custom">Custom Vehicle</option>
+                    <option value="custom">Custom</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Max Payload Weight (kg)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Max Payload (kg)</label>
                   <input
                     type="number"
                     step="0.5"
@@ -1377,59 +1594,59 @@ export const DeliveryManager: React.FC = () => {
                     required
                     value={vehicleForm.maxPayloadWeightKg}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, maxPayloadWeightKg: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Usable Cargo Volume (cm³)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Usable Cargo Volume (cm³)</label>
                   <input
                     type="number"
                     min="1"
                     required
                     value={vehicleForm.usableCargoVolumeCm3}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, usableCargoVolumeCm3: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
 
                 <div className="sm:col-span-2 grid grid-cols-3 gap-2">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Cargo Length (cm)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Length (cm)</label>
                     <input
                       type="number"
                       min="1"
                       required
                       value={vehicleForm.cargoLengthCm}
                       onChange={(e) => setVehicleForm({ ...vehicleForm, cargoLengthCm: e.target.value })}
-                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Cargo Width (cm)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Width (cm)</label>
                     <input
                       type="number"
                       min="1"
                       required
                       value={vehicleForm.cargoWidthCm}
                       onChange={(e) => setVehicleForm({ ...vehicleForm, cargoWidthCm: e.target.value })}
-                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Cargo Height (cm)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Height (cm)</label>
                     <input
                       type="number"
                       min="1"
                       required
                       value={vehicleForm.cargoHeightCm}
                       onChange={(e) => setVehicleForm({ ...vehicleForm, cargoHeightCm: e.target.value })}
-                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Base Delivery Charge (₹)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Base Charge (₹)</label>
                   <input
                     type="number"
                     min="0"
@@ -1437,11 +1654,11 @@ export const DeliveryManager: React.FC = () => {
                     required
                     value={vehicleForm.baseChargeRupees}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, baseChargeRupees: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Included Distance (km)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Included Distance (km)</label>
                   <input
                     type="number"
                     min="0"
@@ -1449,11 +1666,11 @@ export const DeliveryManager: React.FC = () => {
                     required
                     value={vehicleForm.includedDistanceKm}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, includedDistanceKm: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Additional Rate (₹/km)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Rate per km (₹)</label>
                   <input
                     type="number"
                     min="0"
@@ -1461,11 +1678,11 @@ export const DeliveryManager: React.FC = () => {
                     required
                     value={vehicleForm.additionalPerKmRupees}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, additionalPerKmRupees: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Included Weight (kg)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Included Weight (kg)</label>
                   <input
                     type="number"
                     min="0"
@@ -1473,11 +1690,11 @@ export const DeliveryManager: React.FC = () => {
                     required
                     value={vehicleForm.includedChargeableWeightKg}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, includedChargeableWeightKg: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Extra Weight Rate (₹/kg)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Extra Weight Rate (₹/kg)</label>
                   <input
                     type="number"
                     min="0"
@@ -1485,18 +1702,18 @@ export const DeliveryManager: React.FC = () => {
                     required
                     value={vehicleForm.additionalWeightPerKgRupees}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, additionalWeightPerKgRupees: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Vehicle Handling Fee (₹, optional)</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Handling Fee (₹)</label>
                   <input
                     type="number"
                     min="0"
                     step="1"
                     value={vehicleForm.vehicleHandlingChargeRupees}
                     onChange={(e) => setVehicleForm({ ...vehicleForm, vehicleHandlingChargeRupees: e.target.value })}
-                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                    className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                   />
                 </div>
               </div>
@@ -1509,18 +1726,18 @@ export const DeliveryManager: React.FC = () => {
                     onChange={(e) => setVehicleForm({ ...vehicleForm, roundTripEnabled: e.target.checked })}
                     className="w-4 h-4 accent-[#1A56DB]"
                   />
-                  <span>Enable Round-Trip Distance Pricing</span>
+                  <span>Round-Trip Pricing</span>
                 </label>
                 {vehicleForm.roundTripEnabled && (
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Round-Trip Multiplier (e.g. 2)</label>
+                    <label className="font-semibold text-slate-700 block mb-1">Round-Trip Multiplier</label>
                     <input
                       type="number"
                       step="0.1"
                       min="1"
                       value={vehicleForm.roundTripMultiplier}
                       onChange={(e) => setVehicleForm({ ...vehicleForm, roundTripMultiplier: e.target.value })}
-                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-bold"
+                      className="w-full h-9 px-3 rounded-xl bg-slate-50 border border-slate-200 font-semibold"
                     />
                   </div>
                 )}
@@ -1533,7 +1750,7 @@ export const DeliveryManager: React.FC = () => {
                     }
                     className="w-4 h-4 accent-emerald-600"
                   />
-                  <span>I confirm actual safe payload &amp; cargo dimensions</span>
+                  <span>Confirm safe payload &amp; cargo capacity</span>
                 </label>
                 <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
                   <input
@@ -1542,7 +1759,7 @@ export const DeliveryManager: React.FC = () => {
                     onChange={(e) => setVehicleForm({ ...vehicleForm, isActive: e.target.checked })}
                     className="w-4 h-4 accent-[#1A56DB]"
                   />
-                  <span>Vehicle Active</span>
+                  <span>Active</span>
                 </label>
               </div>
 
@@ -1550,14 +1767,14 @@ export const DeliveryManager: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setVehicleModalOpen(false)}
-                  className="h-9 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold cursor-pointer"
+                  className="h-9 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={savingVehicle}
-                  className="h-9 px-5 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-semibold cursor-pointer"
                 >
                   {savingVehicle ? 'Saving...' : 'Save Vehicle'}
                 </button>

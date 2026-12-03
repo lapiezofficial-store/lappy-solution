@@ -271,7 +271,7 @@ export default function StaffAttendanceRegister() {
             type="button"
             onClick={handleMarkAllPresent}
             disabled={loading || stats.notMarkedCount === 0}
-            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-40"
+            className="px-4 py-2 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-40"
           >
             <UserCheck className="w-3.5 h-3.5" />
             <span>Mark All Present</span>

@@ -34,7 +34,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const inCartQty = cartItem ? cartItem.quantity : 0;
 
   const savings = product.mrp > product.price ? product.mrp - product.price : 0;
-  const ratingValue = (product.rating || 4.4).toFixed(1);
+  const ratingValue = product.rating && Number(product.rating) > 0 ? Number(product.rating).toFixed(1) : null;
 
   const handleWhatsAppInquiry = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -113,10 +113,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 truncate">
             {product.brand}
           </span>
-          <span className="bg-[#15803D] text-white text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 flex-shrink-0">
-            <span>{ratingValue}</span>
-            <Star className="w-2.5 h-2.5 fill-white" />
-          </span>
+          {ratingValue && (
+            <span className="bg-[#15803D] text-white text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 flex-shrink-0">
+              <span>{ratingValue}</span>
+              <Star className="w-2.5 h-2.5 fill-white" />
+            </span>
+          )}
         </div>
 
         {/* Product Title (Clean 2-line clamp with stable min-height) */}

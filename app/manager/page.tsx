@@ -457,14 +457,11 @@ export default function MainManagerPortalPage() {
                 <ShieldCheck className="w-6 h-6 text-[#1A56DB]" />
               </div>
               <div>
-                <span className="text-[10px] font-black uppercase tracking-widest bg-blue-50 text-[#1A56DB] border border-blue-200 px-2 py-0.5 rounded-full">
-                  Operations HQ
-                </span>
-                <h1 className="text-xl font-black tracking-tight text-slate-900 mt-1">Main Manager Command Center</h1>
+                <h1 className="text-xl font-black tracking-tight text-slate-900">Manager Portal</h1>
               </div>
             </div>
-            <p className="text-xs text-slate-500 mt-2.5">
-              Staff management, rider approval, payment verification, orders, attendance &amp; warranty control — lightweight and fast.
+            <p className="text-xs text-slate-500 mt-2">
+              Manage staff, riders, orders, attendance, and warranty tickets.
             </p>
           </div>
 
@@ -571,7 +568,7 @@ export default function MainManagerPortalPage() {
                 disabled={isLoggingIn}
                 className="w-full h-11 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-black text-sm shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
-                {isLoggingIn ? 'Signing in...' : 'Open Manager Command Center'}
+                {isLoggingIn ? 'Signing in...' : 'Sign In'}
               </button>
             </form>
 
@@ -591,19 +588,19 @@ export default function MainManagerPortalPage() {
 
   return (
     <PortalSidebarShell
-      brandTitle="LAPIEZ OPERATIONS HQ"
-      brandSubtitle={`${managerName} • Staff, Attendance, Riders, Orders & Delivery Control`}
+      brandTitle="Manager Portal"
+      brandSubtitle={managerName}
       badgeText={managerCode}
       activeNavId={activeTab}
       onSelectNav={(id) => setActiveTab(id as ManagerTab)}
       navItems={[
-        { id: 'overview', label: 'Command Overview', subtitle: 'KPIs & quick actions', icon: LayoutDashboard },
-        { id: 'orders', label: 'Orders & Payments', subtitle: 'UTR verification & dispatch', icon: CreditCard, badge: pendingPaymentOrders.length || undefined },
-        { id: 'staff', label: 'Staff & Attendance', subtitle: 'Roster & daily log', icon: Users, badge: staffSummary.length || undefined },
-        { id: 'riders', label: 'Riders & Approvals', subtitle: 'Applications & fleet', icon: Bike, badge: pendingRiders.length || undefined },
-        { id: 'fleetops', label: 'Fleet-Ops Map', subtitle: 'Live dispatch board', icon: ClipboardList },
-        { id: 'warranty', label: 'Warranty & RMA', subtitle: 'Repair tickets', icon: Wrench, badge: warrantyStats.pending || undefined },
-        { id: 'inventory', label: 'Stock & Leads', subtitle: 'Inventory & customer leads', icon: Boxes, badge: newLeadsCount || undefined },
+        { id: 'overview', label: 'Overview', subtitle: 'Summary and quick links', icon: LayoutDashboard },
+        { id: 'orders', label: 'Orders', subtitle: 'Payments & dispatch', icon: CreditCard, badge: pendingPaymentOrders.length || undefined },
+        { id: 'staff', label: 'Staff & Attendance', subtitle: 'Roster & attendance', icon: Users, badge: staffSummary.length || undefined },
+        { id: 'riders', label: 'Riders', subtitle: 'Approvals & fleet', icon: Bike, badge: pendingRiders.length || undefined },
+        { id: 'fleetops', label: 'Delivery Dispatch', subtitle: 'Dispatch board', icon: ClipboardList },
+        { id: 'warranty', label: 'Warranty', subtitle: 'Repair tickets', icon: Wrench, badge: warrantyStats.pending || undefined },
+        { id: 'inventory', label: 'Inventory & Leads', subtitle: 'Stock & inquiries', icon: Boxes, badge: newLeadsCount || undefined },
       ]}
       headerActions={
         <>

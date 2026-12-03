@@ -427,14 +427,15 @@ export default function ProductDetailPage() {
                 <SoldByStoreBadge product={product} />
               </div>
 
-              {/* Reviews Star Rating */}
-              <div className="flex items-center gap-2 pb-2 border-b border-gray-100">
-                <div className="bg-[#15803D] text-white text-[11px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1">
-                  <span>{(product.rating || 4.4).toFixed(1)}</span>
-                  <Star className="w-3 h-3 fill-white" />
+              {Number(product.rating) > 0 && Number(product.reviewsCount) > 0 && (
+                <div className="flex items-center gap-2 pb-2 border-b border-gray-100">
+                  <div className="bg-[#15803D] text-white text-[11px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1">
+                    <span>{Number(product.rating).toFixed(1)}</span>
+                    <Star className="w-3 h-3 fill-white" />
+                  </div>
+                  <span className="text-xs text-gray-500">({product.reviewsCount} reviews)</span>
                 </div>
-                <span className="text-xs text-gray-500">({product.reviewsCount || 42} verified ratings & reviews)</span>
-              </div>
+              )}
 
               {/* Pricing Block */}
               <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-gray-200 space-y-1">
@@ -464,7 +465,7 @@ export default function ProductDetailPage() {
                   </p>
                 )}
                 <p className="text-[11px] text-gray-500 pt-0.5">
-                  Inclusive of 18% GST + Official Tax Invoice for business ITC claim.
+                  Inclusive of all taxes
                 </p>
               </div>
 

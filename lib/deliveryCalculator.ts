@@ -1,4 +1,4 @@
-export type DeliveryPricingModel = 'base_per_km' | 'slabs';
+export type DeliveryPricingModel = 'base_per_km' | 'slabs' | 'fixed';
 
 export interface DeliverySlab {
   id: string;
@@ -167,7 +167,11 @@ export function computeDeliveryFeeFromSettings(
   const distanceKm = Math.max(0, Math.round((Number(distanceKmRaw) || 0) * 100) / 100);
   const subtotal = Math.max(0, Number(subtotalRaw) || 0);
   const pricingModel: DeliveryPricingModel =
-    settings.pricingModel === 'slabs' ? 'slabs' : 'base_per_km';
+    settings.pricingModel === 'slabs'
+      ? 'slabs'
+      : settings.pricingModel === 'fixed'
+      ? 'fixed'
+      : 'base_per_km';
   const cfg = settings.basePerKmConfig || DEFAULT_BASE_PER_KM_CONFIG;
 
   const sortedSlabs = [...settings.slabs].sort(
@@ -202,7 +206,28 @@ export function computeDeliveryFeeFromSettings(
     };
   }
 
-  // 3. Model A: Base Fare + Per Km Rate
+  // 2b. Fixed Charge mode
+  if (pricingModel === 'fixed') {
+    const fixedFee = Math.max(0, Number(cfg.baseCharge) || 0);
+    return {
+      available: true,
+      fee: fixedFee,
+      isFree: fixedFee === 0,
+      pricingModel: 'fixed',
+      distanceKm,
+      breakdown: fixedFee === 0 ? 'Free Delivery' : `Fixed Charge: ₹${fixedFee}`,
+      slab: {
+        id: 'fixed-charge',
+        name: 'Fixed Charge',
+        minKm: 0,
+        maxKm: 999,
+        price: fixedFee,
+        estimatedTime: 'Standard Delivery',
+      },
+    };
+  }
+
+  // 3. Per Kilometre mode
   if (pricingModel === 'base_per_km') {
     const baseKm = Math.max(0, Number(cfg.baseKm) || 0);
     const baseCharge = Math.max(0, Number(cfg.baseCharge) || 0);

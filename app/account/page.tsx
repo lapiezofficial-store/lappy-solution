@@ -405,7 +405,7 @@ function AccountContent() {
       case 'wishlist': return `My Wishlist (${wishlistProducts.length})`;
       case 'gst': return 'PAN Card & GST Invoicing';
       case 'payments': return 'Saved UPI & Payment Methods';
-      case 'support': return '24x7 Help Center & Warranty Desk';
+      case 'support': return 'Help & Warranty';
     }
   };
 
@@ -675,7 +675,7 @@ function AccountContent() {
                 >
                   <div className="flex items-center gap-2">
                     <HelpCircle className="w-3.5 h-3.5 text-[#15803D]" />
-                    <span>24x7 Help & Warranty Desk</span>
+                    <span>Help &amp; Warranty</span>
                   </div>
                   <ChevronRight className="w-3.5 h-3.5 text-gray-400" />
                 </button>
@@ -856,7 +856,7 @@ function AccountContent() {
                                     </h4>
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                                       <p className="text-[11px] text-gray-500">
-                                        Qty: <strong className="text-gray-800">{item.quantity}</strong> • 18% GST Invoiced
+                                        Qty: <strong className="text-gray-800">{item.quantity}</strong>
                                       </p>
                                       {item.serialNumber && (
                                         <span className="inline-flex items-center gap-1 text-[10.5px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
@@ -1436,8 +1436,8 @@ function AccountContent() {
                           <span className="font-bold text-emerald-600 uppercase text-[11px]">FREE (Garhwa)</span>
                         </div>
                         <div className="flex justify-between text-gray-600">
-                          <span>GST Tax Invoice</span>
-                          <span className="font-bold text-blue-600">100% ITC Eligible</span>
+                          <span>Tax Invoice</span>
+                          <span className="font-bold text-blue-600">GST Eligible</span>
                         </div>
 
                         <div className="pt-3 border-t border-gray-200 flex justify-between items-center text-sm sm:text-base">
@@ -1893,10 +1893,10 @@ function AccountContent() {
               <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 shadow-2xs space-y-6">
                 <div>
                   <h3 className="font-extrabold text-base text-[#111827]">
-                    PAN Card & 18% GST Business Invoicing
+                    PAN &amp; GST Invoicing
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Save your GSTIN number to claim 18% Input Tax Credit (ITC) on commercial laptop and CCTV purchases.
+                    Save your GSTIN to include business billing details on your tax invoice.
                   </p>
                 </div>
 
@@ -2022,10 +2022,10 @@ function AccountContent() {
               <div className="bg-white border border-[#E5E7EB] rounded-2xl p-5 sm:p-6 shadow-2xs space-y-6">
                 <div>
                   <h3 className="font-extrabold text-base text-[#111827]">
-                    24x7 Customer Care & Garhwa Showroom Warranty Desk
+                    Help &amp; Warranty
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Speak directly with hardware engineers on Chiniya Road, Garhwa for warranty claims and diagnostics.
+                    Contact Lapiez Showroom Garhwa for warranty claims and order support.
                   </p>
                 </div>
 

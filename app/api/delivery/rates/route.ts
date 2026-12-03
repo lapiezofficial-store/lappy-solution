@@ -59,7 +59,12 @@ export async function POST(req: NextRequest) {
       }));
     }
     if (body && body.pricingModel !== undefined) {
-      body.pricingModel = body.pricingModel === 'slabs' ? 'slabs' : 'base_per_km';
+      body.pricingModel =
+        body.pricingModel === 'slabs'
+          ? 'slabs'
+          : body.pricingModel === 'fixed'
+          ? 'fixed'
+          : 'base_per_km';
     }
     if (body && body.basePerKmConfig && typeof body.basePerKmConfig === 'object') {
       body.basePerKmConfig = {

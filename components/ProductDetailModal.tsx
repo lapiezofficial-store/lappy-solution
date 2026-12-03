@@ -190,14 +190,16 @@ export const ProductDetailModal: React.FC = () => {
                 <SoldByStoreBadge product={selectedProduct} />
               </div>
 
-              <div className="flex items-center gap-2 mt-2">
-                <div className="flex items-center text-amber-500">
-                  <Star className="w-4 h-4 fill-amber-400" />
-                  <span className="ml-1 text-xs font-bold text-slate-700">{Number(selectedProduct.rating || 4.8).toFixed(1)}</span>
+              {Number(selectedProduct.rating) > 0 && Number(selectedProduct.reviewsCount) > 0 && (
+                <div className="flex items-center gap-2 mt-2">
+                  <div className="flex items-center text-amber-500">
+                    <Star className="w-4 h-4 fill-amber-400" />
+                    <span className="ml-1 text-xs font-bold text-slate-700">{Number(selectedProduct.rating).toFixed(1)}</span>
+                  </div>
+                  <span className="text-slate-300">•</span>
+                  <span className="text-xs text-slate-500">{selectedProduct.reviewsCount} Reviews</span>
                 </div>
-                <span className="text-slate-300">•</span>
-                <span className="text-xs text-slate-500">{selectedProduct.reviewsCount || 18} Verified Local Reviews</span>
-              </div>
+              )}
             </div>
 
             {/* Price */}

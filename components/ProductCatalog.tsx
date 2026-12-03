@@ -111,11 +111,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   const [showAllBrands, setShowAllBrands] = useState<boolean>(false);
 
   const sortOptions = [
-    { id: 'featured', label: 'Featured Deals', desc: 'Curated & Trending at Showroom' },
-    { id: 'price-asc', label: 'Price: Low to High', desc: 'Budget & Affordable First' },
-    { id: 'price-desc', label: 'Price: High to Low', desc: 'Premium Laptops & Rigs First' },
-    { id: 'rating', label: 'Top Customer Rating', desc: 'Highest Rated by Buyers' },
-    { id: 'discount', label: 'Biggest Discount', desc: 'Maximum % Savings (Up to 70% Off)' },
+    { id: 'featured', label: 'Featured', desc: 'Popular items' },
+    { id: 'price-asc', label: 'Price: Low to High', desc: 'Lowest price first' },
+    { id: 'price-desc', label: 'Price: High to Low', desc: 'Highest price first' },
+    { id: 'rating', label: 'Top Rated', desc: 'Highest customer rating' },
+    { id: 'discount', label: 'Highest Discount', desc: 'Best discount' },
   ] as const;
 
   const currentSortLabel = sortOptions.find(o => o.id === sortBy)?.label || 'Featured Deals';

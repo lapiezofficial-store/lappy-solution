@@ -248,10 +248,10 @@ export default function CheckoutPage() {
   const currentDeliveryFee = isPickupOrder
     ? 0
     : smartQuote
-    ? smartQuote.chargesRupees.finalDeliveryCharge
-    : typeof deliveryFee === 'number'
-    ? deliveryFee
-    : 0;
+      ? smartQuote.chargesRupees.finalDeliveryCharge
+      : typeof deliveryFee === 'number'
+        ? deliveryFee
+        : 0;
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const finalTotal = Math.max(0, subtotal - (couponDiscount || 0) + currentDeliveryFee);
 
@@ -286,7 +286,7 @@ export default function CheckoutPage() {
           });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       cancelled = true;
@@ -318,7 +318,7 @@ export default function CheckoutPage() {
             handleFinalOrderSubmit(true, data.verifiedUtr);
           }
         }
-      } catch {}
+      } catch { }
     }, 4000);
 
     return () => clearInterval(timer);
@@ -464,8 +464,7 @@ export default function CheckoutPage() {
           showToast('Special cargo load detected — request a manual delivery quotation below.');
         } else {
           showToast(
-            `✓ ${data.roadDistanceKm} km • ${data.selectedVehicle?.name || 'Auto'} • Delivery: ${
-              data.chargesRupees.finalDeliveryCharge === 0 ? 'FREE' : `₹${data.chargesRupees.finalDeliveryCharge}`
+            `✓ ${data.roadDistanceKm} km • ${data.selectedVehicle?.name || 'Auto'} • Delivery: ${data.chargesRupees.finalDeliveryCharge === 0 ? 'FREE' : `₹${data.chargesRupees.finalDeliveryCharge}`
             }`
           );
         }
@@ -569,16 +568,16 @@ export default function CheckoutPage() {
         setSmartQuote((prev) =>
           prev
             ? {
-                ...prev,
-                status: q.status,
-                adminNotes: q.adminNotes,
-                expiresAt: q.expiresAt,
-                chargesRupees: {
-                  ...prev.chargesRupees,
-                  finalDeliveryCharge: finalFeeRupees,
-                  totalPayable: subtotalRupees + finalFeeRupees,
-                },
-              }
+              ...prev,
+              status: q.status,
+              adminNotes: q.adminNotes,
+              expiresAt: q.expiresAt,
+              chargesRupees: {
+                ...prev.chargesRupees,
+                finalDeliveryCharge: finalFeeRupees,
+                totalPayable: subtotalRupees + finalFeeRupees,
+              },
+            }
             : prev
         );
         if (q.status === 'MANUAL_QUOTED') {
@@ -821,11 +820,11 @@ export default function CheckoutPage() {
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `🌐 *Admin Panel:* https://www.lapiez.com/admin\n` +
           `✅ Please confirm and dispatch this order.`;
-        
+
         const waUrl = `https://wa.me/919471152304?text=${encodeURIComponent(waMessage)}`;
         try {
           window.open(waUrl, '_blank', 'noopener,noreferrer');
-        } catch (e) {}
+        } catch (e) { }
       } catch (waErr) {
         console.warn('WhatsApp auto dispatch note:', waErr);
       }
@@ -866,7 +865,7 @@ export default function CheckoutPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-200">
           <div>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Express Checkout
+              Checkout
             </h1>
           </div>
 
@@ -893,10 +892,10 @@ export default function CheckoutPage() {
                 <div className="flex flex-col items-center text-center cursor-pointer" onClick={() => { if (step > s.num) setStep(s.num); }}>
                   <div
                     className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-bold text-xs sm:text-sm mb-1.5 transition-all ${isCurrent
-                        ? 'bg-blue-600 text-white ring-4 ring-blue-100 shadow-md'
-                        : isCompleted
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'bg-slate-200 text-slate-500'
+                      ? 'bg-blue-600 text-white ring-4 ring-blue-100 shadow-md'
+                      : isCompleted
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-slate-200 text-slate-500'
                       }`}
                   >
                     {isCompleted ? <Check className="w-4 h-4 stroke-[3]" /> : s.num}
@@ -1039,8 +1038,8 @@ export default function CheckoutPage() {
                         type="button"
                         onClick={() => setDeliveryType('delivery')}
                         className={`p-4 rounded-2xl text-left border-2 transition-all flex items-start gap-3 ${deliveryType === 'delivery'
-                            ? 'border-blue-600 bg-blue-50/50 shadow-xs'
-                            : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                          ? 'border-blue-600 bg-blue-50/50 shadow-xs'
+                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
                           }`}
                       >
                         <Truck className={`w-5 h-5 flex-shrink-0 mt-0.5 ${deliveryType === 'delivery' ? 'text-blue-600' : 'text-slate-400'}`} />
@@ -1054,8 +1053,8 @@ export default function CheckoutPage() {
                         type="button"
                         onClick={() => setDeliveryType('pickup')}
                         className={`p-4 rounded-2xl text-left border-2 transition-all flex items-start gap-3 ${deliveryType === 'pickup'
-                            ? 'border-blue-600 bg-blue-50/50 shadow-xs'
-                            : 'border-slate-200 bg-slate-50 hover:border-slate-300'
+                          ? 'border-blue-600 bg-blue-50/50 shadow-xs'
+                          : 'border-slate-200 bg-slate-50 hover:border-slate-300'
                           }`}
                       >
                         <Store className={`w-5 h-5 flex-shrink-0 mt-0.5 ${deliveryType === 'pickup' ? 'text-blue-600' : 'text-slate-400'}`} />
@@ -1070,23 +1069,22 @@ export default function CheckoutPage() {
                     {deliveryType === 'delivery' ? (
                       <div className="space-y-4 pt-2">
                         {/* Smart Product-Based Delivery & Road Distance Card */}
-                        <div className={`p-3.5 rounded-2xl border text-xs space-y-2.5 ${
-                          smartQuote?.requiresManualQuotation && smartQuote.status !== 'CONFIRMED'
-                            ? 'bg-amber-50 border-amber-200 text-amber-950'
-                            : smartQuote
+                        <div className={`p-3.5 rounded-2xl border text-xs space-y-2.5 ${smartQuote?.requiresManualQuotation && smartQuote.status !== 'CONFIRMED'
+                          ? 'bg-amber-50 border-amber-200 text-amber-950'
+                          : smartQuote
                             ? 'bg-emerald-50/70 border-emerald-200 text-slate-900'
                             : 'bg-blue-50/70 border-blue-200 text-slate-900'
-                        }`}>
+                          }`}>
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div className="flex items-start gap-2">
                               <Navigation className="w-4 h-4 shrink-0 mt-0.5 text-blue-600" />
                               <div>
                                 <strong className="font-bold block text-slate-900">
-                                  Smart Delivery Charge Calculator (Road Distance &amp; Cargo Fit)
+                                  Delivery Charge
                                 </strong>
                                 <span className="text-[11px] text-slate-600">
                                   {smartQuote
-                                    ? `Road Distance: ${smartQuote.roadDistanceKm} km${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''} via ${String(smartQuote.distanceSource).toUpperCase()}${
+                                    ? `Road Distance: ${smartQuote.roadDistanceKm} km${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${
                                         smartQuote.selectedVehicle
                                           ? ` • Vehicle: ${smartQuote.selectedVehicle.name}${smartQuote.selectedVehicle.tripCount > 1 ? ` (${smartQuote.selectedVehicle.tripCount} trips)` : ''}`
                                           : ''
@@ -1097,7 +1095,7 @@ export default function CheckoutPage() {
                                           ? 'FREE'
                                           : `₹${currentDeliveryFee}`
                                       }`
-                                    : 'Pin your GPS location or enter your address to calculate road distance & delivery pricing'}
+                                    : 'Pin your location or enter your address to calculate delivery charge'}
                                 </span>
                               </div>
                             </div>
@@ -1448,8 +1446,8 @@ export default function CheckoutPage() {
                         type="button"
                         onClick={() => setPaymentMethod('upi_qr')}
                         className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'upi_qr'
-                            ? 'border-blue-600 bg-blue-50/50 shadow-sm'
-                            : 'border-slate-200 hover:border-slate-300 bg-slate-50'
+                          ? 'border-blue-600 bg-blue-50/50 shadow-sm'
+                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                           }`}
                       >
                         <div className="flex items-center justify-between mb-2">
@@ -1467,8 +1465,8 @@ export default function CheckoutPage() {
                         type="button"
                         onClick={() => setPaymentMethod('netbanking')}
                         className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'netbanking'
-                            ? 'border-blue-600 bg-blue-50/50 shadow-sm'
-                            : 'border-slate-200 hover:border-slate-300 bg-slate-50'
+                          ? 'border-blue-600 bg-blue-50/50 shadow-sm'
+                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                           }`}
                       >
                         <div className="flex items-center justify-between mb-2">
@@ -1489,8 +1487,8 @@ export default function CheckoutPage() {
                           setDeliveryType('pickup');
                         }}
                         className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'store_pickup'
-                            ? 'border-purple-600 bg-purple-50/50 shadow-sm'
-                            : 'border-slate-200 hover:border-slate-300 bg-slate-50'
+                          ? 'border-purple-600 bg-purple-50/50 shadow-sm'
+                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                           }`}
                       >
                         <div className="flex items-center justify-between mb-2">
@@ -1508,8 +1506,8 @@ export default function CheckoutPage() {
                         type="button"
                         onClick={() => setPaymentMethod('cod')}
                         className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'cod'
-                            ? 'border-amber-600 bg-amber-50/50 shadow-sm'
-                            : 'border-slate-200 hover:border-slate-300 bg-slate-50'
+                          ? 'border-amber-600 bg-amber-50/50 shadow-sm'
+                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
                           }`}
                       >
                         <div className="flex items-center justify-between mb-2">
@@ -1540,10 +1538,10 @@ export default function CheckoutPage() {
 
                       {/* Sleek Dynamic 5-Minute UPI Security Countdown Bar */}
                       <div className={`p-4 rounded-2xl border transition-all ${isTimerExpired
-                          ? 'bg-rose-50 border-rose-300 text-rose-950 shadow-xs'
-                          : paymentTimerSeconds <= 60
-                            ? 'bg-amber-50 border-amber-300 text-amber-950 shadow-xs'
-                            : 'bg-emerald-50/90 border-emerald-300 text-emerald-950 shadow-xs'
+                        ? 'bg-rose-50 border-rose-300 text-rose-950 shadow-xs'
+                        : paymentTimerSeconds <= 60
+                          ? 'bg-amber-50 border-amber-300 text-amber-950 shadow-xs'
+                          : 'bg-emerald-50/90 border-emerald-300 text-emerald-950 shadow-xs'
                         }`}>
                         {/* Top Header Row: Status on left, Clock countdown on right */}
                         <div className="flex items-center justify-between gap-3 mb-2.5">
@@ -1561,10 +1559,10 @@ export default function CheckoutPage() {
 
                           {/* Digital Timer Badge */}
                           <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full font-mono font-black text-xs sm:text-sm tracking-wider shadow-inner ${isTimerExpired
-                              ? 'bg-rose-950 text-rose-300'
-                              : paymentTimerSeconds <= 60
-                                ? 'bg-amber-950 text-amber-300 animate-pulse'
-                                : 'bg-emerald-950 text-emerald-300'
+                            ? 'bg-rose-950 text-rose-300'
+                            : paymentTimerSeconds <= 60
+                              ? 'bg-amber-950 text-amber-300 animate-pulse'
+                              : 'bg-emerald-950 text-emerald-300'
                             }`}>
                             <Clock className="w-3.5 h-3.5" />
                             <span>{formatTimer(paymentTimerSeconds)}</span>
@@ -1575,10 +1573,10 @@ export default function CheckoutPage() {
                         <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden mb-2">
                           <div
                             className={`h-full transition-all duration-1000 ease-linear rounded-full ${isTimerExpired
-                                ? 'w-0'
-                                : paymentTimerSeconds <= 60
-                                  ? 'bg-amber-500'
-                                  : 'bg-emerald-600'
+                              ? 'w-0'
+                              : paymentTimerSeconds <= 60
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-600'
                               }`}
                             style={{
                               width: `${Math.max(0, Math.min(100, (paymentTimerSeconds / 300) * 100))}%`
@@ -1726,8 +1724,8 @@ export default function CheckoutPage() {
                           value={utrNumber}
                           onChange={(e) => setUtrNumber(e.target.value.trim())}
                           className={`w-full h-11 px-3.5 rounded-xl border text-xs sm:text-sm font-mono tracking-wider focus:outline-none ${isTimerExpired
-                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                              : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                            ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                            : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
                             }`}
                         />
                       </div>
@@ -1747,7 +1745,7 @@ export default function CheckoutPage() {
                       </p>
                       <div className="flex items-center gap-2 text-emerald-700 font-bold pt-1">
                         <Check className="w-4 h-4" />
-                        <span>Free unboxing & hardware test guaranteed before payment.</span>
+                        <span>Pay by cash, UPI QR, or card when delivered to your address.</span>
                       </div>
                     </div>
                   )}
@@ -1818,7 +1816,7 @@ export default function CheckoutPage() {
                               Pickup from Showroom (Chiniya Road, Garhwa)
                             </strong>
                             <span className="text-[11px] text-slate-500">
-                              Direct counter collection with live hardware testing &amp; instant 18% GST bill.
+                              Collect at store counter with official invoice.
                             </span>
                           </div>
                         </div>
@@ -1837,8 +1835,8 @@ export default function CheckoutPage() {
                             type="button"
                             onClick={() => setPickupPaymentMode('cash')}
                             className={`p-3.5 rounded-xl border-2 text-left flex items-start gap-2.5 transition-all cursor-pointer ${pickupPaymentMode === 'cash'
-                                ? 'border-emerald-600 bg-emerald-50/80 shadow-xs ring-2 ring-emerald-200'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
+                              ? 'border-emerald-600 bg-emerald-50/80 shadow-xs ring-2 ring-emerald-200'
+                              : 'border-slate-200 bg-white hover:border-slate-300'
                               }`}
                           >
                             <Banknote className={`w-5 h-5 flex-shrink-0 mt-0.5 ${pickupPaymentMode === 'cash' ? 'text-emerald-700' : 'text-slate-400'}`} />
@@ -1852,8 +1850,8 @@ export default function CheckoutPage() {
                             type="button"
                             onClick={() => setPickupPaymentMode('online')}
                             className={`p-3.5 rounded-xl border-2 text-left flex items-start gap-2.5 transition-all cursor-pointer ${pickupPaymentMode === 'online'
-                                ? 'border-blue-600 bg-blue-50/80 shadow-xs ring-2 ring-blue-200'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
+                              ? 'border-blue-600 bg-blue-50/80 shadow-xs ring-2 ring-blue-200'
+                              : 'border-slate-200 bg-white hover:border-slate-300'
                               }`}
                           >
                             <QrCode className={`w-5 h-5 flex-shrink-0 mt-0.5 ${pickupPaymentMode === 'online' ? 'text-blue-700' : 'text-slate-400'}`} />
