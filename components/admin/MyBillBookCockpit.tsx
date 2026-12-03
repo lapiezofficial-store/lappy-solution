@@ -816,7 +816,7 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
   const reminderTemplates = {
     hindi: `प्रिय {ग्राहक_का_नाम},\n\nआपके {दुकान_का_नाम} के बकाया बिल #{बिल_नंबर} का ₹{बकाया_राशि} भुगतान शेष है। भुगतान की देय तिथि {देय_तिथि} है।\n\nकृपया नीचे दिए गए लिंक द्वारा तुरंत UPI से भुगतान करें:\nhttps://lapiez.com/pay/{बिल_नंबर}\n\nधन्यवाद,\n{दुकान_का_नाम}\nफोन: {दुकान_फोन}`,
     english: `Dear {customer_name},\n\nGreetings from {company_name}! This is a gentle reminder that an amount of ₹{due_amount} is pending against Invoice #{invoice_no} (Due: {due_date}).\n\nKindly clear the outstanding via instant UPI:\nhttps://lapiez.com/pay/{invoice_no}\n\nThank you for your business,\n{company_name}`,
-    hinglish: `Namaste {customer_name} ji,\n\nAapke {company_name} ke bill #{invoice_no} ka ₹{due_amount} payment baki hai. Kripya samay par payment clear karein.\n\nInstant UPI Payment Link:\nhttps://lapiez.com/pay/{invoice_no}\n\nDhanyawad,\n{company_name}`
+    hinglish: `Hello {customer_name},\n\nPayment of ₹{due_amount} for your {company_name} bill #{invoice_no} is currently pending. Please clear it at your earliest convenience.\n\nInstant UPI Payment Link:\nhttps://lapiez.com/pay/{invoice_no}\n\nThank you,\n{company_name}`
   };
 
   // =========================================================================
@@ -830,10 +830,10 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
   });
 
   const handleShareToCaWhatsApp = () => {
-    const text = `Namaste ${caDetails.name} Sahab,\n\nYeh ${activeCompany.legalName} ki accounting aur GST summary report hai:\n- GSTR-1 Sales Summary: ${invoices.length} invoices\n- GSTR-2B Input Tax Credit reconciliation ready\n- Trading, P&L & Balance Sheet\n- Current FY: ${currentFy}\n\nReports pack generated via Lapiez Enterprise Engine.\n\nRegards,\n${activeCompany.legalName}`;
+    const text = `Hello ${caDetails.name},\n\nHere is the accounting and GST summary report for ${activeCompany.legalName}:\n- GSTR-1 Sales Summary: ${invoices.length} invoices\n- GSTR-2B Input Tax Credit reconciliation ready\n- Trading, P&L & Balance Sheet\n- Current FY: ${currentFy}\n\nReports pack generated via Lapiez Enterprise Engine.\n\nRegards,\n${activeCompany.legalName}`;
     const cleanPhone = caDetails.phone.replace(/\D/g, '');
     window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
-    showToast('Direct WhatsApp message opened for CA Sahab!');
+    showToast('Direct WhatsApp message opened for Chartered Accountant!');
   };
 
   const handleDownloadCaAuditPack = () => {
@@ -1983,7 +1983,7 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
                         {[
                           { label: 'Print UPI Payment QR Code on Roll', state: thermalPrintQr, set: setThermalPrintQr },
                           { label: 'Print Bank Account Details', state: thermalPrintBank, set: setThermalPrintBank },
-                          { label: 'Print Customer Khata Outstanding Balance', state: thermalPrintBalance, set: setThermalPrintBalance },
+                          { label: 'Print Customer Ledger Outstanding Balance', state: thermalPrintBalance, set: setThermalPrintBalance },
                           { label: 'Print Authorized Signature Line', state: thermalPrintSignature, set: setThermalPrintSignature },
                           { label: 'Send ESC/POS Auto Paper Cut Command', state: thermalAutoCut, set: setThermalAutoCut },
                         ].map((tog, idx) => (
@@ -2079,7 +2079,7 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
 
                       {thermalPrintBalance && (
                         <div className="p-1 rounded bg-gray-100 text-center text-[9px]">
-                          Customer Khata Balance: ₹0.00 (PAID)
+                          Customer Ledger Balance: ₹0.00 (PAID)
                         </div>
                       )}
 
@@ -2811,7 +2811,7 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
               <span className="font-bold block">Summary of Rollover:</span>
               <div className="text-[11px] space-y-0.5">
                 <div>• Closing Stock Valuation carried forward</div>
-                <div>• Customer Khata outstanding balances preserved</div>
+                <div>• Customer Ledger outstanding balances preserved</div>
                 <div>• Tax ledgers reset for fresh GSTR return filing</div>
               </div>
             </div>

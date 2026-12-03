@@ -15,7 +15,7 @@ interface StoreListingSelectorProps {
 export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
   selectedStores = ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'],
   onChange,
-  label = 'Store Listing Locations (Kon-kon se store pe listed hai)',
+  label = 'Store Listing Locations (Active Showrooms)',
   helperText = 'Select which Lapiez showroom or regional hubs have this product listed and in-stock.'
 }) => {
   const { stores } = useStore();

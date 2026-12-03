@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
     const canHandleWarranty = body?.canHandleWarranty !== false;
 
     if (!name || !password) {
-      return NextResponse.json({ error: 'Staff Member Name aur Password/PIN dalna zaroori hai!' }, { status: 400 });
+      return NextResponse.json({ error: 'Staff Member Name and Password/PIN are required!' }, { status: 400 });
     }
 
     const customCode = body?.customStaffCode ? String(body.customStaffCode).trim().toUpperCase() : '';
@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         success: true,
         isUpdate: true,
-        message: `Staff '${updated.name}' (${updated.staffCode}) ka Password & Account update ho gaya!`,
+        message: `Password & account updated for staff '${updated.name}' (${updated.staffCode})!`,
         staff: updated,
       });
     }
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!created) {
-      throw new Error('Staff ID generate nahi ho paya. Kripya punah prayas karein.');
+      throw new Error('Could not generate Staff ID. Please try again.');
     }
 
     await saveVaultEntries({ staffPasswords: { [created.id]: password } }).catch(() => {});

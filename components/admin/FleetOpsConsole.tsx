@@ -185,7 +185,7 @@ export const FleetOpsConsole: React.FC<{ usePlainFetch?: boolean }> = ({ usePlai
   const handleDispatch = async (orderId: string, autoAssign: boolean) => {
     const chosenRiderId = riderSelections[orderId];
     if (!autoAssign && !chosenRiderId) {
-      setBanner({ type: 'err', text: 'Pehle Rider select karein ya Auto-Dispatch button dabayein.' });
+      setBanner({ type: 'err', text: 'Please select a rider first or click Auto-Dispatch.' });
       return;
     }
     setBusyId(orderId);
@@ -206,7 +206,7 @@ export const FleetOpsConsole: React.FC<{ usePlainFetch?: boolean }> = ({ usePlai
         });
         await loadBoard(true);
       } else {
-        setBanner({ type: 'err', text: data.error || 'Dispatch fail hua.' });
+        setBanner({ type: 'err', text: data.error || 'Dispatch failed.' });
       }
     } catch {
       setBanner({ type: 'err', text: 'Network error during dispatch.' });
@@ -232,7 +232,7 @@ export const FleetOpsConsole: React.FC<{ usePlainFetch?: boolean }> = ({ usePlai
         setBanner({ type: 'ok', text: `Order #${orderId} moved to ${nextStatus}.` });
         await loadBoard(true);
       } else {
-        setBanner({ type: 'err', text: data.error || 'Stage update fail hua.' });
+        setBanner({ type: 'err', text: data.error || 'Stage update failed.' });
       }
     } catch {
       setBanner({ type: 'err', text: 'Network error updating order stage.' });
@@ -451,7 +451,7 @@ export const FleetOpsConsole: React.FC<{ usePlainFetch?: boolean }> = ({ usePlai
             {activeQueue.length === 0 ? (
               <div className="py-10 text-center text-slate-400 text-xs">
                 <CheckCircle2 className="w-7 h-7 mx-auto mb-1.5 text-emerald-500 opacity-70" />
-                Abhi koi pending delivery queue me nahi hai.
+                No pending deliveries in queue right now.
               </div>
             ) : (
               <div className="space-y-2.5">

@@ -110,13 +110,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
   } catch (error: any) {
     if (error.message === 'ALREADY_TAKEN') {
-      return NextResponse.json({ error: 'Ye order kisi aur rider ne pehle hi accept kar liya!' }, { status: 409 });
+      return NextResponse.json({ error: 'This order has already been accepted by another rider.' }, { status: 409 });
     }
     if (error.message === 'RIDER_BLOCKED') {
-      return NextResponse.json({ error: 'Account blocked hai.' }, { status: 403 });
+      return NextResponse.json({ error: 'Rider account is blocked.' }, { status: 403 });
     }
     if (error.message === 'ORDER_NOT_FOUND') {
-      return NextResponse.json({ error: 'Order nahi mila' }, { status: 404 });
+      return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
     }
     console.error('Accept order error:', error);
     return NextResponse.json({ error: 'Failed to accept order: ' + error.message }, { status: 500 });

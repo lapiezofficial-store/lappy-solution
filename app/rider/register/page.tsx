@@ -40,15 +40,15 @@ export default function RiderRegisterPage() {
     const cleanPhone = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
 
     if (!trimmedName) {
-      setError('Kripya apna pura naam bharein.');
+      setError('Please enter your full name.');
       return;
     }
     if (cleanPhone.length !== 10) {
-      setError('Kripya sahi 10-digit mobile number dalein (e.g. 8789320345).');
+      setError('Please enter a valid 10-digit mobile number (e.g. 8789320345).');
       return;
     }
     if (!form.password || form.password.trim().length < 4) {
-      setError('Password kam se kam 4 characters ka hona chahiye.');
+      setError('Password must be at least 4 characters long.');
       return;
     }
 
@@ -74,13 +74,13 @@ export default function RiderRegisterPage() {
           } catch { }
         }
       } else {
-        setError(data.error || 'Registration fail hua. Kripya check karein.');
+        setError(data.error || 'Registration failed. Please check your details.');
         if (data.alreadyRegistered) {
           setIsAlreadyRegistered(true);
         }
       }
     } catch (err: any) {
-      setError('Connection error: ' + (err.message || 'Server se connect nahi ho paya.'));
+      setError('Connection error: ' + (err.message || 'Unable to connect to the server.'));
     } finally {
       setLoading(false);
     }
@@ -147,7 +147,7 @@ export default function RiderRegisterPage() {
                 {registeredRider.approvalStatus === 'APPROVED' ? (
                   <>Welcome to Lapiez Delivery Fleet, <strong>{registeredRider.name}</strong></>
                 ) : (
-                  <>Showroom Staff ya Admin verify aur approve karenge, jiske baad aap login kar sakenge.</>
+                  <>Showroom Staff or Admin will verify and approve your application before you can log in.</>
                 )}
               </p>
             </div>
@@ -155,7 +155,7 @@ export default function RiderRegisterPage() {
             {/* Rider ID Display Box */}
             <div className="bg-slate-50 p-5 rounded-2xl border border-slate-200 text-center relative">
               <span className="text-[11px] text-slate-500 font-bold uppercase tracking-wider block">
-                Aapki Official Rider ID Hai:
+                Your Official Rider ID:
               </span>
               <div className="flex items-center justify-center gap-2 mt-1.5">
                 <span className="text-3xl font-mono font-black text-[#1A56DB] tracking-wide">
@@ -171,7 +171,7 @@ export default function RiderRegisterPage() {
                 </button>
               </div>
               <p className="text-[11px] text-slate-500 mt-2 font-medium">
-                Login ke waqt is Rider ID ya registered phone number ({registeredRider.phone}) ka upyog karein.
+                Use this Rider ID or your registered mobile number ({registeredRider.phone}) to sign in.
               </p>
             </div>
 
@@ -183,9 +183,9 @@ export default function RiderRegisterPage() {
                   <span>Next Step: Showroom Verification</span>
                 </div>
                 <p className="text-amber-800 text-[11px] leading-relaxed">
-                  1. Aapki details Lapiez Showroom Staff Panel aur Admin Portal me review ke liye bhej di gayi hain.
+                  1. Your details have been sent to the Lapiez Showroom Staff &amp; Admin Portal for review.
                   <br />
-                  2. Showroom counter se approve hote hi aap Rider Console me login karke deliveries start kar sakenge.
+                  2. Once approved by the showroom counter, you can sign in to the Rider Console and start delivering.
                 </p>
               </div>
             )}
@@ -225,7 +225,7 @@ export default function RiderRegisterPage() {
               ) : (
                 <a
                   href={`https://wa.me/919608828288?text=${encodeURIComponent(
-                    `Hello Lapiez Showroom Team, maine naya Rider account create kiya hai.\nName: ${registeredRider.name}\nRider ID: ${registeredRider.riderCode}\nPhone: ${registeredRider.phone}\nVehicle: ${registeredRider.vehicleType} (${registeredRider.vehicleNumber || 'Bike'})\n\nKripya mera rider account verify aur approve karein.`
+                    `Hello Lapiez Showroom Team, I have created a new Rider account.\nName: ${registeredRider.name}\nRider ID: ${registeredRider.riderCode}\nPhone: ${registeredRider.phone}\nVehicle: ${registeredRider.vehicleType} (${registeredRider.vehicleNumber || 'Bike'})\n\nPlease verify and approve my rider account.`
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -278,7 +278,7 @@ export default function RiderRegisterPage() {
                       href="/rider/login"
                       className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold px-3 py-1.5 rounded-xl text-xs transition-colors"
                     >
-                      <span>Sidhe Login Karein</span>
+                      <span>Sign In Directly</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   )}
@@ -290,7 +290,7 @@ export default function RiderRegisterPage() {
               {/* Full Name */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Full Name (Pura Naam) *
+                  Full Name *
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -440,9 +440,9 @@ export default function RiderRegisterPage() {
             {/* Bottom Links */}
             <div className="pt-2 border-t border-slate-100 text-center space-y-2">
               <p className="text-xs text-slate-500">
-                Pehle se rider account hai?{' '}
+                Already have a rider account?{' '}
                 <Link href="/rider/login" className="text-[#1A56DB] font-extrabold hover:underline">
-                  Login Karein &rarr;
+                  Sign In &rarr;
                 </Link>
               </p>
 

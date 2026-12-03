@@ -254,7 +254,7 @@ export default function StaffPage() {
         );
         setMyAttendanceRecords(mine);
       } else {
-        showToast('Attendance log load nahi ho saka.');
+        showToast('Failed to load attendance log.');
       }
     } catch {
       showToast('Network error loading attendance log.');
@@ -338,7 +338,7 @@ export default function StaffPage() {
           const newOrders = fetchedOrders.filter((o) => !knownOrderIdsRef.current.has(o.orderId));
           if (newOrders.length > 0) {
             playNewOrderChime();
-            showToast(`🔔 Naya Order Aaya! #${newOrders[0].orderId} (${newOrders[0].customerName})`);
+            showToast(`🔔 New Order Received! #${newOrders[0].orderId} (${newOrders[0].customerName})`);
           }
         }
         fetchedOrders.forEach((o) => knownOrderIdsRef.current.add(o.orderId));
@@ -451,12 +451,12 @@ export default function StaffPage() {
             riderId: rider.id,
             activityType: 'RIDER_APPROVED',
             title: 'Rider Approved by Showroom Staff',
-            description: `Rider ${rider.name} (${rider.riderCode}) ko Staff '${currentStaffName}' dwara verify & approve kar diya gaya. Account activate ho chuka hai.`,
+            description: `Rider ${rider.name} (${rider.riderCode}) was verified and approved by staff '${currentStaffName}'. Account is now active.`,
             locationText: 'Lapiez Showroom, Chiniya Road, Garhwa',
           }),
         }).catch(() => {});
 
-        showToast(`✅ Rider ${rider.name} approved! Ab rider console me login kar sakte hain.`);
+        showToast(`✅ Rider ${rider.name} approved! They can now log in to the Rider Console.`);
         await fetchFleetData(true);
       } else {
         const d = await res.json().catch(() => ({}));
@@ -471,7 +471,7 @@ export default function StaffPage() {
 
   // Reject Rider Application
   const handleRejectRider = async (rider: StaffRider) => {
-    const reason = prompt(`Kripya '${rider.name}' ke rejection ka karan dalein:`, 'Document verify nahi ho paya.');
+    const reason = prompt(`Please enter rejection reason for '${rider.name}':`, 'Document could not be verified.');
     if (!reason) return;
 
     try {
@@ -508,11 +508,11 @@ export default function StaffPage() {
       });
 
       if (res.ok) {
-        showToast(`Order #${orderId} rider ko successfully dispatch ho gaya!`);
+        showToast(`Order #${orderId} dispatched to rider successfully!`);
         await Promise.all([fetchStaffOrders(true), fetchFleetData(true)]);
       } else {
         const d = await res.json().catch(() => ({}));
-        showToast(d.error || 'Order dispatch nahi ho paya.');
+        showToast(d.error || 'Could not dispatch order.');
       }
     } catch {
       showToast('Error dispatching order.');
@@ -529,7 +529,7 @@ export default function StaffPage() {
 
     if (loginMode === 'credentials') {
       if (!staffIdentifier.trim() || !staffPassword) {
-        setAuthError('Staff ID/Phone aur Password dono dalein.');
+        setAuthError('Please enter both Staff ID/Phone and Password.');
         return;
       }
       if (staffPassword.length > 128) {
@@ -537,7 +537,7 @@ export default function StaffPage() {
         return;
       }
     } else if (!staffPin || staffPin.length > 128) {
-      setAuthError('Valid Counter PIN dalein.');
+      setAuthError('Please enter a valid Counter PIN.');
       return;
     }
 
@@ -826,7 +826,7 @@ export default function StaffPage() {
                     <input
                       type="password"
                       required
-                      placeholder="Apna password dalein"
+                      placeholder="Enter your password"
                       value={staffPassword}
                       onChange={(e) => setStaffPassword(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100"
@@ -1228,7 +1228,7 @@ export default function StaffPage() {
                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
                 <h4 className="text-sm font-bold text-slate-800">All Rider Applications Verified</h4>
                 <p className="text-xs text-slate-500">
-                  Naye delivery partner register hote hi verification ke liye yahan dikhenge.
+                  New delivery partners will appear here for verification as soon as they register.
                 </p>
               </div>
             ) : (
@@ -1298,7 +1298,7 @@ export default function StaffPage() {
 
                         <div className="grid grid-cols-2 gap-2">
                           <a
-                            href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(`Namaste ${r.name} ji, Lapiez Showroom se aapki Rider application mil gayi hai.`)}`}
+                            href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(`Hello ${r.name}, Lapiez Showroom has received your Rider application.`)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1 transition-colors"
@@ -1341,7 +1341,7 @@ export default function StaffPage() {
               <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-2 shadow-2xs">
                 <Bike className="w-10 h-10 text-slate-400 mx-auto" />
                 <h4 className="text-sm font-bold text-slate-800">No Approved Riders Yet</h4>
-                <p className="text-xs text-slate-500">Riders approve hone ke baad yahan live track honge.</p>
+                <p className="text-xs text-slate-500">Approved riders will appear on live tracking here.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1460,7 +1460,7 @@ export default function StaffPage() {
                                   onClick={() => {
                                     const oid = orderToDispatchMap[rider.id];
                                     if (oid) handleDispatchOrderToRider(oid, rider.id);
-                                    else showToast('Pehle order select karein.');
+                                    else showToast('Please select an order first.');
                                   }}
                                   disabled={isAssigning}
                                   className="h-8 px-2.5 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[11px] font-bold shrink-0 transition-colors cursor-pointer disabled:opacity-50"
@@ -1552,8 +1552,8 @@ export default function StaffPage() {
             {displayedFleetActivities.length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500">
                 {selectedFleetRiderId !== 'ALL'
-                  ? 'Is rider ke liye abhi koi activity record nahi hai.'
-                  : 'Koi activity records nahi hain abhi tak.'}
+                  ? 'No activity records for this rider yet.'
+                  : 'No activity records yet.'}
               </div>
             ) : (
               <div className="space-y-2.5 max-h-96 overflow-y-auto pr-1">
@@ -1756,7 +1756,7 @@ export default function StaffPage() {
             ) : displayedOrders.length === 0 ? (
               <div className="bg-white p-12 rounded-2xl border border-slate-200 text-center text-slate-400 space-y-2">
                 <Package className="w-10 h-10 mx-auto text-slate-300" />
-                <p className="text-sm font-bold text-slate-700">Koi matching order nahi hai</p>
+                <p className="text-sm font-bold text-slate-700">No matching orders found</p>
               </div>
             ) : (
               displayedOrders.map((order) => {
@@ -2176,7 +2176,7 @@ export default function StaffPage() {
                 <div className="py-8 text-center text-xs text-slate-400">Loading attendance records...</div>
               ) : myAttendanceRecords.length === 0 ? (
                 <div className="py-8 text-center text-xs text-slate-400">
-                  Is month ke liye koi attendance records nahi hain.
+                  No attendance records for this month.
                 </div>
               ) : (
                 myAttendanceRecords.map((r, i) => (

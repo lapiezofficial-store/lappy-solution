@@ -19,7 +19,8 @@ interface CachedInitData {
 
 let inMemoryCache: CachedInitData | null = null;
 let lastKnownGoodProducts: any[] | null = null;
-const CACHE_TTL_MS = 2 * 1000; // 2 seconds in-memory TTL to prevent multi-lambda stale data
+let inFlightInitPromise: Promise<NextResponse> | null = null;
+const CACHE_TTL_MS = 15 * 1000; // 15s warm cache; invalidated immediately on Admin mutations
 
 export function invalidateInitCache() {
   inMemoryCache = null;
@@ -187,9 +188,17 @@ export async function GET(request: Request) {
     let productsErrorMessage: string | null = null;
 
     if (dbProducts && (dbProducts as any).__error) {
-      productsQueryFailed = true;
-      productsErrorMessage = (dbProducts as any).__error;
-      dbProducts = null;
+      // Transient pooler hiccup retry once before falling back
+      const retryProds = await prisma.product
+        .findMany({ where: { status: 'active' }, orderBy: { createdAt: 'desc' }, take: 1000 })
+        .catch(() => null);
+      if (Array.isArray(retryProds) && retryProds.length > 0) {
+        dbProducts = retryProds;
+      } else {
+        productsQueryFailed = true;
+        productsErrorMessage = (dbProducts as any).__error;
+        dbProducts = null;
+      }
     }
 
     if (dbProducts === null) {
@@ -291,7 +300,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json(payload, {
       headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        'Cache-Control': isFreshRequested
+          ? 'no-store, no-cache, must-revalidate, proxy-revalidate'
+          : 'public, max-age=5, stale-while-revalidate=30',
         'ETag': etag,
         'X-Cache': 'MISS-DATABASE',
       },

@@ -53,7 +53,7 @@ export class SectionErrorBoundary extends React.Component<
               {this.props.title || 'Section'} temporarily unavailable
             </h3>
             <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
-              Is panel ko load karne me ek temporary error aaya. Baaki sab portals normal chal rahe hain.
+              A temporary error occurred while loading this panel. All other portals are operating normally.
             </p>
             {this.state.errorMessage && (
               <p className="mt-2 inline-block px-2.5 py-1 rounded-lg bg-slate-100 text-[11px] font-mono text-slate-600 max-w-full break-all">

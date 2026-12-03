@@ -1,5 +1,14 @@
 {
   "enabled": true,
+  "pricingModel": "base_per_km",
+  "basePerKmConfig": {
+    "baseKm": 2,
+    "baseCharge": 20,
+    "perKmRate": 8,
+    "maxRadiusKm": 12,
+    "highOrderMinAmount": 500,
+    "highOrderDiscount": 15
+  },
   "enableFreeDelivery": false,
   "freeDeliveryAbove": 0,
   "storeCoordinates": {

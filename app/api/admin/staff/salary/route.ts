@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
     } = body;
 
     if (!staffId) {
-      return NextResponse.json({ error: 'staffId required hai' }, { status: 400 });
+      return NextResponse.json({ error: 'staffId is required' }, { status: 400 });
     }
 
     const staff = await prisma.staffUser.findUnique({
@@ -208,7 +208,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (!staff) {
-      return NextResponse.json({ error: 'Staff member nahi mila' }, { status: 404 });
+      return NextResponse.json({ error: 'Staff member not found' }, { status: 404 });
     }
 
     const store = await getStoredSalaryData();
@@ -230,7 +230,7 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: `${staff.name} ki monthly salary ₹${salaryNum.toLocaleString('en-IN')} update ho gayi!`,
+        message: `Monthly salary updated to ₹${salaryNum.toLocaleString('en-IN')} for ${staff.name}!`,
         profile: store.profiles[staff.id],
       });
     }
@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
     // Default: RECORD_PAYMENT
     const payAmount = Number(amount);
     if (!payAmount || payAmount <= 0) {
-      return NextResponse.json({ error: 'Valid payment amount required hai' }, { status: 400 });
+      return NextResponse.json({ error: 'Valid payment amount is required' }, { status: 400 });
     }
 
     const newPayment: StaffSalaryPayment = {
@@ -260,7 +260,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `${staff.name} ko ₹${payAmount.toLocaleString('en-IN')} ka salary payment (${paymentMode || 'CASH'}) record ho gaya!`,
+      message: `Salary payment of ₹${payAmount.toLocaleString('en-IN')} (${paymentMode || 'CASH'}) recorded for ${staff.name}!`,
       payment: newPayment,
     });
   } catch (error: any) {

@@ -191,7 +191,7 @@ export default function MainManagerPortalPage() {
         return;
       }
       if (!res.ok || !data?.success) {
-        setLoginError(data?.error || 'Login failed. Credentials check karein.');
+        setLoginError(data?.error || 'Login failed. Please verify your credentials.');
         setPassword('');
         setPasskey('');
         return;
@@ -203,7 +203,7 @@ export default function MainManagerPortalPage() {
       setManagerCode(data.staffCode || 'MANAGER');
       loadAllOperationalData(false);
     } catch {
-      setLoginError('Network error. Dobara try karein.');
+      setLoginError('Network error. Please try again.');
     } finally {
       loginGuard.current = false;
       setIsLoggingIn(false);
@@ -296,7 +296,7 @@ export default function MainManagerPortalPage() {
       if (res.ok && data.success) {
         showToast(
           approvalStatus === 'APPROVED'
-            ? 'Rider Approved! Ab yeh deliveries accept kar sakta hai.'
+            ? 'Rider approved! They can now log in and accept deliveries.'
             : 'Rider application rejected.'
         );
         await loadAllOperationalData(true);
@@ -463,7 +463,7 @@ export default function MainManagerPortalPage() {
               </div>
             </div>
             <p className="text-xs text-indigo-100 mt-2.5">
-              Staff management, rider approval, payment verification, orders, attendance & warranty control — bina Super Admin load ke.
+              Staff management, rider approval, payment verification, orders, attendance & warranty control — lightweight and fast.
             </p>
           </div>
 
@@ -863,7 +863,7 @@ export default function MainManagerPortalPage() {
                 <div className="divide-y divide-slate-100">
                   {pendingPaymentOrders.length === 0 ? (
                     <div className="p-6 text-center text-xs font-semibold text-slate-400">
-                      Sabhi payments verified hain. Koi pending approval nahi hai!
+                      All payments are verified. No pending approvals right now!
                     </div>
                   ) : (
                     pendingPaymentOrders.slice(0, 5).map((order) => (
@@ -928,7 +928,7 @@ export default function MainManagerPortalPage() {
                 <div className="divide-y divide-slate-100">
                   {pendingRiders.length === 0 ? (
                     <div className="p-6 text-center text-xs font-semibold text-slate-400">
-                      Abhi koi new rider approval ke liye pending nahi hai.
+                      No new riders are currently pending approval.
                     </div>
                   ) : (
                     pendingRiders.slice(0, 5).map((r) => (
@@ -1015,7 +1015,7 @@ export default function MainManagerPortalPage() {
 
             {filteredOrders.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm font-bold text-slate-400">
-                Is filter mein koi order nahi mila.
+                No orders found matching this filter.
               </div>
             ) : (
               <div className="space-y-3">
@@ -1158,7 +1158,7 @@ export default function MainManagerPortalPage() {
 
                           <a
                             href={`https://wa.me/${waNum}?text=${encodeURIComponent(
-                              `Namaste ${order.customerName}, Lapiez Order #${order.orderId} (₹${order.totalAmount}) status: ${order.orderStatus}, Payment: ${order.paymentStatus}.`
+                              `Hello ${order.customerName}, Lapiez Order #${order.orderId} (₹${order.totalAmount}) status: ${order.orderStatus}, Payment: ${order.paymentStatus}.`
                             )}`}
                             target="_blank"
                             rel="noreferrer"
@@ -1243,7 +1243,7 @@ export default function MainManagerPortalPage() {
                   <div>
                     <h2 className="font-black text-sm text-slate-900">Live Product Stock Toggle</h2>
                     <p className="text-xs text-slate-500">
-                      Product ko instant In-Stock / Out-of-Stock mark karein (bina Super Admin login kiye).
+                      Toggle product In-Stock / Out-of-Stock status instantly without opening Super Admin.
                     </p>
                   </div>
                   <div className="relative w-full sm:w-72">
@@ -1298,7 +1298,7 @@ export default function MainManagerPortalPage() {
                 </h2>
                 {leads.length === 0 ? (
                   <p className="text-xs font-semibold text-slate-400 py-8 text-center">
-                    Abhi tak koi customer lead record nahi hui hai.
+                    No customer leads recorded yet.
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100">
@@ -1341,7 +1341,7 @@ export default function MainManagerPortalPage() {
                           </select>
                           <a
                             href={`https://wa.me/${getCleanWhatsAppNumber(lead.phone)}?text=${encodeURIComponent(
-                              `Namaste ${lead.name}, Lapiez team se call/message kar rahe hain aapke "${lead.interest}" inquiry ke liye.`
+                              `Hello ${lead.name}, reaching out from Lapiez Garhwa regarding your "${lead.interest}" inquiry.`
                             )}`}
                             target="_blank"
                             rel="noreferrer"

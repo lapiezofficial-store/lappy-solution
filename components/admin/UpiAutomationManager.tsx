@@ -162,7 +162,7 @@ export const UpiAutomationManager: React.FC<{ usePlainFetch?: boolean }> = ({
       } else {
         setBanner({
           type: 'err',
-          text: data.error || 'Sync failed — Gmail Address & App Password save karein.',
+          text: data.error || 'Sync failed — Please save your Gmail Address & App Password.',
         });
       }
     } catch {
@@ -198,7 +198,7 @@ export const UpiAutomationManager: React.FC<{ usePlainFetch?: boolean }> = ({
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              16+ Indian banks ke email alerts + micro-offset amount (+₹0.01..₹0.99) + 12-digit UTR replay shield se bina manual approval ke orders automatically <strong>Paid</strong> mark ho jate hain.
+              16+ Indian bank email alerts + micro-offset amount (+₹0.01..₹0.99) + UTR replay shield automatically mark orders as <strong>Paid</strong> without manual approval.
             </p>
           </div>
         </div>
@@ -352,7 +352,7 @@ export const UpiAutomationManager: React.FC<{ usePlainFetch?: boolean }> = ({
         </h4>
         {recentAlerts.length === 0 ? (
           <div className="p-5 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
-            Abhi tak koi bank UPI credit alert sync nahi hua. Upar Gmail App Password save karke <strong>Sync Bank Emails Now</strong> dabayein.
+            No bank UPI credit alerts synced yet. Save your Gmail App Password above and click <strong>Sync Bank Emails Now</strong>.
           </div>
         ) : (
           <div className="overflow-x-auto border border-slate-200 rounded-xl">

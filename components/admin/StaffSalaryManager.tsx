@@ -109,7 +109,7 @@ export default function StaffSalaryManager() {
           });
         }
       } else {
-        setErrorMsg(data?.error || `Salary records load nahi ho sake (HTTP ${res.status})`);
+        setErrorMsg(data?.error || `Failed to load salary records (HTTP ${res.status})`);
       }
     } catch (err: any) {
       console.error('Failed to load salary data:', err);
@@ -365,7 +365,7 @@ export default function StaffSalaryManager() {
           </div>
         ) : filteredProfiles.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs">
-            Koi staff salary record nahi mila
+            No staff salary records found
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -464,7 +464,7 @@ export default function StaffSalaryManager() {
 
         {payments.length === 0 ? (
           <div className="py-8 text-center text-slate-400 text-xs">
-            Is mahine ke liye koi payment record nahi hai.
+            No payment records for this month.
           </div>
         ) : (
           <div className="overflow-x-auto">

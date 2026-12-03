@@ -381,7 +381,7 @@ export default function RiderApp() {
         setActiveTab('active');
         await fetchOrders(rider.id, true);
       } else {
-        alert(data.error || 'Order accept nahi ho paya');
+        alert(data.error || 'Unable to accept order.');
       }
     } catch (err: any) {
       alert('Error: ' + err.message);
@@ -403,8 +403,8 @@ export default function RiderApp() {
           riderId: rider.id,
           orderId: order.orderId,
           activityType: 'PICKED_UP',
-          title: `Showroom se Pick Up Ho Gya (#${order.orderId})`,
-          description: `Rider ${rider.name} (${rider.riderCode}) ne Lapiez Showroom se order pick kar liya hai aur delivery ke liye nikal chuke hain.`,
+          title: `Picked Up from Showroom (#${order.orderId})`,
+          description: `Rider ${rider.name} (${rider.riderCode}) picked up the order from Lapiez Showroom and is out for delivery.`,
           locationText: currentCoordsText || 'Lapiez Showroom, Chiniya Road, Garhwa',
         }),
       });
@@ -421,7 +421,7 @@ export default function RiderApp() {
         }),
       }).catch(() => {});
 
-      alert(`✅ Order #${order.orderId} Picked Up report bhej di gayi! Admin & Staff ko live alert mil gaya.`);
+      alert(`✅ Order #${order.orderId} Picked Up report sent! Admin & Staff have been notified live.`);
       await fetchOrders(rider.id, true);
     } catch (err: any) {
       alert('Error reporting pickup: ' + err.message);
@@ -443,13 +443,13 @@ export default function RiderApp() {
           riderId: rider.id,
           orderId: order.orderId,
           activityType: 'ARRIVED_CUSTOMER',
-          title: `Customer Address Par Pahunch Gaye (#${order.orderId})`,
-          description: `Rider ${rider.name} customer ke address (${order.address}) par pahunch gaya hai.`,
+          title: `Arrived at Customer Address (#${order.orderId})`,
+          description: `Rider ${rider.name} has arrived at the customer address (${order.address}).`,
           locationText: currentCoordsText || order.address,
         }),
       });
 
-      alert(`📍 Location Arrival report bhej di gayi! Showroom Staff & Admin ko notify ho gaya.`);
+      alert(`📍 Arrival report sent! Showroom Staff & Admin have been notified.`);
       await fetchOrders(rider.id, true);
     } catch (err: any) {
       alert('Error reporting arrival: ' + err.message);
@@ -476,7 +476,7 @@ export default function RiderApp() {
       if (res.ok) {
         await fetchOrders(rider.id, true);
       } else {
-        alert(data.error || 'Delivery mark fail hua');
+        alert(data.error || 'Failed to mark delivered');
       }
     } catch (err: any) {
       alert('Error: ' + err.message);
@@ -701,8 +701,8 @@ export default function RiderApp() {
             ) : availableOrders.length === 0 ? (
               <div className="bg-white border border-gray-200 rounded-3xl p-8 text-center space-y-2 shadow-xs">
                 <Bike className="w-12 h-12 text-gray-400 mx-auto" />
-                <h3 className="font-bold text-gray-900 text-base">Abhi koi Ready order nahi hai</h3>
-                <p className="text-gray-500 text-xs">Store se order ready hote hi yahan dikhega.</p>
+                <h3 className="font-bold text-gray-900 text-base">No Ready Orders Available</h3>
+                <p className="text-gray-500 text-xs">Orders will appear here as soon as the store marks them ready.</p>
               </div>
             ) : (
               availableOrders.map((order) => {
@@ -783,8 +783,8 @@ export default function RiderApp() {
             {activeOrders.length === 0 ? (
               <div className="bg-white border border-gray-200 rounded-3xl p-8 text-center space-y-2 shadow-xs">
                 <Navigation className="w-12 h-12 text-gray-400 mx-auto" />
-                <h3 className="font-bold text-gray-900 text-base">Koi active delivery nahi hai</h3>
-                <p className="text-gray-500 text-xs">Ready tab se order accept karein ya Admin dispatch ka wait karein.</p>
+                <h3 className="font-bold text-gray-900 text-base">No Active Deliveries</h3>
+                <p className="text-gray-500 text-xs">Accept an order from the Ready tab or wait for dispatch assignment.</p>
               </div>
             ) : (
               activeOrders.map((order) => {
@@ -900,7 +900,7 @@ export default function RiderApp() {
                       </button>
 
                       <a
-                        href={`https://wa.me/91${cleanCustPhone}?text=${encodeURIComponent(`Namaste ${order.customerName} ji, main Lapiez Delivery Rider (${rider.name}) aapka Order #${order.orderId} lekar aa raha hu.`)}`}
+                        href={`https://wa.me/91${cleanCustPhone}?text=${encodeURIComponent(`Hello ${order.customerName}, I am your Lapiez Delivery Rider (${rider.name}) on the way with Order #${order.orderId}.`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold py-2.5 rounded-xl text-xs flex flex-col items-center justify-center gap-1 border border-emerald-200 transition-colors"
@@ -933,8 +933,8 @@ export default function RiderApp() {
             {completedOrders.length === 0 ? (
               <div className="bg-white border border-gray-200 rounded-3xl p-8 text-center space-y-2 shadow-xs">
                 <CheckCircle className="w-12 h-12 text-gray-400 mx-auto" />
-                <h3 className="font-bold text-gray-900 text-base">Abhi tak koi delivery complete nahi hui</h3>
-                <p className="text-gray-500 text-xs">Har delivery par ₹{rate} wallet me add honge.</p>
+                <h3 className="font-bold text-gray-900 text-base">No Completed Deliveries Yet</h3>
+                <p className="text-gray-500 text-xs">Earn ₹{rate} in your wallet for each completed delivery.</p>
               </div>
             ) : (
               completedOrders.map((order) => (
@@ -986,9 +986,9 @@ export default function RiderApp() {
             ) : payouts.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-3xl p-8 text-center space-y-2 shadow-xs">
                 <CreditCard className="w-12 h-12 text-slate-300 mx-auto" />
-                <h3 className="font-bold text-slate-800 text-base">Koi Payout Record Nahi Hai Abhi</h3>
+                <h3 className="font-bold text-slate-800 text-base">No Payout Records Yet</h3>
                 <p className="text-slate-500 text-xs max-w-xs mx-auto">
-                  Showroom Admin dwara aapke UPI ya Bank me transfer ki gayi payment yahan dikhegi.
+                  Transfers made by Lapiez Admin to your UPI or Bank account will appear here.
                 </p>
               </div>
             ) : (
@@ -1093,7 +1093,7 @@ export default function RiderApp() {
             }`}
           >
             <Wallet className="w-5 h-5" />
-            <span>Kamai / Payout</span>
+            <span>Earnings</span>
           </button>
 
           <a
@@ -1154,7 +1154,7 @@ export default function RiderApp() {
             </div>
 
             <p className="text-xs text-slate-600 font-medium">
-              Customer se call par kya baat hui? Select karein:
+              Select the outcome of your call with the customer:
             </p>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
@@ -1178,12 +1178,12 @@ export default function RiderApp() {
 
             <div className="space-y-1.5 pt-1">
               <label className="text-[11px] font-bold text-slate-500 block">
-                Ya custom note likhein (Optional):
+                Or write a custom note (Optional):
               </label>
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="e.g. 5 baje pahunchne ko bola"
+                  placeholder="e.g. Requested delivery at 5:00 PM"
                   value={callOutcomeNote}
                   onChange={(e) => setCallOutcomeNote(e.target.value)}
                   className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"

@@ -265,7 +265,7 @@ export default function WarrantyPage() {
                   Job Sheet No: #{createdClaim.claimId}
                 </div>
                 <p className="text-xs text-slate-600 max-w-lg mx-auto leading-relaxed">
-                  Aapka warranty claim hamari service team ke paas receive ho chuka hai. Kripya apna device aur original charger showroom desk par deposit karein ya hamare helpline par call karein.
+                  Your warranty claim has been received by our service team. Please drop off your device and original charger at the showroom desk or call our helpline.
                 </p>
                 <div className="text-xs font-mono font-semibold text-slate-700 space-y-1">
                   <div>Device: <strong>{createdClaim.productName}</strong></div>
@@ -649,7 +649,7 @@ export default function WarrantyPage() {
                 Track Warranty Repair & Job Sheet
               </h2>
               <p className="text-xs text-slate-500">
-                Apna Job Sheet No, Mobile Number, ya Serial Number daal kar real-time repair progress dekhein
+                Enter your Job Sheet No, Mobile Number, or Serial Number to view real-time repair progress
               </p>
             </div>
 
@@ -772,7 +772,7 @@ export default function WarrantyPage() {
               1. Showroom Counter Bill
             </h4>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Agar aapne Garhwa showroom counter se kharida hai, to apne invoice ki photo ya bill number ke sath claim karein.
+              If you purchased at the Garhwa showroom counter, file a claim with your invoice photo or bill number.
             </p>
           </div>
 
@@ -782,7 +782,7 @@ export default function WarrantyPage() {
               2. Website Online Order
             </h4>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Online store se khareede gaye sabhi products ka Order ID daalkar instant warranty registration aur tracking karein.
+              Enter your Order ID for all online store purchases to get instant warranty registration and tracking.
             </p>
           </div>
 
@@ -792,7 +792,7 @@ export default function WarrantyPage() {
               3. Past Customers
             </h4>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Pehle kabhi khareeda hua device hai? Apna purana bill ya serial number sticker photo upload karein, team verify karegi.
+              Purchased a device in the past? Upload a photo of your old bill or serial number sticker and our team will verify it.
             </p>
           </div>
         </div>

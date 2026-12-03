@@ -366,7 +366,7 @@ export default function CheckoutPage() {
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
-        setDistanceError(data?.error || 'Distance calculate nahi ho payi.');
+        setDistanceError(data?.error || 'Unable to calculate delivery distance.');
         return;
       }
 
@@ -385,7 +385,7 @@ export default function CheckoutPage() {
       });
 
       if (!data.available) {
-        setDistanceError(data.message || 'Is area mein home delivery available nahi hai.');
+        setDistanceError(data.message || 'Home delivery is not available in this area.');
         showToast(data.message || 'Delivery not available in this zone');
       } else {
         showToast(
@@ -401,7 +401,7 @@ export default function CheckoutPage() {
 
   const handlePinCurrentGpsLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setDistanceError('Aapka browser GPS location support nahi karta. Address aur Pincode se calculate karein.');
+      setDistanceError('Your browser does not support GPS location. Please calculate using your Address and Pincode.');
       return;
     }
     setIsCalculatingDistance(true);
@@ -415,7 +415,7 @@ export default function CheckoutPage() {
       },
       () => {
         setIsCalculatingDistance(false);
-        setDistanceError('GPS permission denied. Kripya neeche Street Address / Area aur Pincode bhar kar "Check Distance & Fee" par click karein.');
+        setDistanceError('GPS permission denied. Please enter your Street Address and Pincode below and click "Check from Address".');
       },
       { enableHighAccuracy: true, timeout: 8000 }
     );
@@ -433,7 +433,7 @@ export default function CheckoutPage() {
         return;
       }
       if (!deliveryQuote.available) {
-        showToast(deliveryQuote.message || 'Is area mein home delivery available nahi hai. Kripya Showroom Pickup select karein.');
+        showToast(deliveryQuote.message || 'Home delivery is not available in this area. Please select Showroom Pickup.');
         return;
       }
     }
@@ -489,15 +489,17 @@ export default function CheckoutPage() {
             utr: effectiveUtr,
           }),
         });
-        const claimData = await claimRes.json();
-        if (!claimRes.ok || !claimData.success) {
+        const claimData = await claimRes.json().catch(() => null);
+        if (claimRes.status === 409 || claimRes.status === 400) {
           setIsSubmitting(false);
-          showToast(claimData.error || 'Please enter a valid unused 12-digit UTR number.');
+          showToast(claimData?.error || 'Please enter a valid unused UPI UTR / Reference number.');
           return;
         }
-        bankVerifiedNow = Boolean(claimData.verified);
-        if (bankVerifiedNow) {
-          showToast('UTR verified automatically with Bank Email!');
+        if (claimRes.ok && claimData?.success) {
+          bankVerifiedNow = Boolean(claimData.verified);
+          if (bankVerifiedNow) {
+            showToast('UTR verified automatically with Bank Email!');
+          }
         }
       } catch {
         // Proceed cleanly to pending verification if network hiccups
@@ -598,17 +600,9 @@ export default function CheckoutPage() {
           `✅ Please confirm and dispatch this order.`;
         
         const waUrl = `https://wa.me/919471152304?text=${encodeURIComponent(waMessage)}`;
-        
-        const isMobile = typeof window !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-        if (isMobile) {
-          // On mobile, navigate straight to WhatsApp so message is sent directly without popup block
-          window.location.href = waUrl;
-          return;
-        } else {
-          try {
-            window.open(waUrl, '_blank');
-          } catch (e) {}
-        }
+        try {
+          window.open(waUrl, '_blank', 'noopener,noreferrer');
+        } catch (e) {}
       } catch (waErr) {
         console.warn('WhatsApp auto dispatch note:', waErr);
       }
@@ -870,7 +864,7 @@ export default function CheckoutPage() {
                                 <span className="text-[11px] text-slate-600">
                                   {customerLocation?.isConfirmed
                                     ? `Measured: ${deliveryQuote.distanceKm} km from Garhwa Showroom${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${distanceCalcSource ? ` via ${distanceCalcSource.toUpperCase()}` : ''} • ${deliveryQuote.available ? (deliveryQuote.fee === 0 ? 'FREE Delivery' : `Fee: ₹${deliveryQuote.fee}`) : 'Out of Zone'}`
-                                    : 'Apna GPS pin karein ya address daal kar road distance check karein'}
+                                    : 'Pin your GPS location or enter your address to calculate road distance'}
                                 </span>
                               </div>
                             </div>
@@ -1367,7 +1361,7 @@ export default function CheckoutPage() {
                               </span>
                               {upiSession?.automationActive && Math.abs(activePayableAmount - finalTotal) > 0.001 && (
                                 <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full inline-block">
-                                  Exact Auto-Verify Amount (includes unique paise)
+                                  Exact Auto-Verify Amount (includes unique micro-paise)
                                 </span>
                               )}
                               <span className="text-[10px] text-slate-500 block">

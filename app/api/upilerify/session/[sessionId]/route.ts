@@ -17,7 +17,10 @@ export async function GET(
     if (sess.status === 'PENDING' || sess.status === 'CLAIMED') {
       const cfg = await getUpiAutomationConfig();
       if (cfg.enabled && cfg.gmailAddress && cfg.encryptedAppPassword) {
-        await syncMailboxAndMatch(false).catch(() => {});
+        await Promise.race([
+          syncMailboxAndMatch(false).catch(() => {}),
+          new Promise((resolve) => setTimeout(resolve, 3500)),
+        ]);
         sess = (await getUpiSessionById(sessionId)) || sess;
       }
     }

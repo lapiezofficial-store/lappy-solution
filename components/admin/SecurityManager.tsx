@@ -133,7 +133,7 @@ export const SecurityManager: React.FC = () => {
 
     if (targetType === 'OWNER_PINS') {
       if (!draftOwnerMasterPin.trim() && !draftOwnerCoPin.trim()) {
-        setVaultBanner({ type: 'err', text: 'Kam se kam ek Owner PIN (6 digits) dalein.' });
+        setVaultBanner({ type: 'err', text: 'Please enter an Owner PIN (minimum 6 digits).' });
         return;
       }
       setSavingTargetKey(key);
@@ -153,7 +153,7 @@ export const SecurityManager: React.FC = () => {
           setDraftOwnerCoPin('');
           await fetchVault();
         } else {
-          setVaultBanner({ type: 'err', text: data.error || 'Owner PIN update fail hua.' });
+          setVaultBanner({ type: 'err', text: data.error || 'Owner PIN update failed.' });
         }
       } catch {
         setVaultBanner({ type: 'err', text: 'Network error while updating Owner PINs.' });
@@ -165,7 +165,7 @@ export const SecurityManager: React.FC = () => {
 
     const newPassword = (draftPasswords[key] || '').trim();
     if (!newPassword) {
-      setVaultBanner({ type: 'err', text: 'Pehle naya password / PIN box me type karein.' });
+      setVaultBanner({ type: 'err', text: 'Please enter a new password or PIN first.' });
       return;
     }
 
@@ -186,7 +186,7 @@ export const SecurityManager: React.FC = () => {
         setRevealedIds((prev) => ({ ...prev, [key]: true }));
         await fetchVault();
       } else {
-        setVaultBanner({ type: 'err', text: data.error || 'Password update fail hua.' });
+        setVaultBanner({ type: 'err', text: data.error || 'Password update failed.' });
       }
     } catch {
       setVaultBanner({ type: 'err', text: 'Network error while updating credential.' });
@@ -298,7 +298,7 @@ export const SecurityManager: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                Har naya computer ya phone bina Store Owner (Malik) approval ke login nahi kar sakta, chahe unhe password malum bhi ho.
+                Every new computer or phone requires Store Owner approval before signing in, even with the password.
               </p>
             </div>
           </div>
@@ -308,7 +308,7 @@ export const SecurityManager: React.FC = () => {
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex items-center gap-2.5">
               <div>
                 <span className="text-[9.5px] uppercase font-bold text-slate-500 block tracking-wider">
-                  Owner 1 (Primary Malik PIN)
+                  Owner 1 (Primary Owner PIN)
                 </span>
                 <span className="font-mono font-bold text-xs text-slate-900 tracking-wider">
                   {showOwnerPin ? (vault?.ownerMasterPin || 'Loading...') : '••••••'}
@@ -412,10 +412,10 @@ export const SecurityManager: React.FC = () => {
           <div className="py-8 text-center text-slate-400 space-y-2">
             <CheckCircle2 className="w-8 h-8 text-emerald-500 mx-auto opacity-70" />
             <p className="text-xs font-semibold text-slate-600">
-              Koi pending authorization request nahi hai.
+              No pending authorization requests.
             </p>
             <p className="text-[11px] text-slate-400">
-              Jab koi naya device login karega, uska code yahan dikhayi dega aur aap use 1-click me approve kar sakte hain.
+              When a new device attempts to log in, its verification code will appear here for 1-click approval.
             </p>
           </div>
         ) : (
@@ -495,10 +495,10 @@ export const SecurityManager: React.FC = () => {
           <div className="py-8 text-center text-slate-400 space-y-2">
             <ShieldAlert className="w-8 h-8 text-slate-300 mx-auto" />
             <p className="text-xs font-semibold text-slate-600">
-              Abhi tak koi device whitelist register nahi hua hai.
+              No whitelisted devices registered yet.
             </p>
             <p className="text-[11px] text-slate-400">
-              Aap apne device ko login screen par Owner PIN daalkar whitelist kar sakte hain.
+              You can whitelist your current device on the login screen using the Owner PIN.
             </p>
           </div>
         ) : (
@@ -568,7 +568,7 @@ export const SecurityManager: React.FC = () => {
                 All Accounts Password & PIN Vault
               </h3>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                Yahan se aap Admin, Owner PIN, Counter Staff PIN, Manager/Staff aur sabhi Riders ka saved password dekh sakte hain aur bina purane password ke seedha naya password set kar sakte hain.
+                View saved credentials for Admin, Owner PIN, Counter Staff PIN, Manager/Staff, and all Riders, or set a new password directly without the previous one.
               </p>
             </div>
           </div>
@@ -753,7 +753,7 @@ export const SecurityManager: React.FC = () => {
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Staff ya Rider ka naam, phone, ya code search karein..."
+            placeholder="Search staff or rider by name, phone, or code..."
             value={vaultSearch}
             onChange={(e) => setVaultSearch(e.target.value)}
             className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:border-[#1A56DB]"
@@ -769,7 +769,7 @@ export const SecurityManager: React.FC = () => {
             </h4>
           </div>
           {!vault || vault.staffAccounts.length === 0 ? (
-            <p className="text-xs text-slate-400 py-2">Koi staff account registered nahi hai.</p>
+            <p className="text-xs text-slate-400 py-2">No staff accounts registered.</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {vault.staffAccounts
@@ -862,7 +862,7 @@ export const SecurityManager: React.FC = () => {
             </h4>
           </div>
           {!vault || vault.riderAccounts.length === 0 ? (
-            <p className="text-xs text-slate-400 py-2">Koi rider account registered nahi hai.</p>
+            <p className="text-xs text-slate-400 py-2">No rider accounts registered.</p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {vault.riderAccounts
@@ -950,15 +950,15 @@ export const SecurityManager: React.FC = () => {
         </div>
       </div>
 
-      {/* 5. SURAKSHA DIRECTIVES NOTE */}
+      {/* 5. SECURITY DIRECTIVES NOTE */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-1.5">
         <strong className="text-slate-900 font-black block uppercase tracking-wider text-[11px]">
-          Suraksha Nirdesh (Admin Security Rules)
+          Security Directives (Admin Security Rules)
         </strong>
         <ul className="list-disc pl-4 space-y-1 text-[11.5px] text-slate-600">
-          <li>Koi bhi doosra vyakti agar master password jaan bhi jata hai, to wo bina aapki anumati (device verification) ke console open nahi kar sakta.</li>
-          <li>Aap kisi bhi unchahe ya purane device ko upar diye gaye list me se kabhi bhi <strong>Revoke Access</strong> karke turant logout kar sakte hain.</li>
-          <li>Naye device ko verify karne ke liye aap apna <strong>Owner Master PIN</strong> direct us device par daal sakte hain.</li>
+          <li>Even if someone learns the master password, they cannot open the console without your device verification approval.</li>
+          <li>You can immediately sign out any unwanted or old device at any time using <strong>Revoke Access</strong> in the list above.</li>
+          <li>To authorize a new device directly on-site, enter your <strong>Owner Master PIN</strong> on that device&apos;s login screen.</li>
         </ul>
       </div>
     </div>

@@ -294,7 +294,7 @@ export const DeliveryManager: React.FC = () => {
                   OSRM Road Distance Pricing Model
                 </h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Checkout par customer coordinates se road distance nikal kar automatic delivery fee calculate hoti hai
+                  Automatic delivery fee is calculated at checkout using OSRM road distance from customer coordinates
                 </p>
               </div>
               <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold shrink-0">

@@ -105,7 +105,7 @@ export async function POST(request: NextRequest) {
     // 2. Owner Master Passkey fallback
     const secretToVerify = pin || password;
     if (!secretToVerify) {
-      return NextResponse.json({ error: 'Manager ID & Password ya Master Passkey dalein.' }, { status: 400 });
+      return NextResponse.json({ error: 'Please enter Manager ID & Password or Master Passkey.' }, { status: 400 });
     }
 
     const adminCheck = await verifyAndCheckAdminPassword(secretToVerify);

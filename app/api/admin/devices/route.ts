@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     const { token, device } = approveDevice({
       deviceId,
       deviceName,
-      approvedBy: 'Admin Console (Malik Verified)',
+      approvedBy: 'Admin Console (Owner Verified)',
     });
     return NextResponse.json({ success: true, message: 'Device approved successfully.', token, device });
   }

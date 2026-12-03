@@ -18,7 +18,7 @@ export async function POST(req: Request) {
 
     const result = await prisma.$transaction(async (tx) => {
       const rider = await tx.rider.findUnique({ where: { id: riderId } });
-      if (!rider) throw new Error('Rider nahi mila');
+      if (!rider) throw new Error('Rider not found');
 
       // 1. Create Payout Record
       const payout = await tx.riderPayout.create({

@@ -125,7 +125,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
     if (activeOrders > 0) {
       return NextResponse.json({ 
-        error: `Yeh rider delete nahi ho sakta kyunki iske paas ${activeOrders} active undelivered orders hain. Pehle orders unassign karein.` 
+        error: `Cannot delete this rider while they have ${activeOrders} active undelivered order(s). Unassign the orders first.` 
       }, { status: 400 });
     }
 
@@ -144,7 +144,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       where: { id: existing.id },
     });
 
-    return NextResponse.json({ success: true, message: 'Rider safaltapoorvak remove ho gaya!' });
+    return NextResponse.json({ success: true, message: 'Rider removed successfully!' });
   } catch (error: any) {
     console.error('Error deleting rider:', error);
     return NextResponse.json({ error: 'Failed to delete rider: ' + error.message }, { status: 500 });

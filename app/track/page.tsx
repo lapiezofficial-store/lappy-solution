@@ -64,7 +64,7 @@ export default function TrackLookupPage() {
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-2.5 text-xs text-slate-600">
             <Package className="w-4 h-4 text-[#1A56DB] flex-shrink-0" />
             <span>
-              Apna Order ID aapko WhatsApp / Email confirmation ya <strong>My Account → Orders</strong> page par mil jayega.
+              You can find your Order ID in your WhatsApp/Email confirmation or on the <strong>My Account → Orders</strong> page.
             </span>
           </div>
         </div>

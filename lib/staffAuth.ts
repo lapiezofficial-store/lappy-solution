@@ -85,7 +85,7 @@ export async function verifyStaffCredentials(identifier: string, password: strin
   const cleanId = sanitize(identifier);
   const cleanPass = sanitize(password);
   if (!cleanId || !cleanPass) {
-    return { ok: false, error: 'Staff ID/Phone aur Password dalein.' };
+    return { ok: false, error: 'Please enter your Staff ID/Phone and Password.' };
   }
 
   const digitsOnly = cleanId.replace(/\D/g, '').slice(-10);
@@ -101,16 +101,16 @@ export async function verifyStaffCredentials(identifier: string, password: strin
     });
 
     if (!staff) {
-      return { ok: false, error: 'Staff ID ya Phone number nahi mila.' };
+      return { ok: false, error: 'Staff ID or Phone number not found.' };
     }
 
     if (staff.isBlocked) {
-      return { ok: false, error: 'Aapka Staff ID Admin dwara block kar diya gaya hai.' };
+      return { ok: false, error: 'Your Staff ID has been blocked by Admin.' };
     }
 
     const match = await bcrypt.compare(cleanPass, staff.password);
     if (!match) {
-      return { ok: false, error: 'Galat password. Kripya sahi password dalein.' };
+      return { ok: false, error: 'Incorrect password. Please enter a valid password.' };
     }
 
     await prisma.staffUser.update({

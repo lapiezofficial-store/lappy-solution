@@ -77,7 +77,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         orderId: result.order.orderId,
         activityType: 'ORDER_DELIVERED',
         title: `Delivered Order #${result.order.orderId}`,
-        description: `Order #${result.order.orderId} safalata se deliver hua. Commission: +₹${result.earned}. Payment: ${result.order.paymentMethod} (${result.order.paymentStatus}).`,
+        description: `Order #${result.order.orderId} delivered successfully. Commission: +₹${result.earned}. Payment: ${result.order.paymentMethod} (${result.order.paymentStatus}).`,
         metadata: JSON.stringify({
           orderId: result.order.orderId,
           customerName: result.order.customerName,
@@ -102,16 +102,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     return NextResponse.json({
       success: true,
-      message: `Delivery completed! ₹${result.earned} wallet me add ho gaye.`,
+      message: `Delivery completed! ₹${result.earned} credited to wallet.`,
       order: result.order,
       walletBalance: result.rider.walletBalance,
     });
   } catch (error: any) {
     if (error.message === 'FORBIDDEN_RIDER') {
-      return NextResponse.json({ error: 'Ye order aapko assigned nahi hai.' }, { status: 403 });
+      return NextResponse.json({ error: 'This order is not assigned to you.' }, { status: 403 });
     }
     if (error.message === 'ALREADY_DELIVERED') {
-      return NextResponse.json({ error: 'Order pehle se delivered hai!' }, { status: 400 });
+      return NextResponse.json({ error: 'Order is already delivered.' }, { status: 400 });
     }
     console.error('Deliver order error:', error);
     return NextResponse.json({ error: 'Failed to deliver: ' + error.message }, { status: 500 });

@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
 
       if (candidates.length === 0) {
         return NextResponse.json(
-          { error: 'Koi approved active rider available nahi hai.' },
+          { error: 'No approved active rider available right now.' },
           { status: 400 }
         );
       }

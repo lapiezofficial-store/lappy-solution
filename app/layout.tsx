@@ -54,6 +54,7 @@ export default function RootLayout({
     <html lang="en" className="h-full antialiased">
       <head>
         <meta name="google-site-verification" content="cVa9vz4V6nTk7hzoQZyfohEDOWKBpJHwi9-cmMIy228" />
+        <link rel="preconnect" href="https://router.project-osrm.org" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

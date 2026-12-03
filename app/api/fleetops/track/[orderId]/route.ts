@@ -56,7 +56,7 @@ export async function GET(
     });
 
     if (!order) {
-      return NextResponse.json({ error: 'Order nahi mila. Order ID verify karein.' }, { status: 404 });
+      return NextResponse.json({ error: 'Order not found. Please verify the Order ID.' }, { status: 404 });
     }
 
     const dest = await resolveOrderCoordinates(order.address);

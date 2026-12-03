@@ -456,7 +456,7 @@ export default function AdminPage() {
   const [themePrimary, setThemePrimary] = useState(themeSettings?.primaryColor || '#1A56DB');
   const [themeSecondary, setThemeSecondary] = useState(themeSettings?.secondaryColor || '#FB641B');
   const [themeDeal, setThemeDeal] = useState(themeSettings?.dealColor || '#15803D');
-  const [announcementText, setAnnouncementText] = useState(siteSettings?.announcementText || '100% Asli Samaan • 18% GST Bill • Garhwa & Palamu Delivery');
+  const [announcementText, setAnnouncementText] = useState(siteSettings?.announcementText || '100% Genuine Products • Garhwa & Palamu Delivery');
 
   useEffect(() => {
     if (themeSettings) {
@@ -1605,7 +1605,7 @@ export default function AdminPage() {
     if (url) {
       setNewBannerDesktopImage(url);
       setNewBannerMobileImage(url);
-      showToast('Banner uploaded! Web & Phone dono par auto-set hoga.');
+      showToast('Banner uploaded! Auto-applied to both Desktop and Mobile.');
     }
     e.target.value = '';
   };
@@ -3864,7 +3864,7 @@ export default function AdminPage() {
             </button>
           </div>
           <p className="text-xs text-emerald-50 mt-2 font-medium">
-            {newOrderAlertBanner.customerName} ({newOrderAlertBanner.phone}) ne ₹{Number(newOrderAlertBanner.totalAmount).toLocaleString('en-IN')} ka order place kiya.
+            {newOrderAlertBanner.customerName} ({newOrderAlertBanner.phone}) placed an order worth ₹{Number(newOrderAlertBanner.totalAmount).toLocaleString('en-IN')}.
           </p>
           <div className="mt-3 flex items-center gap-2">
             <button
@@ -7650,7 +7650,7 @@ export default function AdminPage() {
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 mt-1">
-                      Manage brand logos shown on the homepage. Add new brands, delete any brand, reorder them left/right (&quot;idhar-udhar&quot;), or customize links.
+                      Manage brand logos shown on the homepage. Add new brands, delete any brand, reorder them left/right, or customize links.
                     </p>
                   </div>
 
@@ -8055,7 +8055,7 @@ export default function AdminPage() {
                                 >
                                   {sortedBrands.map((_, idx) => (
                                     <option key={idx + 1} value={idx + 1}>
-                                      #{idx + 1} {idx === 0 ? '(1st / Pehle)' : idx === sortedBrands.length - 1 ? '(Aakhri / Last)' : ''}
+                                      #{idx + 1} {idx === 0 ? '(First)' : idx === sortedBrands.length - 1 ? '(Last)' : ''}
                                     </option>
                                   ))}
                                 </select>
@@ -8065,7 +8065,7 @@ export default function AdminPage() {
                                     onClick={() => handleMoveBrand(currentPosIdx, 'left')}
                                     disabled={currentPosIdx === 0}
                                     className="w-6 h-6 rounded bg-white hover:bg-gray-100 disabled:opacity-20 flex items-center justify-center text-gray-700 transition-colors border border-gray-200"
-                                    title="1 Step Left / Pehle"
+                                    title="Move 1 Step Left"
                                   >
                                     <ArrowLeft className="w-3 h-3" />
                                   </button>
@@ -8073,7 +8073,7 @@ export default function AdminPage() {
                                     onClick={() => handleMoveBrand(currentPosIdx, 'right')}
                                     disabled={currentPosIdx === sortedBrands.length - 1}
                                     className="w-6 h-6 rounded bg-white hover:bg-gray-100 disabled:opacity-20 flex items-center justify-center text-gray-700 transition-colors border border-gray-200"
-                                    title="1 Step Right / Baad me"
+                                    title="Move 1 Step Right"
                                   >
                                     <ArrowRight className="w-3 h-3" />
                                   </button>
@@ -8191,7 +8191,7 @@ export default function AdminPage() {
                   <div className="space-y-0.5">
                     <span className="font-bold">15-Day Auto-Purge & Storefront Protection:</span>
                     <p className="text-amber-800 leading-relaxed">
-                      Jab bhi aap inventory se koi product delete karte hain, wo turant website aur customers se hide ho jata hai aur is Dustbin me aa jata hai. Yaha ye <strong>15 din</strong> tak surakshit rehta hai jisse galti se delete hua koi bhi product 1 click me restore ho sake. 15 din poore hote hi ye database se <strong>khud-b-khud (automatically) permanently delete</strong> ho jayega.
+                      Whenever you delete a product from inventory, it is immediately hidden from the storefront and moved to this Recycle Bin. Items remain recoverable here for <strong>15 days</strong> with 1-click restore. After 15 days, items are <strong>automatically purged permanently</strong> from the database.
                     </p>
                   </div>
                 </div>
@@ -9517,7 +9517,7 @@ export default function AdminPage() {
                       value={announcementText}
                       onChange={(e) => setAnnouncementText(e.target.value)}
                       className="w-full h-10 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-                      placeholder="e.g. 100% Asli Samaan • 18% GST Bill • Garhwa & Palamu Delivery"
+                      placeholder="e.g. 100% Genuine Products • Garhwa & Palamu Delivery"
                     />
                     <span className="text-[11px] text-gray-400">
                       Displayed at the very top of all store pages next to phone helpline.
@@ -11682,7 +11682,7 @@ export default function AdminPage() {
                 <div>
                   <h4 className="font-bold text-emerald-900 text-xs">Catalog 100% Clean!</h4>
                   <p className="text-[11px] text-emerald-700 mt-0.5">
-                    Total {products.length} products scanned. Koi bhi duplicate product catalog me maujood nahi hai.
+                    Total {products.length} products scanned. No duplicate products exist in the catalog.
                   </p>
                 </div>
               </div>
@@ -14571,7 +14571,7 @@ export default function AdminPage() {
               Showcase Position Numbering (Rank: 1 - {brands.length})
             </label>
             <p className="text-[11px] text-gray-500">
-              Select kisko pehle rakhna hai or kisko baad me (e.g. choose #1 to display at the very top/first position).
+              Select display order priority (e.g., choose #1 to display at the very first position).
             </p>
             <select
               value={brandPositionInput}
@@ -14580,7 +14580,7 @@ export default function AdminPage() {
             >
               {Array.from({ length: Math.max(brands.length, 1) }, (_, i) => i + 1).map((pos) => (
                 <option key={pos} value={pos}>
-                  Position #{pos} {pos === 1 ? '(1st / Pehle - Top Spot)' : pos === brands.length ? '(Last / Aakhri)' : ''}
+                  Position #{pos} {pos === 1 ? '(First - Top Spot)' : pos === brands.length ? '(Last)' : ''}
                 </option>
               ))}
             </select>
@@ -14700,7 +14700,7 @@ export default function AdminPage() {
                 ))}
             </select>
             <p className="text-[11px] text-gray-400 mt-1">
-              Agar koi Parent select karenge to ye uski <strong>Subcategory</strong> ban jayegi, aur agar &quot;— None —&quot; rakhenge to ye Main Category rahegi.
+              Selecting a Parent makes this a <strong>Subcategory</strong>; keeping &quot;— None —&quot; makes it a Top-Level Main Category.
             </p>
           </div>
 
@@ -14937,7 +14937,7 @@ export default function AdminPage() {
                   type="text"
                   value={subcatImage}
                   onChange={(e) => setSubcatImage(e.target.value)}
-                  placeholder="Ya image URL paste karein..."
+                  placeholder="Or paste image URL..."
                   className="w-full px-2.5 py-1.5 text-[11px] bg-white border border-gray-200 rounded-lg focus:outline-hidden focus:border-[#1A56DB]"
                 />
               </div>

@@ -196,7 +196,7 @@ export function computeDeliveryFeeFromSettings(
       pricingModel,
       distanceKm,
       breakdown: `Distance ${distanceKm} km exceeds max delivery zone (${maxRadiusKm} km)`,
-      message: `Is area mein home delivery available nahi hai (Distance: ${distanceKm} km, Max Limit: ${maxRadiusKm} km). Aap Showroom Pickup select kar sakte hain.`,
+      message: `Home delivery is unavailable in this area (Distance: ${distanceKm} km, Max Limit: ${maxRadiusKm} km). Please select Showroom Pickup instead.`,
       slab: {
         id: 'out-of-zone',
         name: `Out of Delivery Zone (>${maxRadiusKm} km)`,

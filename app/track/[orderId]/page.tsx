@@ -38,7 +38,7 @@ export default function LiveOrderTrackPage() {
         setTracking(data.tracking);
         setError('');
       } else {
-        setError(data.error || 'Order tracking nahi mili.');
+        setError(data.error || 'Order tracking not found.');
       }
     } catch {
       setError('Network error while loading live tracking.');
@@ -238,7 +238,7 @@ export default function LiveOrderTrackPage() {
                 </div>
               ) : (
                 <p className="text-xs text-slate-500">
-                  Order showroom me prepare ho raha hai; dispatch hote hi rider details yahan dikhengi.
+                  Order is being prepared at the showroom; rider details will appear here once dispatched.
                 </p>
               )}
             </div>

@@ -5,11 +5,10 @@ import { createOrRefreshUpiSession } from '@/lib/upilerifyEngine';
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const preLimit = await checkRateLimit(`upilerify-sess:${ip}`, 30, 5 * 60 * 1000, false);
+  const preLimit = await checkRateLimit(`upilerify-sess:${ip}`, 120, 5 * 60 * 1000, false);
   if (preLimit.isBlocked) {
     return rateLimitErrorResponse(preLimit.retryAfterSeconds);
   }
-  await recordRateLimitFailure(`upilerify-sess:${ip}`, 5 * 60 * 1000, false);
 
   try {
     const body = await req.json();

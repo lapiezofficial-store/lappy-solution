@@ -28,22 +28,22 @@ export async function POST(req: Request) {
     const { name, phone, password, vehicleType, vehicleNumber, dlNumber, city, emergencyContact, email } = body;
 
     if (!name || !name.trim()) {
-      return NextResponse.json({ error: 'Kripya apna pura naam dalein.' }, { status: 400 });
+      return NextResponse.json({ error: 'Please enter your full name.' }, { status: 400 });
     }
 
     if (!phone || !phone.trim()) {
-      return NextResponse.json({ error: 'Kripya apna mobile number dalein.' }, { status: 400 });
+      return NextResponse.json({ error: 'Please enter your mobile number.' }, { status: 400 });
     }
 
     if (!password || typeof password !== 'string' || password.length < 4 || password.length > MAX_PASSWORD_LENGTH) {
-      return NextResponse.json({ error: 'Password 4 se 128 characters ke beech hona chahiye.' }, { status: 400 });
+      return NextResponse.json({ error: 'Password must be between 4 and 128 characters.' }, { status: 400 });
     }
 
     // Normalize phone number: strip non-digits, leading zero, country code
     const digitsOnly = phone.trim().replace(/\D/g, '');
     const cleanPhone = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
     if (cleanPhone.length !== 10) {
-      return NextResponse.json({ error: 'Kripya sahi 10-digit mobile number dalein.' }, { status: 400 });
+      return NextResponse.json({ error: 'Please enter a valid 10-digit mobile number.' }, { status: 400 });
     }
 
     // Check if phone is already registered under any format
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
 
     if (exists) {
       return NextResponse.json({ 
-        error: `Yeh mobile number (${cleanPhone}) pehle se registered hai! Aapki Rider ID hai: ${exists.riderCode || exists.id.slice(-6)}. Kripya Login karein.`,
+        error: `This mobile number (${cleanPhone}) is already registered. Your Rider ID is ${exists.riderCode || exists.id.slice(-6)}. Please log in.`,
         alreadyRegistered: true,
         riderCode: exists.riderCode,
       }, { status: 409 });
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
         if (err.code === 'P2002') {
           if (errStr.includes('phone')) {
             return NextResponse.json({
-              error: `Yeh phone number (${cleanPhone}) pehle se registered hai! Kripya Login karein.`,
+              error: `This phone number (${cleanPhone}) is already registered. Please log in.`,
               alreadyRegistered: true,
             }, { status: 409 });
           }
@@ -133,7 +133,7 @@ export async function POST(req: Request) {
     }
 
     if (!newRider) {
-      throw new Error('Rider ID generate nahi ho payi. Kripya punah prayas karein.');
+      throw new Error('Could not generate a Rider ID. Please try again.');
     }
 
     // Record registration submission in RiderActivity timeline
@@ -142,7 +142,7 @@ export async function POST(req: Request) {
         riderId: newRider.id,
         activityType: 'REGISTRATION_SUBMITTED',
         title: 'New Rider Registered (Pending Verification)',
-        description: `Rider ${newRider.name} (${newRider.riderCode}, phone: ${newRider.phone}) ne register kiya. Showroom Staff ya Admin se verification & approval pending hai.`,
+        description: `Rider ${newRider.name} (${newRider.riderCode}, phone: ${newRider.phone}) submitted a registration request. Pending Showroom Staff or Admin verification.`,
         locationText: newRider.city || 'Garhwa',
       },
     }).catch(() => {});
@@ -155,7 +155,7 @@ export async function POST(req: Request) {
         recipient: 'ADMIN',
         type: 'SYSTEM',
         title: 'New Rider Approval Required',
-        message: `${newRider.name} (${newRider.riderCode} • ${newRider.phone}) ne rider application bheja hai.`,
+        message: `${newRider.name} (${newRider.riderCode} • ${newRider.phone}) submitted a rider application.`,
         link: '/admin?tab=riders&sub=PENDING',
       },
     }).catch(() => {});
@@ -165,13 +165,13 @@ export async function POST(req: Request) {
     return NextResponse.json({
       success: true,
       status: 'PENDING',
-      message: `Registration safal raha! Aapki Rider ID hai: ${riderCode}. Showroom Staff ya Admin dwara verification ke baad account activate ho jayega.`,
+      message: `Registration successful! Your Rider ID is ${riderCode}. Your account will activate once verified by Showroom Staff or Admin.`,
       rider: sanitized,
     });
   } catch (error: any) {
     console.error('Rider registration error:', error);
     return NextResponse.json({ 
-      error: 'Registration fail hua: ' + (error.message || 'Kripya details check karke dobara prayas karein.') 
+      error: 'Registration failed: ' + (error.message || 'Please check your details and try again.') 
     }, { status: 500 });
   }
 }

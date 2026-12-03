@@ -53,7 +53,7 @@ const DEFAULT_EMERGENCY_KEYS: Record<string, MasterEmergencyKey> = {
   'LPZ-OWNER1-2026': {
     id: 'KEY_OWNER_1',
     passkey: 'LPZ-OWNER1-2026',
-    name: 'Store Owner 1 (Primary Malik)',
+    name: 'Store Owner 1 (Primary Owner)',
     ownerPhone: '+91 96088 28288',
     maxUses: 2,
     usedCount: 0,
@@ -443,9 +443,9 @@ export function verifyOwnerPin(pin: string): { isValid: boolean; ownerName?: str
   const owner1Pin = memoryStore.ownerMasterPin || OWNER_MASTER_PIN;
   const owner2Pin = memoryStore.ownerCoPin || process.env.OWNER_CO_PIN || '822114';
 
-  // Owner 1 (Primary Malik)
+  // Owner 1 (Primary Owner)
   if (safeEqual(pin, owner1Pin) || safeEqual(pin, '9608828288')) {
-    return { isValid: true, ownerName: 'Store Owner 1 (Primary Malik)' };
+    return { isValid: true, ownerName: 'Store Owner 1 (Primary Owner)' };
   }
 
   // Owner 2 (Co-Owner)

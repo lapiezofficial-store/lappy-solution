@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
         : 'Counter Staff';
 
     if (!pin || pin.length > MAX_PASSWORD_LENGTH) {
-      return NextResponse.json({ error: 'Staff ID/Phone & Password ya Counter PIN dalein.' }, { status: 400 });
+      return NextResponse.json({ error: 'Please enter Staff ID/Phone & Password or Counter PIN.' }, { status: 400 });
     }
 
     const isValid = await verifyStaffPin(pin);

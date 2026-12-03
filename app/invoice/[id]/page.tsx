@@ -447,7 +447,7 @@ export default function InvoicePage() {
                   </span>
                 </h2>
                 <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
-                  Ye bill abhi showroom manager dwara approve nahi hua hai. Official GST Tax Invoice counter approval aur product handover ke baad finalize hoga.
+                  This bill has not yet been approved by the showroom manager. The official GST Tax Invoice will be finalized after counter approval and product handover.
                 </p>
                 {invoice.sellerHandedBy && (
                   <p className="text-[11px] text-amber-950 mt-1 font-semibold">

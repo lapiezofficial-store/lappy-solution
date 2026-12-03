@@ -60,7 +60,7 @@ interface ChatMessage {
 const INITIAL_MESSAGE: ChatMessage = {
   id: 'init-1',
   sender: 'assistant',
-  text: 'Namaste! Welcome to Lapiez Garhwa Showroom Assistant.\n\nMain aapki kya madad kar sakta hoon? Aap kisi bhi product ka order book kar sakte hain, live order track kar sakte hain, ya showroom details jaan sakte hain.',
+  text: 'Welcome to the Lapiez Garhwa Showroom Assistant.\n\nHow can I help you today? You can order any product, track a live order, or ask for showroom details.',
   timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
 };
 
@@ -155,7 +155,7 @@ export const ChatBotWidget: React.FC = () => {
       const assistantMsg: ChatMessage = {
         id: `asst-${Date.now()}`,
         sender: 'assistant',
-        text: data.reply || 'Shukriya! Main aapki madad ke liye taiyar hoon.',
+        text: data.reply || 'Thank you! I am ready to help you.',
         products: Array.isArray(data.products) ? data.products : [],
         orderData: data.orderData || null,
         isOrderIntent: data.isOrderIntent,
@@ -168,7 +168,7 @@ export const ChatBotWidget: React.FC = () => {
       const errorMsg: ChatMessage = {
         id: `err-${Date.now()}`,
         sender: 'assistant',
-        text: 'Showroom server se connect nahi ho pa raha hai. Kripya direct showroom desk par call karein: +91 9608828288.',
+        text: 'Unable to reach the showroom server right now. Please call our showroom desk directly at +91 9608828288.',
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -205,7 +205,7 @@ export const ChatBotWidget: React.FC = () => {
   };
 
   const handleClearChat = () => {
-    if (confirm('Conversation history clear karein?')) {
+    if (confirm('Clear conversation history?')) {
       setMessages([INITIAL_MESSAGE]);
       if (typeof window !== 'undefined') {
         localStorage.removeItem('lapiez_chat_history');

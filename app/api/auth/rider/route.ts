@@ -77,7 +77,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           error:
-            'Aapka account verification pending hai. Lapiez Showroom Manager ya Admin approve karenge, jiske baad aap login kar sakenge.',
+            'Your account verification is pending. You can log in once the Lapiez Showroom Manager or Admin approves your application.',
           status: 'PENDING',
           riderCode: rider.riderCode,
         },
@@ -88,7 +88,7 @@ export async function POST(req: Request) {
     if (rider.approvalStatus === 'REJECTED') {
       return NextResponse.json(
         {
-          error: `Aapka registration reject ho chuka hai: ${rider.rejectionReason || 'Showroom team se sampark karein.'}`,
+          error: `Your registration was rejected: ${rider.rejectionReason || 'Please contact the showroom team.'}`,
           status: 'REJECTED',
         },
         { status: 403 }
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
     if (rider.isBlocked) {
       return NextResponse.json(
         {
-          error: `Aapka account block kar diya gaya hai. ${rider.blockReason ? `Karan: ${rider.blockReason}` : ''}`,
+          error: `Your account has been blocked. ${rider.blockReason ? `Reason: ${rider.blockReason}` : ''}`,
         },
         { status: 403 }
       );

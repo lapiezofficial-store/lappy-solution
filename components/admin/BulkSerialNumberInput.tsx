@@ -158,7 +158,7 @@ export const BulkSerialNumberInput: React.FC<BulkSerialNumberInputProps> = ({
             </div>
           ) : (
             <p className="text-[11px] text-gray-400 italic">
-              Koi serial number add nahi hai. Ek se jyada serial numbers add karne ke liye Enter ya comma lagayein.
+              No serial numbers added yet. Press Enter or add a comma to enter multiple serial numbers.
             </p>
           )}
         </div>
@@ -173,7 +173,7 @@ export const BulkSerialNumberInput: React.FC<BulkSerialNumberInputProps> = ({
             className="w-full bg-white border border-gray-300 rounded-xl p-2.5 text-xs text-gray-900 font-mono uppercase focus:outline-none focus:border-[#1A56DB] shadow-2xs leading-relaxed"
           />
           <p className="text-[10px] text-gray-500">
-            * Excel ya Notepad se directly copy paste karein. Har line me ek serial number detect hoga.
+            * Copy and paste directly from Excel or Notepad. Each line is detected as one serial number.
           </p>
         </div>
       )}

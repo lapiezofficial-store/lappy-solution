@@ -130,7 +130,7 @@ export default function StaffManager({ initialTab }: { initialTab?: 'ROSTER' | '
   const handleCreateStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim() || !form.password.trim()) {
-      alert('Staff Member Name aur Login Password/PIN dalna zaroori hai.');
+      alert('Staff Member Name and Login Password/PIN are required.');
       return;
     }
 
@@ -143,7 +143,7 @@ export default function StaffManager({ initialTab }: { initialTab?: 'ROSTER' | '
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        alert(`✅ Staff ID Created Successfully!\n\nStaff ID: ${data.staff.staffCode}\nName: ${data.staff.name}\nPhone: ${data.staff.phone}\nPassword: ${form.password}\n\nAb ye staff counter checkout aur staff portal dono me login kar sakte hain.`);
+        alert(`✅ Staff ID Created Successfully!\n\nStaff ID: ${data.staff.staffCode}\nName: ${data.staff.name}\nPhone: ${data.staff.phone}\nPassword: ${form.password}\n\nThis staff member can now log in to both Counter Checkout and the Staff Portal.`);
         setShowAddModal(false);
         setForm({
           name: '',
@@ -234,7 +234,7 @@ export default function StaffManager({ initialTab }: { initialTab?: 'ROSTER' | '
   };
 
   const shareOnWhatsApp = (s: StaffAccount) => {
-    const text = `Namaste ${s.name},\nAapka Lapiez Showroom Staff ID create ho gaya hai:\n\nStaff ID: ${s.staffCode}\nMobile: ${s.phone}\nRole: ${s.role}\nPortal URL: https://www.lapiez.com/staff\n\nIs ID/PIN ko bill counter checkout ya staff portal login me use karein.`;
+    const text = `Hello ${s.name},\nYour Lapiez Showroom Staff ID has been created:\n\nStaff ID: ${s.staffCode}\nMobile: ${s.phone}\nRole: ${s.role}\nPortal URL: https://www.lapiez.com/staff\n\nUse this ID/PIN to log in at Counter Checkout or the Staff Portal.`;
     const cleanPhone = s.phone.replace(/\D/g, '').slice(-10);
     const url = `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank');
@@ -381,7 +381,7 @@ export default function StaffManager({ initialTab }: { initialTab?: 'ROSTER' | '
                   <span>Create New Staff ID &amp; Password / PIN</span>
                 </h4>
                 <p className="text-[11px] text-gray-500 mt-0.5">
-                  Billing counter staff aur workers ke liye direct Staff ID aur PIN generate karein.
+                  Generate a Staff ID and PIN directly for billing counter staff and technicians.
                 </p>
               </div>
               <div className="flex items-center gap-2">

@@ -572,8 +572,12 @@ export async function claimSessionUtr(params: {
   session?: UpiPaymentSession;
 }> {
   const cleanUtr = params.utr.trim();
-  if (!/^\d{12}$/.test(cleanUtr)) {
-    return { ok: false, statusCode: 400, error: 'UTR number strictly 12 digits ka hona chahiye (e.g. 428172918273).' };
+  if (!/^[A-Za-z0-9-]{6,40}$/.test(cleanUtr)) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'Please enter a valid 6-40 character UPI UTR or Bank Reference number (e.g. 428172918273).',
+    };
   }
 
   const state = await getUpiStoreState();
@@ -583,7 +587,7 @@ export async function claimSessionUtr(params: {
       return {
         ok: false,
         statusCode: 409,
-        error: `Yeh UTR (${cleanUtr}) pehle hi Order #${used.orderId} me use ho chuka hai! Naya valid UTR dalein.`,
+        error: `This UTR (${cleanUtr}) has already been used for Order #${used.orderId}. Please enter a new valid UTR.`,
       };
     }
   }
@@ -600,7 +604,7 @@ export async function claimSessionUtr(params: {
     return {
       ok: false,
       statusCode: 409,
-      error: `Duplicate UTR blocked: UTR ${cleanUtr} Order #${existingOrder.orderId} me pehle se recorded hai.`,
+      error: `Duplicate UTR blocked: UTR ${cleanUtr} is already recorded on Order #${existingOrder.orderId}.`,
     };
   }
 
@@ -619,8 +623,11 @@ export async function claimSessionUtr(params: {
     await saveUpiStoreState(state);
   }
 
-  // Trigger an immediate IMAP check to confirm in real time if email already arrived
-  await syncMailboxAndMatch(true).catch(() => {});
+  // Trigger a bounded IMAP check to confirm in real time without stalling checkout
+  await Promise.race([
+    syncMailboxAndMatch(true).catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, 3500)),
+  ]);
 
   if (sess) {
     const refreshed = await getUpiSessionById(sess.id);
@@ -640,13 +647,16 @@ export async function testImapConnection(
   const cleanEmail = (email || '').trim();
   const cleanPass = (appPassword || '').replace(/\s+/g, '').trim();
   if (!cleanEmail || !cleanPass) {
-    return { success: false, message: 'Gmail address aur 16-char App Password dono zaroori hain.' };
+    return { success: false, message: 'Both Gmail address and 16-character App Password are required.' };
   }
 
   const client = new ImapFlow({
     host: 'imap.gmail.com',
     port: 993,
     secure: true,
+    connectionTimeout: 4500,
+    greetingTimeout: 4000,
+    socketTimeout: 5500,
     auth: { user: cleanEmail, pass: cleanPass },
     logger: false,
   });
@@ -672,7 +682,7 @@ export async function testImapConnection(
       message: 'Gmail IMAP connection failed.',
       error:
         msg.includes('AUTHENTICATIONFAILED') || msg.includes('Invalid credentials')
-          ? 'Invalid Gmail or App Password. 2-Step Verification ON karke Google App Password banayein.'
+          ? 'Invalid Gmail or App Password. Enable 2-Step Verification and generate a Google App Password.'
           : msg,
     };
   }
@@ -707,6 +717,9 @@ export async function syncMailboxAndMatch(force = false): Promise<{
     host: 'imap.gmail.com',
     port: 993,
     secure: true,
+    connectionTimeout: 4500,
+    greetingTimeout: 4000,
+    socketTimeout: 5500,
     auth: { user: config.gmailAddress.trim(), pass: plainPass },
     logger: false,
   });

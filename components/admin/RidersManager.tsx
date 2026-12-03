@@ -809,7 +809,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                 ) : allPayouts.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-slate-400">
-                      Abhi tak koi payout record nahi hai. Riders list se &quot;Settle Payout&quot; button daba kar payout record karein.
+                      No payout records yet. Click &quot;Settle Payout&quot; in the riders list to record a payout.
                     </td>
                   </tr>
                 ) : (
@@ -1131,7 +1131,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1 border-t border-gray-200/60">
-                      <span className="text-gray-400 font-medium">Kab Active Hua:</span>
+                      <span className="text-gray-400 font-medium">Last Active:</span>
                       <strong className="text-emerald-700 font-mono font-bold text-xs">
                         {formatTimeAgo(rider.lastActiveAt)}
                       </strong>
@@ -1810,7 +1810,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                   <div className="py-8 text-center text-xs text-slate-400">Loading payout records...</div>
                 ) : riderPayouts.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400">
-                    Is rider ke liye koi previous payout record nahi hai.
+                    No previous payout records found for this rider.
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-80 overflow-y-auto pr-1">

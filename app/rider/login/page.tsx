@@ -20,7 +20,7 @@ export default function RiderLoginPage() {
 
     const input = phone.trim();
     if (!input || !password || password.length > 128) {
-      setError('Mobile number / Rider ID aur valid password dalein.');
+      setError('Please enter your Mobile Number / Rider ID and password.');
       return;
     }
 
@@ -51,11 +51,11 @@ export default function RiderLoginPage() {
         localStorage.setItem('lapiez-rider', JSON.stringify(data.rider));
         router.replace('/rider');
       } else {
-        setError(data?.error || 'Login fail hua. Kripya check karein.');
+        setError(data?.error || 'Login failed. Please verify your credentials.');
         setPassword('');
       }
     } catch {
-      setError('Connection error: Server se connect nahi ho paya.');
+      setError('Connection error: Unable to reach the server.');
     } finally {
       setLoading(false);
     }
@@ -101,14 +101,14 @@ export default function RiderLoginPage() {
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-              Rider ID ya Mobile Number
+              Rider ID or Mobile Number
             </label>
             <div className="relative">
               <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 required
-                placeholder="e.g. LAP-RD-007 ya 8789320345"
+                placeholder="e.g. LAP-RD-007 or 8789320345"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100 transition-all"
@@ -126,7 +126,7 @@ export default function RiderLoginPage() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
-                placeholder="Apna password dalein"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-10 py-3 text-sm text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100 transition-all"
@@ -162,7 +162,7 @@ export default function RiderLoginPage() {
 
         <div className="mt-6 pt-4 border-t border-slate-100 text-center space-y-2">
           <p className="text-xs text-slate-500">
-            Naye delivery partner hain?
+            New delivery partner?
           </p>
           <Link
             href="/rider/register"

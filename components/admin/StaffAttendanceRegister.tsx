@@ -76,7 +76,7 @@ export default function StaffAttendanceRegister() {
           });
         }
       } else {
-        setErrorMsg(data?.error || `Attendance load nahi ho saki (HTTP ${res.status})`);
+        setErrorMsg(data?.error || `Failed to load attendance (HTTP ${res.status})`);
       }
     } catch (err: any) {
       console.error('Failed to load attendance:', err);
@@ -118,7 +118,7 @@ export default function StaffAttendanceRegister() {
       if (res.ok && data?.success !== false) {
         await fetchAttendance(selectedDate);
       } else {
-        setErrorMsg(data?.error || 'Attendance update nahi ho saki.');
+        setErrorMsg(data?.error || 'Could not update attendance.');
       }
     } catch (err: any) {
       console.error('Error marking attendance:', err);
@@ -358,7 +358,7 @@ export default function StaffAttendanceRegister() {
         ) : filteredSheet.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs space-y-1">
             <AlertCircle className="w-8 h-8 mx-auto text-slate-300" />
-            <p className="font-bold text-slate-700">Koi record nahi mila</p>
+            <p className="font-bold text-slate-700">No records found</p>
           </div>
         ) : (
           <div className="overflow-x-auto">

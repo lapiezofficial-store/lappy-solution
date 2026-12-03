@@ -802,18 +802,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return null;
   });
 
-  // Fetch Delivery Settings & Slabs from Server (no-cache to ensure immediate sync)
+  // Fetch Delivery Settings & Slabs from Server only on storefront/admin/checkout routes (init already hydrates for general pages)
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const p = window.location.pathname || '';
+    if (p.startsWith('/rider') || p.startsWith('/staff') || p.startsWith('/portal-access')) {
+      return;
+    }
     fetch('/api/delivery/rates', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.settings) {
           setDeliverySettings(data.settings);
-          if (typeof window !== 'undefined') {
-            try {
-              localStorage.setItem('ls_delivery_settings', JSON.stringify(data.settings));
-            } catch (e) { }
-          }
+          try {
+            localStorage.setItem('ls_delivery_settings', JSON.stringify(data.settings));
+          } catch (e) { }
         }
       })
       .catch(() => { });
@@ -985,10 +988,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch { }
   };
 
-  // Live Realtime listener for customer order updates
+  // Live Realtime listener for customer order updates (storefront only)
+  const ordersRef = React.useRef(orders);
+  ordersRef.current = orders;
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const p = window.location.pathname || '';
+    if (
+      p.startsWith('/rider') ||
+      p.startsWith('/staff') ||
+      p.startsWith('/manager') ||
+      p.startsWith('/admin') ||
+      p.startsWith('/portal-access')
+    ) {
+      return;
+    }
     fetchCustomerNotifications();
-    const interval = setInterval(fetchCustomerNotifications, 20000);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchCustomerNotifications();
+      }
+    }, 45000);
 
     let channel: any = null;
     try {
@@ -1002,7 +1022,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         const isMine = (cleanMy && cleanTarget && cleanMy === cleanTarget) ||
           (customer?.id && payload.customerId && customer.id === payload.customerId) ||
-          (orders.some(o => o.orderId === payload.orderId));
+          (ordersRef.current.some(o => o.orderId === payload.orderId));
 
         if (isMine) {
           playCustomerUpdateSound();
@@ -1024,7 +1044,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try { supabase.removeChannel(channel); } catch { }
       }
     };
-  }, [fetchCustomerNotifications, customer, orders]);
+  }, [fetchCustomerNotifications, customer]);
 
   const loginCustomerManually = (userData: { id?: string; email: string; name?: string; picture?: string; phone?: string }) => {
     const userObj: any = {
@@ -1541,12 +1561,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       console.error('LocalStorage load error:', e);
     }
 
-    syncWithDatabase();
+    if (typeof window !== 'undefined') {
+      const p = window.location.pathname || '';
+      if (!p.startsWith('/rider') && !p.startsWith('/staff') && !p.startsWith('/portal-access')) {
+        syncWithDatabase();
+      }
+    }
   }, [syncWithDatabase]);
 
   // Live Auto-Sync for Mobile App & Web (Heartbeat + Visibility + Window Focus)
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    const p = window.location.pathname || '';
+    const isLightOpsRoute = p.startsWith('/rider') || p.startsWith('/staff') || p.startsWith('/portal-access');
 
     // Expose global bridge hook for Native Android App (MainActivity.java)
     (window as any).__lapiezSync = () => {
@@ -1555,26 +1582,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     let lastForegroundSyncTime = 0;
     const handleForegroundSync = () => {
+      if (isLightOpsRoute) return;
       const now = Date.now();
-      if (document.visibilityState === 'visible' && now - lastForegroundSyncTime > 15000) {
+      if (document.visibilityState === 'visible' && now - lastForegroundSyncTime > 30000) {
         lastForegroundSyncTime = now;
-        syncWithDatabase({ forceFresh: true }).catch(() => { });
+        syncWithDatabase().catch(() => { });
       }
     };
 
     const unsubscribeBroadcast = subscribeToCmsUpdates(() => {
-      syncWithDatabase({ forceFresh: true }).catch(() => { });
+      if (!isLightOpsRoute) {
+        syncWithDatabase({ forceFresh: true }).catch(() => { });
+      }
     });
 
     window.addEventListener('focus', handleForegroundSync);
     document.addEventListener('visibilitychange', handleForegroundSync);
 
-    // 20-second background heartbeat to auto-fetch admin updates without flooding network
+    // 60-second lightweight background heartbeat using warm server cache
     const heartbeat = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        syncWithDatabase({ forceFresh: true }).catch(() => { });
+      if (!isLightOpsRoute && document.visibilityState === 'visible') {
+        syncWithDatabase().catch(() => { });
       }
-    }, 20000);
+    }, 60000);
 
     return () => {
       unsubscribeBroadcast();

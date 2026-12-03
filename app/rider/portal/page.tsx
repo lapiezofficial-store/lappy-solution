@@ -107,7 +107,7 @@ export default function RiderPortalPage() {
         setRider(updated);
         localStorage.setItem('lapiez-rider', JSON.stringify(updated));
       } else {
-        alert(data.error || 'Update fail hua');
+        alert(data.error || 'Update failed');
       }
     } catch (err: any) {
       alert('Error: ' + err.message);
@@ -185,7 +185,7 @@ export default function RiderPortalPage() {
               </div>
             </div>
             <p className="text-xs text-gray-500 mt-4 border-t border-gray-100 pt-3">
-              Admin dwara har hafte UPI / Bank me transfer kiya jata hai.
+              Transferred weekly to your UPI / Bank account by Admin.
             </p>
           </div>
 
@@ -228,7 +228,7 @@ export default function RiderPortalPage() {
               </div>
             </div>
             <p className="text-xs text-gray-400 mt-4 border-t border-gray-800 pt-3">
-              Payout direct aapke diye huye UPI par bheja jayega.
+              Payouts are sent directly to your linked UPI ID or bank account.
             </p>
           </div>
         </div>
@@ -241,7 +241,7 @@ export default function RiderPortalPage() {
             </div>
             <div>
               <h3 className="font-extrabold text-lg text-gray-900">Payment & Bank Details</h3>
-              <p className="text-xs text-gray-500">Kamai receive karne ke liye apna UPI ya Bank Account update karein</p>
+              <p className="text-xs text-gray-500">Update your UPI or Bank Account details to receive earnings payouts</p>
             </div>
           </div>
 
@@ -250,7 +250,7 @@ export default function RiderPortalPage() {
               <label className="text-xs font-bold text-gray-700 block mb-1">UPI ID (Google Pay / PhonePe) *</label>
               <input
                 type="text"
-                placeholder="e.g. mobile@ybl ya mobile@okaxis"
+                placeholder="e.g. mobile@ybl or mobile@okaxis"
                 value={bankUpi}
                 onChange={(e) => setBankUpi(e.target.value)}
                 className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono"
@@ -301,7 +301,7 @@ export default function RiderPortalPage() {
               </div>
               <div>
                 <h3 className="font-extrabold text-lg text-gray-900">Payout Settlements History</h3>
-                <p className="text-xs text-gray-500">Lapiez Store dwara ki gayi payments ke records</p>
+                <p className="text-xs text-gray-500">Official settlement records from Lapiez Store</p>
               </div>
             </div>
           </div>
@@ -311,8 +311,8 @@ export default function RiderPortalPage() {
           ) : payouts.length === 0 ? (
             <div className="py-10 text-center bg-gray-50 rounded-2xl border border-gray-100 p-6">
               <Clock className="w-10 h-10 text-gray-400 mx-auto mb-2" />
-              <h4 className="font-bold text-gray-700 text-sm">Koi purana payout nahi mila</h4>
-              <p className="text-xs text-gray-400 mt-1">Jab Admin aapke wallet balance ko settle karega, yahan receipt dikhegi.</p>
+              <h4 className="font-bold text-gray-700 text-sm">No Payout History Yet</h4>
+              <p className="text-xs text-gray-400 mt-1">Once Admin settles your wallet balance, receipts will appear here.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">

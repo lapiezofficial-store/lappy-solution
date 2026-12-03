@@ -136,7 +136,7 @@ export async function POST(req: Request) {
 
     if (exists) {
       return NextResponse.json({ 
-        error: `Yeh phone number (${cleanPhone}) pehle se registered hai! (Rider ID: ${exists.riderCode || exists.id.slice(-6)})`,
+        error: `This phone number (${cleanPhone}) is already registered! (Rider ID: ${exists.riderCode || exists.id.slice(-6)})`,
         alreadyRegistered: true,
         riderCode: exists.riderCode,
       }, { status: 409 });
@@ -150,7 +150,7 @@ export async function POST(req: Request) {
 
     let riderCode = customRiderCode ? customRiderCode.trim().toUpperCase() : null;
     if (riderCode && existingCodes.has(riderCode)) {
-      return NextResponse.json({ error: `Rider Code ${riderCode} pehle se taken hai! Kripya doosra code dalein ya auto-generate hone dein.` }, { status: 400 });
+      return NextResponse.json({ error: `Rider Code ${riderCode} is already taken! Please choose another code or leave blank to auto-generate.` }, { status: 400 });
     }
 
     if (!riderCode) {
@@ -199,7 +199,7 @@ export async function POST(req: Request) {
         if (err.code === 'P2002' && !customRiderCode) {
           if (errStr.includes('phone')) {
             return NextResponse.json({ 
-              error: `Yeh phone number (${cleanPhone}) pehle se registered hai!`,
+              error: `This phone number (${cleanPhone}) is already registered!`,
               alreadyRegistered: true,
             }, { status: 409 });
           }
@@ -212,7 +212,7 @@ export async function POST(req: Request) {
     }
 
     if (!newRider) {
-      throw new Error('Rider generate nahi ho paya. Kripya punah prayas karein.');
+      throw new Error('Could not generate Rider account. Please try again.');
     }
 
     await saveVaultEntries({

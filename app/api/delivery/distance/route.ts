@@ -176,7 +176,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Address coordinates locate nahi ho paaye. Kripya GPS Pin button use karein ya sahi area/pincode dalein.',
+            error: 'Could not locate address coordinates. Please use the GPS Pin button or enter a valid area/pincode.',
           },
           { status: 400 }
         );

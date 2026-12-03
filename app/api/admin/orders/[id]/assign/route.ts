@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
 
     if (!order) {
-      return NextResponse.json({ error: 'Order nahi mila' }, { status: 404 });
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
     if (!riderId) {
@@ -39,11 +39,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
 
     if (!rider) {
-      return NextResponse.json({ error: 'Rider nahi mila' }, { status: 404 });
+      return NextResponse.json({ error: 'Rider not found' }, { status: 404 });
     }
 
     if (rider.isBlocked) {
-      return NextResponse.json({ error: 'Yeh rider blocked hai. Assign nahi kar sakte.' }, { status: 400 });
+      return NextResponse.json({ error: 'This rider is blocked and cannot be assigned.' }, { status: 400 });
     }
 
     const updatedOrder = await prisma.order.update({
@@ -77,7 +77,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     return NextResponse.json({
       success: true,
-      message: `Order #${updatedOrder.orderId} rider ${rider.name} ko assign ho gaya!`,
+      message: `Order #${updatedOrder.orderId} assigned to rider ${rider.name}!`,
       order: updatedOrder,
       rider: { id: rider.id, name: rider.name, phone: rider.phone },
     });

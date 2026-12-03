@@ -187,7 +187,7 @@ export async function POST(request: NextRequest) {
     const targetDate = getSafeDateParam(typeof date === 'string' ? date : null);
 
     if (!status || !['PRESENT', 'ABSENT', 'HALF_DAY', 'LEAVE'].includes(status)) {
-      return NextResponse.json({ error: 'Valid attendance status required hai' }, { status: 400 });
+      return NextResponse.json({ error: 'Valid attendance status is required' }, { status: 400 });
     }
 
     const candidateId =
@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!resolvedStaff) {
-      return NextResponse.json({ error: 'Staff member nahi mila' }, { status: 404 });
+      return NextResponse.json({ error: 'Staff member not found' }, { status: 404 });
     }
 
     const key = `${resolvedStaff.id}_${targetDate}`;
@@ -269,7 +269,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `${resolvedStaff.name} (${resolvedStaff.staffCode}) ki attendance '${status}' mark ho gayi!`,
+      message: `Attendance for ${resolvedStaff.name} (${resolvedStaff.staffCode}) marked as '${status}'!`,
       record,
     });
   } catch (error: any) {

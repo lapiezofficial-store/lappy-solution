@@ -893,7 +893,7 @@ export default function WarrantyManager({
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-slate-900">New Warranty Claim & Service Registration</h3>
-                  <p className="text-xs text-slate-500">Showroom Offline Bill, Online Order, ya Purane Customer ke liye</p>
+                  <p className="text-xs text-slate-500">For Showroom Offline Bills, Online Orders, or Existing Customers</p>
                 </div>
               </div>
               <button

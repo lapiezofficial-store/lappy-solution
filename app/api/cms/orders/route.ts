@@ -16,9 +16,9 @@ interface RateLimitRecord {
 }
 
 const orderIpRateLimitStore = new Map<string, RateLimitRecord>();
-const MAX_ORDERS_PER_IP = 5;
+const MAX_ORDERS_PER_IP = 15;
 const IP_WINDOW_MS = 15 * 60 * 1000;
-const MAX_ORDERS_PER_PHONE_DB = 3;
+const MAX_ORDERS_PER_PHONE_DB = 8;
 const PHONE_WINDOW_MS = 15 * 60 * 1000;
 
 function getClientIp(request: Request): string {
@@ -411,7 +411,7 @@ export async function POST(request: Request) {
       const calc = calculateDeliveryFee(distanceKm, netAfterCoupon);
       if (!calc.available) {
         return NextResponse.json(
-          { error: calc.message || 'Is area mein home delivery available nahi hai. Kripya Showroom Pickup select karein.' },
+          { error: calc.message || 'Home delivery is unavailable in this area. Please select Showroom Pickup.' },
           { status: 400 }
         );
       }
@@ -522,11 +522,14 @@ export async function POST(request: Request) {
     // Record successful order attempt in IP rate limiter
     recordOrderIpAttempt(clientIp);
 
-    // Send Realtime notifications to Admin & Customer
+    // Send Realtime notifications to Admin & Customer (bounded so webhook latency never blocks checkout)
     try {
-      await Promise.all([
-        notifyAdminOnNewOrder(order),
-        notifyCustomerOnOrderUpdate(order, 'STATUS'),
+      await Promise.race([
+        Promise.allSettled([
+          notifyAdminOnNewOrder(order),
+          notifyCustomerOnOrderUpdate(order, 'STATUS'),
+        ]),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
       ]);
     } catch (notifErr) {
       console.warn('Order notification dispatch warning:', notifErr);

@@ -176,14 +176,14 @@ export default function OrderChatModal({
   if (!isOpen) return null;
 
   const quickChips = currentUserType === 'RIDER' ? [
-    'Main showroom se nikal chuka hu',
-    '5 minutes me pahunch raha hu',
-    'Main aapke address par pahunch gaya hu',
-    'Kripya gate par aayein',
+    'I have left the showroom with your order',
+    'Arriving in 5 minutes',
+    'I have reached your address',
+    'Please meet at the gate',
   ] : [
-    'Address par call karke aana',
-    'Gate par bell bajana',
-    'Kab tak pahunchenge?',
+    'Please call when you arrive',
+    'Please ring the doorbell at the gate',
+    'What is the expected arrival time?',
   ];
 
   return (

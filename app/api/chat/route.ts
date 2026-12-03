@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
 
     if (!rawMessage) {
       return NextResponse.json(
-        { reply: 'Kripya apna sawal ya product ka naam likhein.', products: [], orderData: null },
+        { reply: 'Please type your question or product name.', products: [], orderData: null },
         { status: 400 }
       );
     }
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
         `• Showroom Hours: 10:00 AM - 8:30 PM (Monday to Sunday)\n` +
         `• Phone & WhatsApp: +91 9608828288\n` +
         `• Landmark: Chiniya Road main market, opposite G P Plaza.\n\n` +
-        `Aap showroom aakar direct counter purchase kar sakte hain, ya laptop service/inspection karwa sakte hain.`;
+        `You can visit our showroom directly for counter pickup or laptop diagnostics and service.`;
 
       return NextResponse.json({
         reply,
@@ -99,12 +99,12 @@ export async function POST(req: NextRequest) {
             if (Array.isArray(parsed)) itemCount = parsed.length;
           } catch {}
 
-          const reply = `Aapka Order #${order.orderId} mil gaya hai (${order.customerName}):\n` +
+          const reply = `Order #${order.orderId} Found (${order.customerName}):\n` +
             `• Status: ${order.orderStatus.toUpperCase()}\n` +
             `• Payment: ${order.paymentStatus} (${order.paymentMethod})\n` +
             `• Total: ₹${order.totalAmount.toLocaleString('en-IN')} (${itemCount} item${itemCount > 1 ? 's' : ''})\n` +
             `• Address: ${order.address}\n\n` +
-            `Aapka order showroom dispatch team ke dwara pack ho chuka hai. Full details aur GST invoice niche dekhein.`;
+            `Your order is being processed by our showroom dispatch team. View full details and GST invoice below.`;
 
           return NextResponse.json({
             reply,
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
           });
         } else if (/lpz/i.test(candidateId) || /^\d{4,6}$/.test(candidateId)) {
           return NextResponse.json({
-            reply: `No order found matching "${candidateId}". Kripya apna sahi Order ID (jaise #LPZ-XXXXX) check karke dobara bhejein.`,
+            reply: `No order found matching "${candidateId}". Please check your Order ID (e.g. #LPZ-XXXXX) and try again.`,
             orderData: null,
             products: [],
           });
@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
 
     if (mentionsTracking && !orderIdMatch) {
       return NextResponse.json({
-        reply: 'Apna order status check karne ke liye kripya apna Order ID (jaise #LPZ-19845 ya 5-digit number) bhejein. Main turant live status check karke bata dunga.',
+        reply: 'To check your order status, please send your Order ID (for example #LPZ-19845 or the 5-digit reference number).',
         orderData: null,
         products: [],
       });
@@ -161,10 +161,10 @@ export async function POST(req: NextRequest) {
       const reply = `Lapiez Garhwa Hardware & Warranty Services:\n` +
         `• Chip-Level Motherboard Repair: Short-circuit, no power, charging IC diagnosis.\n` +
         `• Screen & Display Replacement: Original HD/FHD LED panels for HP, Dell, Lenovo, Asus.\n` +
-        `• Hinge & Body Repair: Hinge fabrication aur structural restoration.\n` +
+        `• Hinge & Body Repair: Precision hinge fabrication and structural restoration.\n` +
         `• Brand Authorized Warranty: Official ASC support for HP, Dell, Lenovo, Asus, CP Plus.\n` +
         `• Software & Maintenance: Windows installation, SSD upgrades, and thermal cleaning.\n\n` +
-        `Aap apna device direct Chiniya Road showroom par laa sakte hain ya online RMA claim submit kar sakte hain.`;
+        `Bring your device directly to our Chiniya Road showroom or submit an online RMA claim.`;
 
       return NextResponse.json({
         reply,
@@ -185,11 +185,11 @@ export async function POST(req: NextRequest) {
       lower.includes('ranka') ||
       lower.includes('majhiaon')
     ) {
-      const reply = `Garhwa Showroom se Doorstep Delivery Coverage:\n` +
-        `• Garhwa Town Core (0-5 km): 30 se 60 minute ke andar express delivery. ₹5,000 se upar ke order par 100% Free Delivery.\n` +
-        `• Suburbs (5-15 km): 2 se 4 ghante me delivery.\n` +
-        `• Outer Blocks & Palamu (15-50+ km): Same-day / Next-day courier dispatch.\n\n` +
-        `Delivery charges aapke live GPS distance ke hisab se automatic checkout par calculate hote hain.`;
+      const reply = `Doorstep Delivery Coverage from Garhwa Showroom:\n` +
+        `• Garhwa Town Core (0–5 km): Express delivery within 30–60 minutes.\n` +
+        `• Suburbs (5–15 km): Delivery within 2–4 hours.\n` +
+        `• Outer Blocks & Palamu (15–50+ km): Same-day or next-day dispatch.\n\n` +
+        `Delivery charges are automatically calculated at checkout using real road distance.`;
 
       return NextResponse.json({
         reply,
@@ -212,9 +212,9 @@ export async function POST(req: NextRequest) {
       lower.includes('payment')
     ) {
       const reply = `Payment & 100% Genuine Billing:\n` +
-        `• 100% Original Products: Authorized distributor warranty ke sath.\n` +
-        `• Official 18% GST Invoice: Sabhi orders ke sath official tax invoice diya jata hai (Input Tax Credit / ITC valid).\n` +
-        `• Payment Options: Cash on Delivery (COD), UPI Dynamic QR (GPay, PhonePe, Paytm), aur Counter Payment.`;
+        `• 100% Original Products with authorized brand warranty.\n` +
+        `• Official Tax Invoice: Every order includes an official tax invoice (Input Tax Credit / ITC eligible).\n` +
+        `• Payment Options: Cash on Delivery (COD), UPI Dynamic QR (GPay, PhonePe, Paytm), and Counter Payment.`;
 
       return NextResponse.json({
         reply,
@@ -340,12 +340,12 @@ export async function POST(req: NextRequest) {
       if (products.length > 0) {
         let reply = '';
         if (isOrderPlacement) {
-          reply = `Aapke order ke liye Lapiez Garhwa showroom se top options available hain. Niche product card par **Add to Cart** ya **Buy Now** click karke turant order book karein:`;
+          reply = `Top in-stock options from Lapiez Garhwa Showroom are ready for your order. Click **Add to Cart** or **Buy Now** on any card below:`;
         } else {
-          reply = `Lapiez Garhwa showroom me yeh best items available hain`;
+          reply = `Here are the best matching items available at Lapiez Garhwa Showroom`;
           if (detectedBrand) reply += ` (${detectedBrand.toUpperCase()})`;
           if (maxPrice) reply += ` under ₹${maxPrice.toLocaleString('en-IN')}`;
-          reply += ` (18% GST Invoice aur brand warranty ke sath):`;
+          reply += ` (with official Tax Invoice & brand warranty):`;
         }
 
         return NextResponse.json({
@@ -357,7 +357,7 @@ export async function POST(req: NextRequest) {
         });
       } else {
         return NextResponse.json({
-          reply: `Aap jo product dhundh rahe hain${maxPrice ? ` under ₹${maxPrice.toLocaleString('en-IN')}` : ''}, uska exact match online abhi stock me update ho raha hai. Hamare Chiniya Road showroom counter par aur bhi stock available hai! Aap Shop me browse karein ya direct +91 9608828288 par call/WhatsApp karke order book karein.`,
+          reply: `We are updating online stock for that exact item${maxPrice ? ` under ₹${maxPrice.toLocaleString('en-IN')}` : ''}. Additional stock is available at our Chiniya Road Showroom! Browse the full shop or call/WhatsApp +91 9608828288 to book your order.`,
           orderData: null,
           products: [],
           action: { type: 'NAVIGATE', url: '/shop', label: 'Browse Full Shop' },
@@ -376,12 +376,12 @@ export async function POST(req: NextRequest) {
       lower.includes('bhaiya') ||
       lower.includes('sir')
     ) {
-      const reply = `Namaste! Lapiez Garhwa Showroom Assistant me aapka swagat hai.\n\n` +
-        `Main aapki kya madad kar sakta hoon?\n` +
-        `• Product order karne me (Laptops, Toners, CCTV, Printers)\n` +
-        `• Live Order Status track karne me (Send Order ID: #LPZ-19845)\n` +
-        `• Showroom location, timing aur counter pickup me\n` +
-        `• Laptop repair, screen replacement aur warranty assistance me`;
+      const reply = `Welcome to the Lapiez Garhwa Showroom Assistant.\n\n` +
+        `How can I help you today?\n` +
+        `• Ordering products (Laptops, Toners, CCTV, Printers)\n` +
+        `• Live order tracking (send Order ID e.g. #LPZ-19845)\n` +
+        `• Showroom location, timings & counter pickup\n` +
+        `• Laptop repair, screen replacement & warranty support`;
 
       return NextResponse.json({
         reply,
@@ -391,12 +391,12 @@ export async function POST(req: NextRequest) {
     }
 
     // Polite fallback
-    const reply = `Lapiez Garhwa Showroom me sampark karne ke liye dhanyawad. Main aapki in chizon me madad kar sakta hoon:\n` +
-      `• Kisi bhi product ko order karne me (Direct chat se Add to Cart ya Buy Now karein)\n` +
-      `• Order track karne me (Send Order ID jaise #LPZ-19845)\n` +
-      `• Showroom timing (10 AM - 8:30 PM, Chiniya Road, Garhwa)\n` +
-      `• Laptop motherboard repair aur original warranty service\n\n` +
-      `Aap direct hamare showroom desk par call bhi kar sakte hain: +91 9608828288.`;
+    const reply = `Thank you for contacting Lapiez Garhwa Showroom. I can assist you with:\n` +
+      `• Placing an order (Add to Cart or Buy Now from product cards)\n` +
+      `• Tracking an order (send your Order ID such as #LPZ-19845)\n` +
+      `• Showroom timings (10:00 AM - 8:30 PM, Chiniya Road, Garhwa)\n` +
+      `• Laptop motherboard repair and official warranty support\n\n` +
+      `You can also call our showroom desk directly at +91 9608828288.`;
 
     return NextResponse.json({
       reply,
@@ -407,7 +407,7 @@ export async function POST(req: NextRequest) {
     console.error('Chatbot API error:', error);
     return NextResponse.json(
       {
-        reply: 'Assistant abhi busy hai. Kripya thodi der baad koshish karein ya direct showroom par call karein: +91 9608828288.',
+        reply: 'Our showroom assistant is momentarily busy. Please try again in a moment or call us directly at +91 9608828288.',
         orderData: null,
         products: [],
       },

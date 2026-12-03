@@ -4,20 +4,20 @@ import { claimSessionUtr } from '@/lib/upilerifyEngine';
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const preLimit = await checkRateLimit(`upilerify-claim:${ip}`, 25, 5 * 60 * 1000, false);
+  const preLimit = await checkRateLimit(`upilerify-claim:${ip}`, 60, 5 * 60 * 1000, false);
   if (preLimit.isBlocked) {
     return rateLimitErrorResponse(preLimit.retryAfterSeconds);
   }
-  await recordRateLimitFailure(`upilerify-claim:${ip}`, 5 * 60 * 1000, false);
 
   try {
-    const body = await req.json();
+    const body = await req.json().catch(() => ({}));
     const utr = String(body.utr || '').trim();
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId : undefined;
     const orderId = typeof body.orderId === 'string' ? body.orderId : undefined;
 
     const result = await claimSessionUtr({ sessionId, orderId, utr });
     if (!result.ok) {
+      await recordRateLimitFailure(`upilerify-claim:${ip}`, 5 * 60 * 1000, false);
       return NextResponse.json(
         { success: false, error: result.error },
         { status: result.statusCode || 400 }
