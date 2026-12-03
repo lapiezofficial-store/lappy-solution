@@ -421,10 +421,14 @@ export default function CheckoutPage() {
           customerEmail: email,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success) {
         setSmartQuote(null);
-        setDistanceError(data?.error || 'Unable to calculate delivery quote.');
+        const rawErr = String(data?.error || '');
+        const cleanErr = /prisma|emaxconn|max client connections|connector|invocation|p20\d{2}/i.test(rawErr)
+          ? 'Delivery calculation is temporarily busy. Please try again.'
+          : (rawErr || 'Unable to calculate delivery charge right now.');
+        setDistanceError(cleanErr);
         return;
       }
 
@@ -804,18 +808,22 @@ export default function CheckoutPage() {
     };
 
     try {
-      await placeOrder(newOrder);
+      const createdInvoice = await placeOrder(newOrder);
+      const confirmedTotal = createdInvoice?.grandTotal || newOrder.totalAmount;
+      const confirmedDelivery = createdInvoice?.shipping ?? newOrder.deliveryFee ?? 0;
 
       // Direct WhatsApp order notification to admin 9471152304
       try {
         const waItemsList = (newOrder.items || []).map((it: any) => `• ${it.name} (Qty: ${it.quantity}) - ₹${((it.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}`).join('\n');
+        const waDeliveryText = confirmedDelivery > 0 ? `₹${confirmedDelivery.toLocaleString('en-IN')}` : (isPickup ? 'Counter Pickup (FREE)' : 'FREE');
         const waMessage = `🛍️ *NEW ORDER RECEIVED #${newOrder.orderId}*\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `👤 *Customer Name:* ${newOrder.customerName}\n` +
           `📞 *Customer Phone:* ${newOrder.phone}\n` +
           `📍 *Delivery Address:* ${newOrder.address}\n` +
+          `🚚 *Delivery Charge:* ${waDeliveryText}\n` +
           `💳 *Payment Mode:* ${newOrder.paymentMethod}${newOrder.utrNumber ? `\n🔢 *UPI UTR / Ref:* ${newOrder.utrNumber}` : ''}\n` +
-          `💰 *Total Amount:* ₹${Number(newOrder.totalAmount || 0).toLocaleString('en-IN')}\n\n` +
+          `💰 *Total Amount:* ₹${Number(confirmedTotal || 0).toLocaleString('en-IN')}\n\n` +
           `📦 *Items Ordered:*\n${waItemsList}\n` +
           `━━━━━━━━━━━━━━━━━━━━\n` +
           `🌐 *Admin Panel:* https://www.lapiez.com/admin\n` +
@@ -1180,9 +1188,19 @@ export default function CheckoutPage() {
                           )}
 
                           {distanceError && (
-                            <div className="text-[11px] font-semibold text-rose-700 bg-white/90 border border-rose-200 px-2.5 py-1.5 rounded-xl flex items-center gap-1.5">
-                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                              <span>{distanceError}</span>
+                            <div className="text-[11px] font-semibold text-rose-700 bg-white/90 border border-rose-200 px-3 py-2 rounded-xl flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                                <span>{distanceError}</span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => calculateRoadDeliveryCharge()}
+                                disabled={isCalculatingDistance}
+                                className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold shrink-0 cursor-pointer"
+                              >
+                                Retry
+                              </button>
                             </div>
                           )}
                         </div>

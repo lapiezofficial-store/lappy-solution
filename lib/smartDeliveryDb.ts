@@ -30,85 +30,120 @@ const KNOWN_LOCALITIES: Array<{ keywords: string[]; lat: number; lng: number; la
   { keywords: ['822101', '822102'], lat: 24.0419, lng: 84.0702, label: 'Medininagar' },
 ];
 
-export async function getOrInitDeliveryConfig(): Promise<SmartDeliveryConfigInput> {
-  const existing = await prisma.deliveryConfig.findUnique({ where: { id: 'default' } });
-  if (existing) {
-    return {
-      enabled: existing.enabled,
-      storeLat: existing.storeLat,
-      storeLng: existing.storeLng,
-      storeAddress: existing.storeAddress,
-      volumetricDivisor: existing.volumetricDivisor,
-      missingShippingPolicy: (existing.missingShippingPolicy === 'admin_fallback'
-        ? 'admin_fallback'
-        : 'block') as MissingShippingPolicy,
-      fallbackWeightKg: existing.fallbackWeightKg,
-      fallbackLengthCm: existing.fallbackLengthCm,
-      fallbackWidthCm: existing.fallbackWidthCm,
-      fallbackHeightCm: existing.fallbackHeightCm,
-      packagingChargePaise: existing.packagingChargePaise,
-      fragileHandlingChargePaise: existing.fragileHandlingChargePaise,
-      specialHandlingChargePaise: existing.specialHandlingChargePaise,
-      explicitSizeSurchargePaise: existing.explicitSizeSurchargePaise,
-      enableFreeDelivery: existing.enableFreeDelivery,
-      freeDeliveryAbovePaise: existing.freeDeliveryAbovePaise,
-      freeDeliveryRequiresEligibleProduct: existing.freeDeliveryRequiresEligibleProduct,
-      allowMultiTrip: existing.allowMultiTrip,
-      quoteTtlMinutes: existing.quoteTtlMinutes,
-    };
-  }
+const SMART_CACHE_TTL_MS = 60 * 1000;
+let cachedSmartConfig: { value: SmartDeliveryConfigInput; cachedAt: number } | null = null;
+let cachedSmartVehicles: { value: DeliveryVehicleInput[]; cachedAt: number } | null = null;
 
-  const created = await prisma.deliveryConfig.create({
-    data: {
-      id: 'default',
-      enabled: DEFAULT_SMART_CONFIG.enabled,
-      storeLat: DEFAULT_SMART_CONFIG.storeLat,
-      storeLng: DEFAULT_SMART_CONFIG.storeLng,
-      storeAddress: DEFAULT_SMART_CONFIG.storeAddress,
-      volumetricDivisor: DEFAULT_SMART_CONFIG.volumetricDivisor,
-      missingShippingPolicy: DEFAULT_SMART_CONFIG.missingShippingPolicy,
-      fallbackWeightKg: DEFAULT_SMART_CONFIG.fallbackWeightKg ?? null,
-      fallbackLengthCm: DEFAULT_SMART_CONFIG.fallbackLengthCm ?? null,
-      fallbackWidthCm: DEFAULT_SMART_CONFIG.fallbackWidthCm ?? null,
-      fallbackHeightCm: DEFAULT_SMART_CONFIG.fallbackHeightCm ?? null,
-      packagingChargePaise: DEFAULT_SMART_CONFIG.packagingChargePaise,
-      fragileHandlingChargePaise: DEFAULT_SMART_CONFIG.fragileHandlingChargePaise,
-      specialHandlingChargePaise: DEFAULT_SMART_CONFIG.specialHandlingChargePaise,
-      explicitSizeSurchargePaise: DEFAULT_SMART_CONFIG.explicitSizeSurchargePaise,
-      enableFreeDelivery: DEFAULT_SMART_CONFIG.enableFreeDelivery,
-      freeDeliveryAbovePaise: DEFAULT_SMART_CONFIG.freeDeliveryAbovePaise,
-      freeDeliveryRequiresEligibleProduct: DEFAULT_SMART_CONFIG.freeDeliveryRequiresEligibleProduct,
-      allowMultiTrip: DEFAULT_SMART_CONFIG.allowMultiTrip,
-      quoteTtlMinutes: DEFAULT_SMART_CONFIG.quoteTtlMinutes,
-    },
-  });
+export function invalidateSmartDeliveryCache() {
+  cachedSmartConfig = null;
+  cachedSmartVehicles = null;
+}
 
+function mapDbConfig(existing: any): SmartDeliveryConfigInput {
   return {
-    ...DEFAULT_SMART_CONFIG,
-    ...created,
-    missingShippingPolicy: created.missingShippingPolicy === 'admin_fallback' ? 'admin_fallback' : 'block',
+    enabled: existing.enabled,
+    storeLat: existing.storeLat,
+    storeLng: existing.storeLng,
+    storeAddress: existing.storeAddress,
+    volumetricDivisor: existing.volumetricDivisor,
+    missingShippingPolicy: (existing.missingShippingPolicy === 'admin_fallback'
+      ? 'admin_fallback'
+      : 'block') as MissingShippingPolicy,
+    fallbackWeightKg: existing.fallbackWeightKg,
+    fallbackLengthCm: existing.fallbackLengthCm,
+    fallbackWidthCm: existing.fallbackWidthCm,
+    fallbackHeightCm: existing.fallbackHeightCm,
+    packagingChargePaise: existing.packagingChargePaise,
+    fragileHandlingChargePaise: existing.fragileHandlingChargePaise,
+    specialHandlingChargePaise: existing.specialHandlingChargePaise,
+    explicitSizeSurchargePaise: existing.explicitSizeSurchargePaise,
+    enableFreeDelivery: existing.enableFreeDelivery,
+    freeDeliveryAbovePaise: existing.freeDeliveryAbovePaise,
+    freeDeliveryRequiresEligibleProduct: existing.freeDeliveryRequiresEligibleProduct,
+    allowMultiTrip: existing.allowMultiTrip,
+    quoteTtlMinutes: existing.quoteTtlMinutes,
   };
 }
 
-export async function getOrSeedDeliveryVehicles(): Promise<DeliveryVehicleInput[]> {
-  let vehicles = await prisma.deliveryVehicle.findMany({
-    orderBy: [{ sortOrder: 'asc' }, { baseChargePaise: 'asc' }],
-  });
-
-  if (vehicles.length === 0) {
-    for (const seed of DEFAULT_DELIVERY_VEHICLES) {
-      await prisma.deliveryVehicle.upsert({
-        where: { code: seed.code },
-        update: {},
-        create: seed,
-      });
-    }
-    vehicles = await prisma.deliveryVehicle.findMany({
-      orderBy: [{ sortOrder: 'asc' }, { baseChargePaise: 'asc' }],
-    });
+export async function getOrInitDeliveryConfig(): Promise<SmartDeliveryConfigInput> {
+  if (cachedSmartConfig && Date.now() - cachedSmartConfig.cachedAt < SMART_CACHE_TTL_MS) {
+    return cachedSmartConfig.value;
   }
 
-  return vehicles;
+  try {
+    const existing = await prisma.deliveryConfig.findUnique({ where: { id: 'default' } });
+    if (existing) {
+      const mapped = mapDbConfig(existing);
+      cachedSmartConfig = { value: mapped, cachedAt: Date.now() };
+      return mapped;
+    }
+
+    const created = await prisma.deliveryConfig.create({
+      data: {
+        id: 'default',
+        enabled: DEFAULT_SMART_CONFIG.enabled,
+        storeLat: DEFAULT_SMART_CONFIG.storeLat,
+        storeLng: DEFAULT_SMART_CONFIG.storeLng,
+        storeAddress: DEFAULT_SMART_CONFIG.storeAddress,
+        volumetricDivisor: DEFAULT_SMART_CONFIG.volumetricDivisor,
+        missingShippingPolicy: DEFAULT_SMART_CONFIG.missingShippingPolicy,
+        fallbackWeightKg: DEFAULT_SMART_CONFIG.fallbackWeightKg ?? null,
+        fallbackLengthCm: DEFAULT_SMART_CONFIG.fallbackLengthCm ?? null,
+        fallbackWidthCm: DEFAULT_SMART_CONFIG.fallbackWidthCm ?? null,
+        fallbackHeightCm: DEFAULT_SMART_CONFIG.fallbackHeightCm ?? null,
+        packagingChargePaise: DEFAULT_SMART_CONFIG.packagingChargePaise,
+        fragileHandlingChargePaise: DEFAULT_SMART_CONFIG.fragileHandlingChargePaise,
+        specialHandlingChargePaise: DEFAULT_SMART_CONFIG.specialHandlingChargePaise,
+        explicitSizeSurchargePaise: DEFAULT_SMART_CONFIG.explicitSizeSurchargePaise,
+        enableFreeDelivery: DEFAULT_SMART_CONFIG.enableFreeDelivery,
+        freeDeliveryAbovePaise: DEFAULT_SMART_CONFIG.freeDeliveryAbovePaise,
+        freeDeliveryRequiresEligibleProduct: DEFAULT_SMART_CONFIG.freeDeliveryRequiresEligibleProduct,
+        allowMultiTrip: DEFAULT_SMART_CONFIG.allowMultiTrip,
+        quoteTtlMinutes: DEFAULT_SMART_CONFIG.quoteTtlMinutes,
+      },
+    });
+
+    const mapped = mapDbConfig(created);
+    cachedSmartConfig = { value: mapped, cachedAt: Date.now() };
+    return mapped;
+  } catch (err) {
+    console.warn('Delivery config DB fallback triggered:', err instanceof Error ? err.message : err);
+    return cachedSmartConfig?.value || DEFAULT_SMART_CONFIG;
+  }
+}
+
+export async function getOrSeedDeliveryVehicles(): Promise<DeliveryVehicleInput[]> {
+  if (cachedSmartVehicles && Date.now() - cachedSmartVehicles.cachedAt < SMART_CACHE_TTL_MS) {
+    return cachedSmartVehicles.value;
+  }
+
+  try {
+    let vehicles = await prisma.deliveryVehicle.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { baseChargePaise: 'asc' }],
+    });
+
+    if (vehicles.length === 0) {
+      for (const seed of DEFAULT_DELIVERY_VEHICLES) {
+        await prisma.deliveryVehicle.upsert({
+          where: { code: seed.code },
+          update: {},
+          create: seed,
+        });
+      }
+      vehicles = await prisma.deliveryVehicle.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { baseChargePaise: 'asc' }],
+      });
+    }
+
+    cachedSmartVehicles = { value: vehicles, cachedAt: Date.now() };
+    return vehicles;
+  } catch (err) {
+    console.warn('Delivery vehicles DB fallback triggered:', err instanceof Error ? err.message : err);
+    return (
+      cachedSmartVehicles?.value ||
+      DEFAULT_DELIVERY_VEHICLES.map((v, idx) => ({ ...v, id: `fallback-veh-${idx}-${v.code}` }))
+    );
+  }
 }
 
 export async function geocodeCustomerAddress(
@@ -215,6 +250,8 @@ export interface RequestedQuoteLine {
   quantity: number;
 }
 
+const lastKnownProductsCache = new Map<string, any>();
+
 /**
  * Fetches authoritative product and variant shipping metadata strictly from DB
  * (never trusts client-submitted prices, dimensions, weights, or fees)
@@ -231,16 +268,34 @@ export async function computeAuthoritativeCartDelivery(params: {
   ]);
 
   const requestedIds = Array.from(new Set(params.items.map((i) => String(i.productId))));
-  const dbProducts = await prisma.product.findMany({
-    where: {
-      OR: [
-        { id: { in: requestedIds } },
-        { sku: { in: requestedIds } },
-        { slug: { in: requestedIds } },
-      ],
-    },
-    include: { variants: true },
-  });
+  let dbProducts: any[] = [];
+  try {
+    dbProducts = await prisma.product.findMany({
+      where: {
+        OR: [
+          { id: { in: requestedIds } },
+          { sku: { in: requestedIds } },
+          { slug: { in: requestedIds } },
+        ],
+      },
+      include: { variants: true },
+    });
+    for (const p of dbProducts) {
+      if (p?.id) lastKnownProductsCache.set(p.id, p);
+      if (p?.sku) lastKnownProductsCache.set(p.sku, p);
+      if (p?.slug) lastKnownProductsCache.set(p.slug, p);
+    }
+  } catch (err) {
+    console.warn('Product shipping lookup DB fallback triggered:', err instanceof Error ? err.message : err);
+    const cachedList = requestedIds
+      .map((id) => lastKnownProductsCache.get(id))
+      .filter(Boolean);
+    if (cachedList.length === requestedIds.length) {
+      dbProducts = Array.from(new Set(cachedList));
+    } else {
+      throw err;
+    }
+  }
 
   const cartShippingItems: CartShippingItemInput[] = [];
   const missingProductLabels: string[] = [];
@@ -256,7 +311,7 @@ export async function computeAuthoritativeCartDelivery(params: {
     }
 
     const dbVariant = line.variantId
-      ? dbProduct.variants.find((v) => v.id === line.variantId || v.sku === line.variantId)
+      ? dbProduct.variants.find((v: any) => v.id === line.variantId || v.sku === line.variantId)
       : undefined;
 
     const unitPriceRupees = dbVariant?.price ?? dbProduct.price;

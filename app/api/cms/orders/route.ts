@@ -93,19 +93,28 @@ const toClientOrder = (order: { itemsJson: string; address?: string } & Record<s
     approvedBy = 'Lapiez';
   }
 
-  const rawSubtotal = Number(order.subtotalAmount || 0);
+  const itemsSum = items.reduce((sum: number, it: any) => {
+    const p = Number(it?.price || 0);
+    const q = Number(it?.quantity || 1);
+    return sum + (Number.isFinite(p) && Number.isFinite(q) ? p * q : 0);
+  }, 0);
+  const rawSubtotal = Number(order.subtotalAmount || 0) || itemsSum;
   const rawDiscount = Number(order.couponDiscount || 0);
   const rawTotal = Number(order.totalAmount || 0);
-  const storedDelivery = typeof order.deliveryFee === 'number' && order.deliveryFee > 0 ? order.deliveryFee : null;
-  const deliveryFee = storedDelivery ?? Math.max(0, Math.round(rawTotal - (rawSubtotal - rawDiscount)));
-  let deliveryBreakdown: unknown = null;
+  let deliveryBreakdown: any = null;
   if (typeof order.deliveryBreakdownJson === 'string' && order.deliveryBreakdownJson.trim()) {
     try {
       deliveryBreakdown = JSON.parse(order.deliveryBreakdownJson);
     } catch {}
   }
+  const storedDelivery = typeof order.deliveryFee === 'number' && order.deliveryFee > 0
+    ? order.deliveryFee
+    : Number(deliveryBreakdown?.finalDeliveryChargePaise || 0) > 0
+      ? Math.round(Number(deliveryBreakdown.finalDeliveryChargePaise) / 100)
+      : null;
+  const deliveryFee = storedDelivery ?? (rawSubtotal > 0 ? Math.max(0, Math.round(rawTotal - Math.max(0, rawSubtotal - rawDiscount))) : 0);
 
-  return { ...rest, items, pickupHandedBy, approvedBy, deliveryFee, deliveryBreakdown };
+  return { ...rest, subtotalAmount: rawSubtotal, items, pickupHandedBy, approvedBy, deliveryFee, deliveryBreakdown };
 };
 
 export async function GET(request: Request) {

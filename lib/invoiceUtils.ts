@@ -444,17 +444,50 @@ export function buildInvoiceFromOrder(params: {
   });
 
   const subtotal = invoiceItems.reduce((acc, it) => acc + it.unitPrice * it.quantity, 0);
-  const discountTotal = invoiceItems.reduce((acc, it) => acc + it.discount, 0);
-  const taxableAmount = Math.round(invoiceItems.reduce((acc, it) => acc + it.taxableValue, 0) * 100) / 100;
-  const cgstTotal = Math.round(invoiceItems.reduce((acc, it) => acc + it.cgstAmount, 0) * 100) / 100;
-  const sgstTotal = Math.round(invoiceItems.reduce((acc, it) => acc + it.sgstAmount, 0) * 100) / 100;
-  const igstTotal = Math.round(invoiceItems.reduce((acc, it) => acc + it.igstAmount, 0) * 100) / 100;
-  const totalTax = cgstTotal + sgstTotal + igstTotal;
+  const itemDiscountTotal = invoiceItems.reduce((acc, it) => acc + it.discount, 0);
+  const orderCouponDiscount = Math.max(0, Number(order.couponDiscount ?? order.discountTotal ?? 0) || 0);
+  const discountTotal = itemDiscountTotal > 0 ? itemDiscountTotal : orderCouponDiscount;
 
-  const rawDeliveryFee = Number(order.deliveryFee ?? order.deliveryCharge ?? 0);
-  const deliveryFee = !isNaN(rawDeliveryFee) && rawDeliveryFee > 0 ? rawDeliveryFee : (
-    (order.totalAmount && subtotal) ? Math.max(0, Math.round(Number(order.totalAmount) - (subtotal - discountTotal))) : 0
+  let taxableAmount = Math.round(invoiceItems.reduce((acc, it) => acc + it.taxableValue, 0) * 100) / 100;
+  let cgstTotal = Math.round(invoiceItems.reduce((acc, it) => acc + it.cgstAmount, 0) * 100) / 100;
+  let sgstTotal = Math.round(invoiceItems.reduce((acc, it) => acc + it.sgstAmount, 0) * 100) / 100;
+  let igstTotal = Math.round(invoiceItems.reduce((acc, it) => acc + it.igstAmount, 0) * 100) / 100;
+
+  if (itemDiscountTotal === 0 && orderCouponDiscount > 0 && subtotal > 0) {
+    const netItemsPayable = Math.max(0, subtotal - orderCouponDiscount);
+    const scale = netItemsPayable / subtotal;
+    taxableAmount = Math.round(taxableAmount * scale * 100) / 100;
+    const netTax = Math.round((netItemsPayable - taxableAmount) * 100) / 100;
+    if (isInterstate) {
+      igstTotal = netTax;
+      cgstTotal = 0;
+      sgstTotal = 0;
+    } else {
+      cgstTotal = Math.round((netTax / 2) * 100) / 100;
+      sgstTotal = Math.round((netTax - cgstTotal) * 100) / 100;
+      igstTotal = 0;
+    }
+  }
+  const totalTax = Math.round((cgstTotal + sgstTotal + igstTotal) * 100) / 100;
+
+  const breakdownDeliveryPaise = Number(
+    order.deliveryBreakdown?.finalDeliveryChargePaise ??
+    order.deliveryBreakdown?.chargesPaise?.finalDeliveryChargePaise ??
+    0
   );
+  const explicitDeliveryFee = Number(
+    order.deliveryFee ??
+    order.deliveryCharge ??
+    order.shipping ??
+    (breakdownDeliveryPaise > 0 ? breakdownDeliveryPaise / 100 : 0)
+  );
+  const netItemsValue = Math.max(0, subtotal - discountTotal);
+  const inferredDeliveryFee = (order.totalAmount !== undefined && subtotal > 0)
+    ? Math.max(0, Math.round(Number(order.totalAmount) - netItemsValue))
+    : 0;
+  const deliveryFee = (!isNaN(explicitDeliveryFee) && explicitDeliveryFee > 0)
+    ? Math.round(explicitDeliveryFee * 100) / 100
+    : inferredDeliveryFee;
 
   const calculatedGrand = taxableAmount + totalTax + deliveryFee;
   const roundedGrand = Math.round(calculatedGrand);

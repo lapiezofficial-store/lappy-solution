@@ -903,9 +903,16 @@ export default function ManagerDashboardPage() {
                       </div>
 
                       <div className="flex items-center gap-2 flex-wrap shrink-0">
-                        <strong className="text-sm font-bold text-slate-900 mr-2">
-                          ₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}
-                        </strong>
+                        <div className="text-right mr-2">
+                          <strong className="text-sm font-bold text-slate-900 block">
+                            ₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}
+                          </strong>
+                          {Number(ord.deliveryFee || 0) > 0 && (
+                            <span className="text-[11px] font-medium text-[#2563EB] block">
+                              Delivery: ₹{Number(ord.deliveryFee).toLocaleString('en-IN')}
+                            </span>
+                          )}
+                        </div>
                         {ord.orderStatus === 'Pending' && (
                           <button
                             type="button"

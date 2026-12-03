@@ -5321,6 +5321,11 @@ export default function AdminPage() {
                                 <span className="text-base sm:text-lg font-extrabold text-[#111827]">
                                   ₹{(Number(order.totalAmount) || 0).toLocaleString('en-IN')}
                                 </span>
+                                {Number(order.deliveryFee || 0) > 0 && (
+                                  <span className="text-[10.5px] font-semibold text-blue-700 block">
+                                    Incl. ₹{Number(order.deliveryFee).toLocaleString('en-IN')} Delivery
+                                  </span>
+                                )}
                               </div>
 
                               {/* Quick WhatsApp Contact to Customer */}

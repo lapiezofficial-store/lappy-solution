@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDeliverySettings, saveDeliverySettings } from '@/lib/deliveryService';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
-import { prisma } from '@/lib/prisma';
+import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
 
 export const dynamic = 'force-dynamic';
@@ -37,7 +37,7 @@ export async function GET() {
       },
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: sanitizeDbErrorMessage(error, 'Failed to load delivery rates') }, { status: 500 });
   }
 }
 
@@ -122,7 +122,7 @@ export async function POST(req: NextRequest) {
       settings: updated,
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: sanitizeDbErrorMessage(error, 'Failed to update delivery rates') }, { status: 500 });
   }
 }
 

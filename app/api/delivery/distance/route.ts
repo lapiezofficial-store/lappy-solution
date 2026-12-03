@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import {
   calculateHaversineKm,
   computeDeliveryFeeFromSettings,
@@ -29,7 +29,13 @@ const KNOWN_LOCALITIES: Array<{ keywords: string[]; lat: number; lng: number; la
   { keywords: ['822101', '822102'], lat: 24.0419, lng: 84.0702, label: 'Medininagar' },
 ];
 
+let cachedDeliveryRates: { value: DeliverySettings; cachedAt: number } | null = null;
+const RATES_CACHE_TTL_MS = 60 * 1000;
+
 async function getActiveDeliverySettings(): Promise<DeliverySettings> {
+  if (cachedDeliveryRates && Date.now() - cachedDeliveryRates.cachedAt < RATES_CACHE_TTL_MS) {
+    return cachedDeliveryRates.value;
+  }
   try {
     const dbRecord = await prisma.customPage.findUnique({
       where: { slug: '_system_delivery_rates' },
@@ -37,11 +43,13 @@ async function getActiveDeliverySettings(): Promise<DeliverySettings> {
     if (dbRecord?.content) {
       const parsed = JSON.parse(dbRecord.content);
       if (parsed && Array.isArray(parsed.slabs) && parsed.slabs.length > 0) {
-        return saveDeliverySettings(parsed);
+        const saved = saveDeliverySettings(parsed);
+        cachedDeliveryRates = { value: saved, cachedAt: Date.now() };
+        return saved;
       }
     }
   } catch {}
-  return getDeliverySettings() || DEFAULT_DELIVERY_SETTINGS;
+  return cachedDeliveryRates?.value || getDeliverySettings() || DEFAULT_DELIVERY_SETTINGS;
 }
 
 async function geocodeAddress(
@@ -208,7 +216,7 @@ export async function POST(req: NextRequest) {
   } catch (error: any) {
     console.error('Delivery distance API error:', error);
     return NextResponse.json(
-      { success: false, error: 'Failed to calculate road distance: ' + (error?.message || 'Error') },
+      { success: false, error: sanitizeDbErrorMessage(error, 'Unable to calculate delivery distance right now. Please try again.') },
       { status: 500 }
     );
   }

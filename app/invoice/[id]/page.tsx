@@ -174,14 +174,27 @@ export default function InvoicePage() {
   const invoice: Invoice | null = useMemo(() => {
     if (!decodedId) return null;
 
+    const matchedOrderForInv = orders.find(
+      (o) => o.orderId === decodedId || o.id === decodedId || (remoteOrder && (o.orderId === remoteOrder.orderId || o.id === remoteOrder.id))
+    ) || remoteOrder;
+
     const sanitizeInvoice = (inv: Invoice | null): Invoice | null => {
       if (!inv) return null;
-      let invoiceNumber = inv.invoiceNumber;
+      let normalized = inv;
+      const orderDelivery = Number(matchedOrderForInv?.deliveryFee ?? matchedOrderForInv?.deliveryCharge ?? 0);
+      if (matchedOrderForInv && ((orderDelivery > 0 && !inv.shipping) || (Number(matchedOrderForInv.couponDiscount || 0) > 0 && !inv.discountTotal))) {
+        normalized = buildInvoiceFromOrder({
+          order: matchedOrderForInv,
+          settings: invoiceSettings || DEFAULT_INVOICE_SETTINGS,
+          customBuyerGstin: inv.buyerGstin,
+        });
+      }
+      let invoiceNumber = normalized.invoiceNumber;
       if (invoiceNumber && (invoiceNumber.includes('/10248') || invoiceNumber.includes('/10249'))) {
         invoiceNumber = invoiceNumber.replace(/\/1024[89]/g, '/0001');
       }
       return {
-        ...inv,
+        ...normalized,
         invoiceNumber,
       };
     };

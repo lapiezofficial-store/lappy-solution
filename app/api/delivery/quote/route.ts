@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import {
@@ -54,7 +54,10 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, quotes });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to fetch quotes' }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: sanitizeDbErrorMessage(err, 'Unable to load delivery quote. Please try again.') },
+      { status: 500 }
+    );
   }
 }
 
@@ -182,57 +185,70 @@ export async function POST(req: NextRequest) {
     const expiresAt = new Date(Date.now() + ttlMin * 60 * 1000);
     const quoteNumber = `LPZ-Q-${Date.now().toString(36).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
 
-    const quote = await prisma.deliveryQuote.create({
-      data: {
-        quoteNumber,
-        status: result.requiresManualQuotation && body.requestManualQuotation
-          ? 'MANUAL_REQUESTED'
-          : 'CALCULATED',
-        customerName: typeof body.customerName === 'string' ? body.customerName.trim() : null,
-        customerPhone: typeof body.customerPhone === 'string' ? body.customerPhone.trim() : null,
-        customerEmail: typeof body.customerEmail === 'string' ? body.customerEmail.trim() : null,
-        deliveryAddress: resolvedLabel || `${body.city || 'Garhwa'} ${body.pincode || ''}`.trim(),
-        customerLat: custLat,
-        customerLng: custLng,
-        itemsSnapshotJson: JSON.stringify(result.resolvedItems),
-        pricingRulesJson: JSON.stringify({
-          volumetricDivisor: result.metrics.volumetricDivisor,
-          config,
-          breakdownLines: result.breakdownLines,
-          evaluatedVehicles: result.evaluatedVehicles,
-        }),
-        selectedVehicleId: result.selectedVehicle?.id || null,
-        selectedVehicleName: result.selectedVehicle?.name || null,
-        tripCount: result.selectedVehicle?.tripCount || 1,
-        roadDistanceKm: road.distanceKm,
-        durationMin: road.durationMin,
-        distanceSource: road.source,
-        totalActualWeightKg: result.metrics.totalActualWeightKg,
-        totalVolumetricWeightKg: result.metrics.totalVolumetricWeightKg,
-        totalCargoVolumeCm3: result.metrics.totalCargoVolumeCm3,
-        chargeableWeightKg: result.metrics.chargeableWeightKg,
-        subtotalPaise: result.chargesPaise.subtotalPaise,
-        distanceChargePaise: result.chargesPaise.distanceChargePaise,
-        weightChargePaise: result.chargesPaise.weightChargePaise,
-        handlingChargePaise: result.chargesPaise.handlingChargePaise,
-        packagingChargePaise: result.chargesPaise.packagingChargePaise,
-        sizeSurchargePaise: result.chargesPaise.sizeSurchargePaise,
-        overrideAdjustmentPaise: result.chargesPaise.overrideAdjustmentPaise,
-        discountPaise: result.chargesPaise.discountPaise,
-        finalDeliveryChargePaise: result.chargesPaise.finalDeliveryChargePaise,
-        totalPayablePaise: result.chargesPaise.totalPayablePaise,
-        requiresManualQuotation: result.requiresManualQuotation,
-        manualReason: result.manualQuotationReason || null,
-        expiresAt,
-      },
-    });
+    let persistedQuoteId: string | null = null;
+    let persistedQuoteNumber = quoteNumber;
+    let persistedStatus = result.requiresManualQuotation && body.requestManualQuotation
+      ? 'MANUAL_REQUESTED'
+      : 'CALCULATED';
+    let persistedExpiresAt = expiresAt.toISOString();
+
+    try {
+      const quote = await prisma.deliveryQuote.create({
+        data: {
+          quoteNumber,
+          status: persistedStatus,
+          customerName: typeof body.customerName === 'string' ? body.customerName.trim() : null,
+          customerPhone: typeof body.customerPhone === 'string' ? body.customerPhone.trim() : null,
+          customerEmail: typeof body.customerEmail === 'string' ? body.customerEmail.trim() : null,
+          deliveryAddress: resolvedLabel || `${body.city || 'Garhwa'} ${body.pincode || ''}`.trim(),
+          customerLat: custLat,
+          customerLng: custLng,
+          itemsSnapshotJson: JSON.stringify(result.resolvedItems),
+          pricingRulesJson: JSON.stringify({
+            volumetricDivisor: result.metrics.volumetricDivisor,
+            config,
+            breakdownLines: result.breakdownLines,
+            evaluatedVehicles: result.evaluatedVehicles,
+          }),
+          selectedVehicleId: result.selectedVehicle?.id || null,
+          selectedVehicleName: result.selectedVehicle?.name || null,
+          tripCount: result.selectedVehicle?.tripCount || 1,
+          roadDistanceKm: road.distanceKm,
+          durationMin: road.durationMin,
+          distanceSource: road.source,
+          totalActualWeightKg: result.metrics.totalActualWeightKg,
+          totalVolumetricWeightKg: result.metrics.totalVolumetricWeightKg,
+          totalCargoVolumeCm3: result.metrics.totalCargoVolumeCm3,
+          chargeableWeightKg: result.metrics.chargeableWeightKg,
+          subtotalPaise: result.chargesPaise.subtotalPaise,
+          distanceChargePaise: result.chargesPaise.distanceChargePaise,
+          weightChargePaise: result.chargesPaise.weightChargePaise,
+          handlingChargePaise: result.chargesPaise.handlingChargePaise,
+          packagingChargePaise: result.chargesPaise.packagingChargePaise,
+          sizeSurchargePaise: result.chargesPaise.sizeSurchargePaise,
+          overrideAdjustmentPaise: result.chargesPaise.overrideAdjustmentPaise,
+          discountPaise: result.chargesPaise.discountPaise,
+          finalDeliveryChargePaise: result.chargesPaise.finalDeliveryChargePaise,
+          totalPayablePaise: result.chargesPaise.totalPayablePaise,
+          requiresManualQuotation: result.requiresManualQuotation,
+          manualReason: result.manualQuotationReason || null,
+          expiresAt,
+        },
+      });
+      persistedQuoteId = quote.id;
+      persistedQuoteNumber = quote.quoteNumber;
+      persistedStatus = quote.status;
+      persistedExpiresAt = quote.expiresAt.toISOString();
+    } catch (persistErr) {
+      console.warn('Transient DB warning persisting delivery quote (returning computed quote):', persistErr instanceof Error ? persistErr.message : persistErr);
+    }
 
     return NextResponse.json({
       success: true,
-      quoteId: quote.id,
-      quoteNumber: quote.quoteNumber,
-      status: quote.status,
-      expiresAt: quote.expiresAt.toISOString(),
+      quoteId: persistedQuoteId,
+      quoteNumber: persistedQuoteNumber,
+      status: persistedStatus,
+      expiresAt: persistedExpiresAt,
       roadDistanceKm: road.distanceKm,
       durationMin: road.durationMin,
       distanceSource: road.source,
@@ -259,7 +275,10 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: unknown) {
     console.error('Delivery quote error:', err);
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to compute delivery quote' }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: sanitizeDbErrorMessage(err, 'Delivery calculation is temporarily busy. Please try again.') },
+      { status: 500 }
+    );
   }
 }
 
@@ -344,6 +363,9 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to update quote' }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: sanitizeDbErrorMessage(err, 'Unable to update delivery quote right now. Please try again.') },
+      { status: 500 }
+    );
   }
 }

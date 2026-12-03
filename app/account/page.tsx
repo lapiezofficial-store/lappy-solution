@@ -812,6 +812,19 @@ function AccountContent() {
                               <span className="font-extrabold text-[#111827]">
                                 ₹{(Number(ord.totalAmount) || 0).toLocaleString('en-IN')}
                               </span>
+                              {(() => {
+                                const itemsSum = Array.isArray(ord.items)
+                                  ? ord.items.reduce((s: number, it: any) => s + (Number(it.price || 0) * Number(it.quantity || 1)), 0)
+                                  : 0;
+                                const sub = Number(ord.subtotalAmount || 0) || itemsSum;
+                                const disc = Number(ord.couponDiscount || 0);
+                                const fee = Number(ord.deliveryFee || 0) || (sub > 0 ? Math.max(0, Math.round((Number(ord.totalAmount) || 0) - Math.max(0, sub - disc))) : 0);
+                                return fee > 0 ? (
+                                  <span className="text-[10px] text-gray-500 block font-medium">
+                                    Incl. ₹{fee.toLocaleString('en-IN')} Delivery
+                                  </span>
+                                ) : null;
+                              })()}
                             </div>
                             <div>
                               <span className="text-[10px] text-gray-400 uppercase font-bold block">SHIP TO</span>
@@ -2213,15 +2226,30 @@ function AccountContent() {
                 <div className="w-64 space-y-1.5 text-xs">
                   {(() => {
                     const rawTotal = Number(invoiceOrder.totalAmount) || 0;
-                    const rawSubtotal = Number(invoiceOrder.subtotalAmount) || 0;
+                    const fallbackItemsSum = Array.isArray(invoiceOrder.items)
+                      ? invoiceOrder.items.reduce((s: number, it: any) => s + (Number(it.price || 0) * Number(it.quantity || 1)), 0)
+                      : 0;
+                    const rawSubtotal = Number(invoiceOrder.subtotalAmount) || fallbackItemsSum;
                     const rawDiscount = Number(invoiceOrder.couponDiscount) || 0;
-                    const deliveryFee = Number(invoiceOrder.deliveryFee || 0) || Math.max(0, Math.round(rawTotal - (rawSubtotal - rawDiscount)));
+                    const deliveryFee = Number(invoiceOrder.deliveryFee || 0) || (rawSubtotal > 0 ? Math.max(0, Math.round(rawTotal - Math.max(0, rawSubtotal - rawDiscount))) : 0);
                     const itemsTotal = Math.max(0, rawTotal - deliveryFee);
                     const taxableVal = Math.round(itemsTotal / 1.18);
                     const gstSplit = Math.round((itemsTotal * 0.09) / 1.18);
 
                     return (
                       <>
+                        {rawSubtotal > 0 && (
+                          <div className="flex justify-between text-gray-500">
+                            <span>Items Subtotal:</span>
+                            <span className="font-mono">₹{rawSubtotal.toLocaleString('en-IN')}</span>
+                          </div>
+                        )}
+                        {rawDiscount > 0 && (
+                          <div className="flex justify-between text-emerald-700 font-semibold">
+                            <span>Coupon Discount:</span>
+                            <span className="font-mono">-₹{rawDiscount.toLocaleString('en-IN')}</span>
+                          </div>
+                        )}
                         <div className="flex justify-between text-gray-500">
                           <span>Taxable Value:</span>
                           <span className="font-mono">₹{taxableVal.toLocaleString('en-IN')}</span>
@@ -2234,7 +2262,7 @@ function AccountContent() {
                           <span>SGST (9%):</span>
                           <span className="font-mono">₹{gstSplit.toLocaleString('en-IN')}</span>
                         </div>
-                        <div className="flex justify-between text-gray-500">
+                        <div className="flex justify-between text-gray-600">
                           <span>Delivery / Shipping:</span>
                           <span className={deliveryFee > 0 ? "font-mono font-bold text-gray-900" : "font-semibold text-emerald-700"}>
                             {deliveryFee > 0 ? `₹${deliveryFee.toLocaleString('en-IN')}` : 'FREE'}

@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
-import { getOrInitDeliveryConfig } from '@/lib/smartDeliveryDb';
+import { getOrInitDeliveryConfig, invalidateSmartDeliveryCache } from '@/lib/smartDeliveryDb';
 import { rupeesToPaise } from '@/lib/smartDeliveryEngine';
 import { saveDeliverySettings } from '@/lib/deliveryService';
 
@@ -20,7 +20,7 @@ export async function GET() {
       orsConfigured,
     });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to load config' }, { status: 500 });
+    return NextResponse.json({ success: false, error: sanitizeDbErrorMessage(err, 'Failed to load config') }, { status: 500 });
   }
 }
 
@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
       update: data,
       create: { id: 'default', ...data },
     });
+    invalidateSmartDeliveryCache();
 
     // Keep legacy storeCoordinates synced for existing StoreContext consumers
     saveDeliverySettings({

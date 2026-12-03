@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
-import { getOrSeedDeliveryVehicles } from '@/lib/smartDeliveryDb';
+import { getOrSeedDeliveryVehicles, invalidateSmartDeliveryCache } from '@/lib/smartDeliveryDb';
 import { rupeesToPaise } from '@/lib/smartDeliveryEngine';
 
 export const dynamic = 'force-dynamic';
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       vehicles: activeOnly ? vehicles.filter((v) => v.isActive) : vehicles,
     });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to load vehicles' }, { status: 500 });
+    return NextResponse.json({ success: false, error: sanitizeDbErrorMessage(err, 'Failed to load vehicles') }, { status: 500 });
   }
 }
 
@@ -84,9 +84,10 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    invalidateSmartDeliveryCache();
     return NextResponse.json({ success: true, vehicle });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to create vehicle' }, { status: 500 });
+    return NextResponse.json({ success: false, error: sanitizeDbErrorMessage(err, 'Failed to create vehicle') }, { status: 500 });
   }
 }
 
@@ -154,9 +155,10 @@ export async function PUT(req: NextRequest) {
       data: updateData,
     });
 
+    invalidateSmartDeliveryCache();
     return NextResponse.json({ success: true, vehicle });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to update vehicle' }, { status: 500 });
+    return NextResponse.json({ success: false, error: sanitizeDbErrorMessage(err, 'Failed to update vehicle') }, { status: 500 });
   }
 }
 
@@ -171,8 +173,9 @@ export async function DELETE(req: NextRequest) {
     if (!id) return NextResponse.json({ error: 'Vehicle ID required.' }, { status: 400 });
 
     await prisma.deliveryVehicle.delete({ where: { id } });
+    invalidateSmartDeliveryCache();
     return NextResponse.json({ success: true, message: 'Vehicle deleted successfully.' });
   } catch (err: unknown) {
-    return NextResponse.json({ success: false, error: err instanceof Error ? err.message : 'Failed to delete vehicle' }, { status: 500 });
+    return NextResponse.json({ success: false, error: sanitizeDbErrorMessage(err, 'Failed to delete vehicle') }, { status: 500 });
   }
 }

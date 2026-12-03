@@ -93,11 +93,13 @@ export default function OrderSuccessPage() {
   const handleWhatsApp = () => {
     if (!order) return;
     const itemsList = order.items?.map((it: any) => `• ${it.name} (Qty: ${it.quantity}) - ₹${((it.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}`).join('\n') || '';
+    const deliveryLineText = deliveryFee > 0 ? `₹${deliveryFee.toLocaleString('en-IN')}` : (isPickup ? 'Counter Pickup (FREE)' : 'FREE');
     const waText = `🛍️ *NEW ORDER NOTIFICATION #${order.orderId}*\n` +
       `━━━━━━━━━━━━━━━━━━━━\n` +
       `👤 *Customer Name:* ${order.customerName}\n` +
       `📞 *Customer Phone:* ${order.phone}\n` +
       `📍 *Delivery Address:* ${order.address}\n` +
+      `🚚 *Delivery Charge:* ${deliveryLineText}\n` +
       `💳 *Payment Mode:* ${order.paymentMethod}${order.utrNumber ? `\n🔢 *UTR / Ref:* ${order.utrNumber}` : ''}\n` +
       `💰 *Total Amount:* ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')}\n\n` +
       `📦 *Items Ordered:*\n${itemsList}\n` +
@@ -116,10 +118,26 @@ export default function OrderSuccessPage() {
     }
   };
 
-  // Calculate taxes for display preview
+  // Calculate taxes and delivery breakdown for display preview
   const grandTotal = Number(order.totalAmount || 0);
-  const taxableValue = Math.round((grandTotal / 1.18) * 100) / 100;
-  const totalTax = Math.round((grandTotal - taxableValue) * 100) / 100;
+  const computedItemsSubtotal = Array.isArray(order.items)
+    ? order.items.reduce((sum: number, it: any) => sum + (Number(it.price || 0) * Number(it.quantity || 1)), 0)
+    : 0;
+  const itemsSubtotal = Number(order.subtotalAmount || 0) || computedItemsSubtotal;
+  const couponDiscount = Math.max(0, Number(order.couponDiscount || 0));
+  const explicitDelivery = Number(
+    order.deliveryFee ??
+    order.deliveryCharge ??
+    (order.deliveryBreakdown?.finalDeliveryChargePaise
+      ? Number(order.deliveryBreakdown.finalDeliveryChargePaise) / 100
+      : 0)
+  );
+  const deliveryFee = !isNaN(explicitDelivery) && explicitDelivery > 0
+    ? explicitDelivery
+    : (grandTotal > 0 && itemsSubtotal > 0 ? Math.max(0, Math.round(grandTotal - Math.max(0, itemsSubtotal - couponDiscount))) : 0);
+  const itemsNetTotal = Math.max(0, grandTotal - deliveryFee);
+  const taxableValue = Math.round((itemsNetTotal / 1.18) * 100) / 100;
+  const totalTax = Math.round((itemsNetTotal - taxableValue) * 100) / 100;
   const cgst = Math.round((totalTax / 2) * 100) / 100;
   const sgst = Math.round((totalTax - cgst) * 100) / 100;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=${paymentSettings?.upiId || 'lappy.solution@ybl'}&pn=LAPIEZ%20GARHWA&am=${grandTotal}&cu=INR&tn=Invoice%20${order.orderId}`)}`;
@@ -352,6 +370,18 @@ export default function OrderSuccessPage() {
             </div>
 
             <div className="w-full sm:w-72 space-y-1.5 text-xs bg-gray-50 p-3.5 rounded-xl border border-gray-200">
+              {itemsSubtotal > 0 && (
+                <div className="flex justify-between text-gray-600">
+                  <span>Items Subtotal:</span>
+                  <span className="font-mono">₹{itemsSubtotal.toLocaleString('en-IN')}</span>
+                </div>
+              )}
+              {couponDiscount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Coupon Discount:</span>
+                  <span className="font-mono">-₹{couponDiscount.toLocaleString('en-IN')}</span>
+                </div>
+              )}
               <div className="flex justify-between text-gray-600">
                 <span>Taxable Amount:</span>
                 <span className="font-mono">₹{taxableValue.toLocaleString('en-IN')}</span>
@@ -363,6 +393,12 @@ export default function OrderSuccessPage() {
               <div className="flex justify-between text-gray-600">
                 <span>SGST (9%):</span>
                 <span className="font-mono">₹{sgst.toLocaleString('en-IN')}</span>
+              </div>
+              <div className="flex justify-between text-gray-700">
+                <span>{isPickup ? 'Showroom Pickup:' : 'Delivery / Shipping:'}</span>
+                <span className={deliveryFee > 0 ? "font-mono font-bold text-gray-900" : "font-semibold text-emerald-700"}>
+                  {deliveryFee > 0 ? `₹${deliveryFee.toLocaleString('en-IN')}` : 'FREE'}
+                </span>
               </div>
               <div className="flex justify-between font-extrabold text-sm text-gray-900 pt-2 border-t border-gray-200">
                 <span>Grand Total:</span>
