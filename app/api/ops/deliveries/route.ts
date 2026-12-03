@@ -49,7 +49,28 @@ export async function GET(req: NextRequest) {
     const vehicleById = new Map(vehicles.map((v) => [v.id, v]));
     const vehicleByCategory = new Map(vehicles.map((v) => [v.vehicleCategory, v]));
 
-    const buildEligibilityForOrder = async (order: any) => {
+    const buildEligibilityForOrder = async (order: {
+      id: string;
+      orderId: string;
+      customerName: string;
+      phone: string;
+      address: string;
+      totalAmount: number;
+      deliveryFee: number;
+      paymentMethod: string;
+      paymentStatus: string;
+      orderStatus: string;
+      riderId: string | null;
+      assignedStaffId: string | null;
+      assignedStaffName: string | null;
+      dimensionMismatchFlagged: boolean;
+      itemsJson: string;
+      deliveryBreakdownJson?: string | null;
+      packedWeightKg?: number | null;
+      packedLengthCm?: number | null;
+      packedWidthCm?: number | null;
+      packedHeightCm?: number | null;
+    }) => {
       const cargo = await getOrderCargoMetrics(order);
       const riderOptions = riders.map((r) => {
         const vehicle =
@@ -135,8 +156,8 @@ export async function GET(req: NextRequest) {
 
     const assignments = await Promise.all(readyOrders.map(buildEligibilityForOrder));
     return NextResponse.json({ success: true, assignments, vehicles, staffMembers });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to load deliveries.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to load deliveries.' }, { status: 500 });
   }
 }
 
@@ -278,7 +299,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Unsupported delivery action.' }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to update delivery.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to update delivery.' }, { status: 500 });
   }
 }

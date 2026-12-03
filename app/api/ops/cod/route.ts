@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
       settlements,
       riders,
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: 'Failed to load COD collections.' }, { status: 500 });
   }
 }
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const collectionIds: string[] = Array.isArray(body.collectionIds)
-      ? body.collectionIds.map((x: any) => String(x))
+      ? body.collectionIds.map((x: unknown) => String(x))
       : [];
 
     const targetRiderId =
@@ -148,11 +148,12 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, settlement: result });
-  } catch (err: any) {
-    if (err.message === 'NO_PENDING_COD') {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'NO_PENDING_COD') {
       return NextResponse.json({ error: 'No unsubmitted COD collections found.' }, { status: 400 });
     }
-    return NextResponse.json({ error: err?.message || 'Failed to submit COD.' }, { status: 500 });
+    return NextResponse.json({ error: msg || 'Failed to submit COD.' }, { status: 500 });
   }
 }
 
@@ -278,13 +279,14 @@ export async function PATCH(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, settlement });
-  } catch (err: any) {
-    if (err.message === 'NOT_FOUND') {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'NOT_FOUND') {
       return NextResponse.json({ error: 'Settlement record not found.' }, { status: 404 });
     }
-    if (err.message === 'ALREADY_RECONCILED') {
+    if (msg === 'ALREADY_RECONCILED') {
       return NextResponse.json({ error: 'Already reconciled.' }, { status: 400 });
     }
-    return NextResponse.json({ error: err?.message || 'Failed to confirm COD.' }, { status: 500 });
+    return NextResponse.json({ error: msg || 'Failed to confirm COD.' }, { status: 500 });
   }
 }

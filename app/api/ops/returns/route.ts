@@ -82,8 +82,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, returnRequest: record });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to create return.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to create return.' }, { status: 500 });
   }
 }
 
@@ -156,7 +156,7 @@ export async function PATCH(req: NextRequest) {
         if (nextStatus === 'APPROVED') {
           const order = await tx.order.findFirst({ where: { orderId: existing.orderId } });
           if (order && order.inventoryStatus !== 'restored') {
-            let items: any[] = [];
+            let items: Array<{ id?: string; productId?: string; quantity?: number }> = [];
             try {
               items = JSON.parse(order.itemsJson);
             } catch {}
@@ -196,8 +196,8 @@ export async function PATCH(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Invalid return action.' }, { status: 400 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to update return.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to update return.' }, { status: 500 });
   }
 }
 

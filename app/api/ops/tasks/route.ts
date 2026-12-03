@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, tasks });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: 'Failed to load tasks.' }, { status: 500 });
   }
 }
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, task });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: 'Failed to create task.' }, { status: 500 });
   }
 }
@@ -128,7 +128,7 @@ export async function PATCH(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, task: updated });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: 'Failed to update task.' }, { status: 500 });
   }
 }

@@ -53,7 +53,7 @@ export const RolesPermissionsManager: React.FC = () => {
         setPermissionKeys(Array.isArray(d.permissionKeys) ? d.permissionKeys : []);
         setPermissionLabels(d.permissionLabels || {});
         setRoleDefaults(d.roleDefaults || {});
-        if (d.opsConfig) setOpsConfig(d.opsConfig);
+        if (d.opsSettings) setOpsConfig((prev) => ({ ...prev, ...d.opsSettings }));
       }
     } finally {
       setLoading(false);
@@ -134,7 +134,7 @@ export const RolesPermissionsManager: React.FC = () => {
   const handleSaveOpsConfig = async () => {
     const res = await adminFetch('/api/ops/permissions', {
       method: 'PATCH',
-      body: JSON.stringify({ opsConfig }),
+      body: JSON.stringify({ opsSettings: opsConfig }),
     });
     if (res.ok) showToast('Settings saved.');
   };

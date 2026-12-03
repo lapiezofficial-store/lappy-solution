@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
 
   try {
     if (actor.role === 'RIDER') {
-      const [assignedOrders, completedOrders, codRows, settlements, rider] = await Promise.all([
+      const [assignedOrders, completedOrders, codRows, settlements, rider, cfgRow] = await Promise.all([
         prisma.order.findMany({
           where: {
             riderId: actor.actorId,
@@ -60,7 +60,15 @@ export async function GET(req: NextRequest) {
             joiningDate: true,
           },
         }),
+        prisma.customPage.findUnique({ where: { slug: '_system_ops_settings' } }),
       ]);
+
+      let requireDeliveryPhotoProof = false;
+      if (cfgRow?.content) {
+        try {
+          requireDeliveryPhotoProof = Boolean(JSON.parse(cfgRow.content).requireDeliveryPhotoProof);
+        } catch {}
+      }
 
       const todayDelivered = completedOrders.filter(
         (o) =>
@@ -86,6 +94,7 @@ export async function GET(req: NextRequest) {
         completedOrders,
         codRows,
         settlements,
+        requireDeliveryPhotoProof,
       });
     }
 
@@ -206,9 +215,9 @@ export async function GET(req: NextRequest) {
     let staffOnDuty = 0;
     if (attPage?.content) {
       try {
-        const parsed = JSON.parse(attPage.content) as Record<string, any>;
+        const parsed = JSON.parse(attPage.content) as Record<string, { date?: string; status?: string }>;
         staffOnDuty = Object.values(parsed).filter(
-          (r: any) => r?.date === todayStr && (r?.status === 'PRESENT' || r?.status === 'HALF_DAY')
+          (r) => r?.date === todayStr && (r?.status === 'PRESENT' || r?.status === 'HALF_DAY')
         ).length;
       } catch {}
     }
@@ -262,7 +271,7 @@ export async function GET(req: NextRequest) {
       orderActivity: activityDays,
       recentOrders: orders.slice(0, 12),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Overview error:', err);
     return NextResponse.json({ error: 'Failed to load operational overview.' }, { status: 500 });
   }

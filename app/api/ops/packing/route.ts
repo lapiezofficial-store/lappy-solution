@@ -64,7 +64,10 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const whereOrder: any = {
+    const whereOrder: {
+      orderStatus: { in: string[] };
+      OR?: Array<{ assignedStaffId: string | null }>;
+    } = {
       orderStatus: {
         in: ['Confirmed', 'Assigned to Staff', 'Picking', 'Packing', 'Packed', 'Ready for Pickup', 'Ready'],
       },
@@ -106,7 +109,7 @@ export async function GET(req: NextRequest) {
     );
 
     return NextResponse.json({ success: true, queue });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: 'Failed to load packing queue.' }, { status: 500 });
   }
 }
@@ -258,7 +261,7 @@ export async function POST(req: NextRequest) {
       packingRecord: result.rec,
       order: result.updatedOrder,
     });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to save packing update.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to save packing update.' }, { status: 500 });
   }
 }

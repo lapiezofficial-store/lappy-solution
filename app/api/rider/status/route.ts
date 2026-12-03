@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     const deliveryPhotoUrl = body.deliveryPhotoUrl ? String(body.deliveryPhotoUrl).trim() : null;
     const collectionMethod = String(body.collectionMethod || 'CASH').toUpperCase() === 'UPI' ? 'UPI' : 'CASH';
 
-    if (!orderId || !ALLOWED_RIDER_ORDER_STATUSES.includes(nextStatus as any)) {
+    if (!orderId || !ALLOWED_RIDER_ORDER_STATUSES.includes(nextStatus as (typeof ALLOWED_RIDER_ORDER_STATUSES)[number])) {
       return NextResponse.json({ error: 'Valid orderId and delivery status are required.' }, { status: 400 });
     }
 
@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
         select: { id: true, name: true, commissionPerOrder: true, salaryModel: true },
       });
 
-      const updateData: any = {
+      const updateData: Record<string, unknown> = {
         orderStatus: nextStatus === 'Out for Delivery' ? 'Out For Delivery' : nextStatus,
         ...(deliveryPhotoUrl ? { deliveryPhotoUrl } : {}),
       };
@@ -213,10 +213,11 @@ export async function POST(req: NextRequest) {
     }).catch(() => {});
 
     return NextResponse.json({ success: true, order: result.updatedOrder });
-  } catch (err: any) {
-    if (err.message === 'ALREADY_DELIVERED') {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'ALREADY_DELIVERED') {
       return NextResponse.json({ error: 'Order has already been delivered.' }, { status: 400 });
     }
-    return NextResponse.json({ error: err?.message || 'Failed to update delivery status.' }, { status: 500 });
+    return NextResponse.json({ error: msg || 'Failed to update delivery status.' }, { status: 500 });
   }
 }

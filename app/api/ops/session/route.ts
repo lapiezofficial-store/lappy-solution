@@ -207,8 +207,8 @@ export async function POST(request: NextRequest) {
     const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
     if (fail.attempts >= 8) return rateLimitErrorResponse(fail.retryAfterSeconds);
     return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Sign in failed.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Sign in failed.' }, { status: 500 });
   }
 }
 

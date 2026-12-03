@@ -78,7 +78,7 @@ export async function GET(req: NextRequest) {
       },
       auditLogs: auth.actor.role === 'ADMIN' ? auditLogs : auditLogs.slice(0, 15),
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: 'Failed to generate operational report.' }, { status: 500 });
   }
 }

@@ -349,7 +349,7 @@ export async function getOrderCargoMetrics(order: {
     if (Array.isArray(parsed)) items = parsed;
   } catch {}
 
-  let breakdown: any = null;
+  let breakdown: { roadDistanceKm?: number; selectedVehicleName?: string; totalActualWeightKg?: number; totalCargoVolumeCm3?: number } | null = null;
   if (order.deliveryBreakdownJson) {
     try {
       breakdown = JSON.parse(order.deliveryBreakdownJson);
@@ -419,14 +419,14 @@ export async function getOrderCargoMetrics(order: {
     Number(order.packedWeightKg) > 0
       ? Number(order.packedWeightKg)
       : Number(breakdown?.totalActualWeightKg) > 0
-      ? Number(breakdown.totalActualWeightKg)
+      ? Number(breakdown?.totalActualWeightKg)
       : Math.round(calcActualWeightKg * 100) / 100;
 
   const totalCargoVolumeCm3 =
     order.packedLengthCm && order.packedWidthCm && order.packedHeightCm
       ? order.packedLengthCm * order.packedWidthCm * order.packedHeightCm
       : Number(breakdown?.totalCargoVolumeCm3) > 0
-      ? Number(breakdown.totalCargoVolumeCm3)
+      ? Number(breakdown?.totalCargoVolumeCm3)
       : Math.round(calcVolumeCm3);
 
   const roadDistanceKm = Number(breakdown?.roadDistanceKm || 0);

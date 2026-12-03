@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
       prisma.deliveryVehicle.findMany({
         where: { isActive: true },
         orderBy: { sortOrder: 'asc' },
-        select: { id: true, name: true, code: true, vehicleCategory: true },
+        select: { id: true, name: true, code: true, vehicleCategory: true, maxPayloadWeightKg: true },
       }),
       getOpsSettings(),
     ]);
@@ -108,7 +108,7 @@ export async function GET(req: NextRequest) {
         effectivePermissions: resolvePermissions('RIDER', r.permissionsJson),
       })),
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json({ error: 'Failed to load roles & permissions.' }, { status: 500 });
   }
 }
@@ -241,8 +241,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, staff });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to create employee.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to create employee.' }, { status: 500 });
   }
 }
 
@@ -287,7 +287,7 @@ export async function PATCH(req: NextRequest) {
         : undefined;
 
     if (entityType === 'RIDER') {
-      const data: any = {};
+      const data: Record<string, unknown> = {};
       if (body.permissions && typeof body.permissions === 'object') {
         data.permissionsJson = JSON.stringify(body.permissions);
       }
@@ -315,7 +315,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: true, rider: updated });
     }
 
-    const data: any = {};
+    const data: Record<string, unknown> = {};
     if (body.permissions && typeof body.permissions === 'object') {
       data.permissionsJson = JSON.stringify(body.permissions);
       data.canHandleOrders = Boolean(body.permissions.pack_orders || body.permissions.view_all_orders);
@@ -366,7 +366,7 @@ export async function PATCH(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, staff: updated });
-  } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to update employee permissions.' }, { status: 500 });
+  } catch (err: unknown) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to update employee permissions.' }, { status: 500 });
   }
 }
