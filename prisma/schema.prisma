@@ -122,6 +122,21 @@ model Product {
   gstRate       Int?     @default(18)
   hsnCode       String?  @default("8471")
   stores        String?  @default("LAPIEZ_GARHWA,LAPIEZ_RANCHI,LAPIEZ_DELHI")
+  // Shipping & Smart Self-Delivery Attributes
+  weightKg                    Float?
+  lengthCm                    Float?
+  widthCm                     Float?
+  heightCm                    Float?
+  deliveryClass               String   @default("automatic") // automatic | small | medium | heavy | oversized
+  requiredVehicleId           String?
+  isFragile                   Boolean  @default(false)
+  specialHandling             Boolean  @default(false)
+  additionalHandlingChargePaise Int    @default(0)
+  deliveryPricingOverride     String   @default("automatic") // automatic | fixed_additional | free_delivery | manual_quotation
+  fixedDeliveryChargePaise    Int      @default(0)
+  freeDeliveryEligible        Boolean  @default(false)
+  manualQuotationRequired     Boolean  @default(false)
+  variants                    ProductVariant[]
   deletedAt     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
@@ -198,6 +213,9 @@ model Order {
 
   riderId         String?
   rider           Rider?   @relation(fields: [riderId], references: [id])
+  deliveryQuoteId String?
+  deliveryFee     Float    @default(0)
+  deliveryBreakdownJson String?
   deliveredAt     DateTime?
 
   @@index([phone])
@@ -207,6 +225,136 @@ model Order {
   @@index([orderStatus])
   @@index([paymentStatus])
   @@index([riderId])
+  @@index([deliveryQuoteId])
+}
+
+model ProductVariant {
+  id                          String   @id @default(cuid())
+  productId                   String
+  product                     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name                        String
+  sku                         String?  @unique
+  price                       Float?
+  mrp                         Float?
+  stockQuantity               Int      @default(10)
+  inStock                     Boolean  @default(true)
+  weightKg                    Float?
+  lengthCm                    Float?
+  widthCm                     Float?
+  heightCm                    Float?
+  deliveryClass               String?
+  requiredVehicleId           String?
+  isFragile                   Boolean?
+  specialHandling             Boolean?
+  additionalHandlingChargePaise Int?
+  deliveryPricingOverride     String?
+  fixedDeliveryChargePaise    Int?
+  freeDeliveryEligible        Boolean?
+  manualQuotationRequired     Boolean?
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  @@index([productId])
+}
+
+model DeliveryVehicle {
+  id                         String   @id @default(cuid())
+  code                       String   @unique
+  name                       String
+  vehicleCategory            String   @default("custom") // bike | auto | mini_truck | custom
+  isActive                   Boolean  @default(true)
+  sortOrder                  Int      @default(0)
+  maxPayloadWeightKg         Float
+  cargoLengthCm              Float
+  cargoWidthCm               Float
+  cargoHeightCm              Float
+  usableCargoVolumeCm3       Float
+  baseChargePaise            Int
+  includedDistanceKm         Float
+  additionalPerKmPaise       Int
+  includedChargeableWeightKg Float
+  additionalWeightPerKgPaise Int
+  vehicleHandlingChargePaise Int      @default(0)
+  roundTripEnabled           Boolean  @default(false)
+  roundTripMultiplier        Float    @default(1.0)
+  allowMultiTrip             Boolean  @default(true)
+  capacityConfirmedByAdmin   Boolean  @default(false)
+  notes                      String?
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+
+  @@index([isActive])
+  @@index([sortOrder])
+}
+
+model DeliveryConfig {
+  id                                  String   @id @default("default")
+  enabled                             Boolean  @default(true)
+  storeLat                            Float    @default(24.1611)
+  storeLng                            Float    @default(83.8055)
+  storeAddress                        String   @default("Chiniya Road, Garhwa, Jharkhand - 822114")
+  volumetricDivisor                   Int      @default(5000)
+  missingShippingPolicy               String   @default("block") // block | admin_fallback
+  fallbackWeightKg                    Float?
+  fallbackLengthCm                    Float?
+  fallbackWidthCm                     Float?
+  fallbackHeightCm                    Float?
+  packagingChargePaise                Int      @default(0)
+  fragileHandlingChargePaise          Int      @default(0)
+  specialHandlingChargePaise          Int      @default(0)
+  explicitSizeSurchargePaise          Int      @default(0)
+  enableFreeDelivery                  Boolean  @default(false)
+  freeDeliveryAbovePaise              Int      @default(0)
+  freeDeliveryRequiresEligibleProduct Boolean  @default(false)
+  allowMultiTrip                      Boolean  @default(true)
+  quoteTtlMinutes                     Int      @default(20)
+  updatedAt                           DateTime @updatedAt
+}
+
+model DeliveryQuote {
+  id                        String    @id @default(cuid())
+  quoteNumber               String    @unique
+  status                    String    @default("CALCULATED") // CALCULATED | EXPIRED | MANUAL_REQUESTED | MANUAL_QUOTED | CONFIRMED | USED
+  customerName              String?
+  customerPhone             String?
+  customerEmail             String?
+  deliveryAddress           String
+  customerLat               Float
+  customerLng               Float
+  itemsSnapshotJson         String
+  pricingRulesJson          String
+  selectedVehicleId         String?
+  selectedVehicleName       String?
+  tripCount                 Int       @default(1)
+  roadDistanceKm            Float     @default(0)
+  durationMin               Int       @default(0)
+  distanceSource            String    @default("ors")
+  totalActualWeightKg       Float     @default(0)
+  totalVolumetricWeightKg   Float     @default(0)
+  totalCargoVolumeCm3       Float     @default(0)
+  chargeableWeightKg        Float     @default(0)
+  subtotalPaise             Int       @default(0)
+  distanceChargePaise       Int       @default(0)
+  weightChargePaise         Int       @default(0)
+  handlingChargePaise       Int       @default(0)
+  packagingChargePaise      Int       @default(0)
+  sizeSurchargePaise        Int       @default(0)
+  overrideAdjustmentPaise   Int       @default(0)
+  discountPaise             Int       @default(0)
+  finalDeliveryChargePaise  Int       @default(0)
+  totalPayablePaise         Int       @default(0)
+  requiresManualQuotation   Boolean   @default(false)
+  manualReason              String?
+  manualQuotedChargePaise   Int?
+  adminNotes                String?
+  customerConfirmedAt       DateTime?
+  expiresAt                 DateTime
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  @@index([status])
+  @@index([customerPhone])
+  @@index([createdAt])
 }
 
 model Coupon {

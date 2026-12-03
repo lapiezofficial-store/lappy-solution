@@ -19,6 +19,7 @@ import RiderActivityModal from '../../components/admin/RiderActivityModal';
 import OrderRiderAssignModal from '../../components/admin/OrderRiderAssignModal';
 import OrderChatModal from '../../components/OrderChatModal';
 import SectionErrorBoundary from '../../components/SectionErrorBoundary';
+import { PortalSidebarShell } from '../../components/PortalSidebarShell';
 
 interface StaffRider {
   id: string;
@@ -912,158 +913,117 @@ export default function StaffPage() {
     );
   }
 
-  // MAIN STAFF APP CONSOLE
+  // MAIN STAFF APP CONSOLE (Clean White Theme + Sidebar)
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 font-sans pb-24 sm:pb-12">
-
-      {/* Top Executive App Header */}
-      <header className="bg-white text-slate-900 border-b border-slate-200/90 sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center flex-shrink-0 shadow-2xs overflow-hidden">
-              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez" className="w-full h-full object-cover" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-black text-sm sm:text-base tracking-tight truncate text-slate-900">LAPIEZ STAFF DESK</span>
-                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-extrabold font-mono">
-                  {currentStaffCode}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 font-medium truncate">
-                {currentStaffName} • {currentStaffRole}
-              </p>
-            </div>
-          </div>
-
-          {/* Desktop Mode Switcher */}
-          <div className="hidden md:flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setActiveSection('orders')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${activeSection === 'orders' ? 'bg-[#1A56DB] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
+    <PortalSidebarShell
+      brandTitle="LAPIEZ STAFF DESK"
+      brandSubtitle={`${currentStaffName} • ${currentStaffRole}`}
+      badgeText={currentStaffCode}
+      activeNavId={activeSection}
+      onSelectNav={(id) => {
+        if (id === 'fleet') fetchFleetData(true);
+        if (id === 'orders' || id === 'fleet' || id === 'warranty') {
+          setActiveSection(id);
+        }
+      }}
+      navItems={[
+        {
+          id: 'orders',
+          label: 'Orders Desk',
+          subtitle: 'Counter & online orders',
+          icon: Package,
+          badge: metrics.aayaCount,
+        },
+        {
+          id: 'fleet',
+          label: 'Riders & Fleet',
+          subtitle: 'Approvals & live tracking',
+          icon: Bike,
+          badge: pendingRiders.length || riders.length || undefined,
+        },
+        ...(canHandleWarranty
+          ? [
+              {
+                id: 'warranty',
+                label: 'Warranty & RMA',
+                subtitle: 'Service & job sheets',
+                icon: ShieldCheck,
+              },
+            ]
+          : []),
+      ]}
+      headerActions={
+        <>
+          {currentStaffRole === 'MANAGER' && (
+            <Link
+              href="/manager"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#1A56DB] border border-blue-200 text-xs font-bold transition-colors"
+              title="Open Main Manager Command Center"
             >
-              <Package className="w-3.5 h-3.5" />
-              <span>Orders Desk ({metrics.aayaCount})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setActiveSection('fleet'); fetchFleetData(true); }}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${activeSection === 'fleet' ? 'bg-orange-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-            >
-              <Bike className="w-3.5 h-3.5" />
-              <span>Riders &amp; Fleet</span>
-              {pendingRiders.length > 0 ? (
-                <span className="px-1.5 py-0.2 rounded-full bg-amber-400 text-amber-950 font-black text-[10px] animate-pulse">
-                  {pendingRiders.length} Pending
-                </span>
-              ) : (
-                <span className="text-[10px] opacity-75">({riders.length})</span>
-              )}
-            </button>
-
-            {canHandleWarranty && (
-              <button
-                type="button"
-                onClick={() => setActiveSection('warranty')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${activeSection === 'warranty' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Warranty &amp; RMA</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {currentStaffRole === 'MANAGER' && (
-              <Link
-                href="/manager"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors"
-                title="Open Main Manager Command Center"
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Manager HQ</span>
-              </Link>
-            )}
-
-            <a
-              href="/downloads/lapiez-staff.apk"
-              download="Lapiez-Staff-App.apk"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition-colors"
-              title="Download Staff Android APK"
-            >
-              <Download className="w-3.5 h-3.5 text-emerald-600" />
-              <span>APK</span>
-            </a>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (activeSection === 'fleet') fetchFleetData(false);
-                else fetchStaffOrders(true);
-              }}
-              disabled={isRefreshing || isLoadingFleet}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-              title="Refresh"
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing || isLoadingFleet ? 'animate-spin text-blue-600' : ''}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <Lock className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Mobile Top Section Toggle */}
-      <div className="md:hidden bg-white border-b border-slate-200 px-3 py-2 sticky top-16 z-20">
-        <div className={`grid gap-1.5 bg-slate-100 p-1 rounded-xl ${canHandleWarranty ? 'grid-cols-3' : 'grid-cols-2'}`}>
-          <button
-            type="button"
-            onClick={() => setActiveSection('orders')}
-            className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${activeSection === 'orders' ? 'bg-[#1A56DB] text-white shadow-xs' : 'text-slate-600'
-              }`}
-          >
-            <Package className="w-3 h-3" />
-            <span>Orders ({metrics.aayaCount})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => { setActiveSection('fleet'); fetchFleetData(true); }}
-            className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${activeSection === 'fleet' ? 'bg-orange-600 text-white shadow-xs' : 'text-slate-600'
-              }`}
-          >
-            <Bike className="w-3 h-3" />
-            <span>Riders {pendingRiders.length > 0 && `(${pendingRiders.length})`}</span>
-          </button>
-
-          {canHandleWarranty && (
-            <button
-              type="button"
-              onClick={() => setActiveSection('warranty')}
-              className={`py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1 transition-all cursor-pointer ${activeSection === 'warranty' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600'
-                }`}
-            >
-              <ShieldCheck className="w-3 h-3" />
-              <span>Warranty</span>
-            </button>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Manager HQ</span>
+            </Link>
           )}
-        </div>
-      </div>
 
+          <a
+            href="/downloads/lapiez-staff.apk"
+            download="Lapiez-Staff-App.apk"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition-colors"
+            title="Download Staff Android APK"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>APK</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (activeSection === 'fleet') fetchFleetData(false);
+              else fetchStaffOrders(true);
+            }}
+            disabled={isRefreshing || isLoadingFleet}
+            className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+            title="Refresh"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing || isLoadingFleet ? 'animate-spin text-[#1A56DB]' : ''}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Logout</span>
+          </button>
+        </>
+      }
+      sidebarFooter={
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setShowAttendanceHistoryModal(true);
+              fetchMyAttendanceHistory();
+            }}
+            className="w-full px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-2 border border-slate-200 cursor-pointer"
+          >
+            <Calendar className="w-3.5 h-3.5 text-[#1A56DB]" />
+            <span>My Attendance Log</span>
+          </button>
+          <Link
+            href="/"
+            target="_blank"
+            className="w-full px-3 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold flex items-center gap-2 border border-slate-200"
+          >
+            <Store className="w-3.5 h-3.5 text-slate-500" />
+            <span>Open Storefront</span>
+          </Link>
+        </div>
+      }
+    >
       {/* Daily Staff Attendance Punch-In Strip */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-4">
+      <div>
         <div className="bg-white border border-slate-200/90 rounded-2xl p-3 sm:p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold shrink-0 ${
@@ -1094,7 +1054,7 @@ export default function StaffPage() {
                 type="button"
                 onClick={handlePunchInSelf}
                 disabled={isPunchingIn}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-50"
               >
                 <Check className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{isPunchingIn ? 'Punching In...' : '✓ Punch In Present (Roll Call)'}</span>
@@ -1642,12 +1602,12 @@ export default function StaffPage() {
             <div
               onClick={() => { setActiveTab('all'); setFilterType('all'); }}
               className={`p-4 rounded-2xl border transition-all cursor-pointer shadow-xs ${activeTab === 'all' && filterType === 'all'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-md'
-                : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400'
+                ? 'bg-blue-50 text-[#1A56DB] border-blue-400 shadow-md'
+                : 'bg-white text-slate-800 border-slate-200 hover:border-blue-300'
                 }`}
             >
               <div className="flex items-center justify-between">
-                <span className={`text-xs font-bold uppercase ${activeTab === 'all' && filterType === 'all' ? 'text-slate-300' : 'text-slate-500'
+                <span className={`text-xs font-bold uppercase ${activeTab === 'all' && filterType === 'all' ? 'text-[#1A56DB]' : 'text-slate-500'
                   }`}>
                   Today
                 </span>
@@ -1699,7 +1659,7 @@ export default function StaffPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('all')}
-                className={`flex-1 md:flex-initial px-3.5 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${activeTab === 'all' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600'
+                className={`flex-1 md:flex-initial px-3.5 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${activeTab === 'all' ? 'bg-white text-[#1A56DB] border border-blue-200 shadow-xs' : 'text-slate-600'
                   }`}
               >
                 All ({orders.length})
@@ -1932,7 +1892,7 @@ export default function StaffPage() {
                           <button
                             type="button"
                             onClick={() => setAssigningOrder(order)}
-                            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
+                            className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-all cursor-pointer"
                           >
                             <Bike className="w-3.5 h-3.5" />
                             <span>{order.rider ? 'Change Delivery Rider' : 'Send to Delivery Rider'}</span>
@@ -2203,6 +2163,6 @@ export default function StaffPage() {
           </div>
         </div>
       )}
-    </div>
+    </PortalSidebarShell>
   );
 }

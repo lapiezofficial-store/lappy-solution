@@ -33,6 +33,7 @@ import MyBillBookCockpit from '../../components/admin/MyBillBookCockpit';
 import StaffManager from '../../components/admin/StaffManager';
 import { SecurityManager } from '../../components/admin/SecurityManager';
 import { DeliveryManager } from '../../components/admin/DeliveryManager';
+import { ProductShippingSection, ProductShippingState, DEFAULT_PRODUCT_SHIPPING } from '../../components/admin/ProductShippingSection';
 import { FleetOpsConsole } from '../../components/admin/FleetOpsConsole';
 import { UpiAutomationManager } from '../../components/admin/UpiAutomationManager';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
@@ -374,6 +375,7 @@ export default function AdminPage() {
   const [editHsnCode, setEditHsnCode] = useState('8471');
   const [editSerialNumber, setEditSerialNumber] = useState('');
   const [editStores, setEditStores] = useState<string[]>(['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI']);
+  const [editShipping, setEditShipping] = useState<ProductShippingState>({ ...DEFAULT_PRODUCT_SHIPPING });
 
   // New Product Modal State
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
@@ -393,6 +395,7 @@ export default function AdminPage() {
   const [newProductImageInput, setNewProductImageInput] = useState('');
   const [newProductGstRate, setNewProductGstRate] = useState<number | string>(18);
   const [newProductHsnCode, setNewProductHsnCode] = useState('8471');
+  const [newProductShipping, setNewProductShipping] = useState<ProductShippingState>({ ...DEFAULT_PRODUCT_SHIPPING });
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [inventoryPage, setInventoryPage] = useState(1);
 
@@ -1278,6 +1281,22 @@ export default function AdminPage() {
       initialStores = (p as any).stores.split(',').map((s: string) => s.trim()).filter(Boolean);
     }
     setEditStores(initialStores);
+    setEditShipping({
+      weightKg: p.weightKg != null ? String(p.weightKg) : '',
+      lengthCm: p.lengthCm != null ? String(p.lengthCm) : '',
+      widthCm: p.widthCm != null ? String(p.widthCm) : '',
+      heightCm: p.heightCm != null ? String(p.heightCm) : '',
+      deliveryClass: p.deliveryClass || 'automatic',
+      requiredVehicleId: p.requiredVehicleId || 'automatic',
+      isFragile: Boolean(p.isFragile),
+      specialHandling: Boolean(p.specialHandling),
+      additionalHandlingChargeRupees: String((Number(p.additionalHandlingChargePaise || 0) / 100)),
+      deliveryPricingOverride: p.deliveryPricingOverride || 'automatic',
+      fixedDeliveryChargeRupees: String((Number(p.fixedDeliveryChargePaise || 0) / 100)),
+      freeDeliveryEligible: Boolean(p.freeDeliveryEligible),
+      manualQuotationRequired: Boolean(p.manualQuotationRequired),
+      variants: Array.isArray(p.variants) ? p.variants : [],
+    });
     setIsEditProductModalOpen(true);
   };
 
@@ -1319,6 +1338,20 @@ export default function AdminPage() {
       gstRate: Number(editGstRate) !== undefined && !isNaN(Number(editGstRate)) ? Number(editGstRate) : 18,
       hsnCode: editHsnCode.trim() || '8471',
       stores: editStores,
+      weightKg: Number(editShipping.weightKg) > 0 ? Number(editShipping.weightKg) : null,
+      lengthCm: Number(editShipping.lengthCm) > 0 ? Number(editShipping.lengthCm) : null,
+      widthCm: Number(editShipping.widthCm) > 0 ? Number(editShipping.widthCm) : null,
+      heightCm: Number(editShipping.heightCm) > 0 ? Number(editShipping.heightCm) : null,
+      deliveryClass: editShipping.deliveryClass,
+      requiredVehicleId: editShipping.requiredVehicleId,
+      isFragile: editShipping.isFragile,
+      specialHandling: editShipping.specialHandling,
+      additionalHandlingChargePaise: Math.max(0, Math.round((Number(editShipping.additionalHandlingChargeRupees) || 0) * 100)),
+      deliveryPricingOverride: editShipping.deliveryPricingOverride,
+      fixedDeliveryChargePaise: Math.max(0, Math.round((Number(editShipping.fixedDeliveryChargeRupees) || 0) * 100)),
+      freeDeliveryEligible: editShipping.freeDeliveryEligible,
+      manualQuotationRequired: editShipping.manualQuotationRequired,
+      variants: editShipping.variants,
       ...(editSerialNumber.trim() ? { serialNumber: editSerialNumber.trim().toUpperCase() } : {}),
     });
     if (success) {
@@ -1462,6 +1495,20 @@ export default function AdminPage() {
       rating: 4.8,
       gstRate: Number(newProductGstRate) !== undefined && !isNaN(Number(newProductGstRate)) ? Number(newProductGstRate) : 18,
       hsnCode: newProductHsnCode.trim() || '8471',
+      weightKg: Number(newProductShipping.weightKg) > 0 ? Number(newProductShipping.weightKg) : null,
+      lengthCm: Number(newProductShipping.lengthCm) > 0 ? Number(newProductShipping.lengthCm) : null,
+      widthCm: Number(newProductShipping.widthCm) > 0 ? Number(newProductShipping.widthCm) : null,
+      heightCm: Number(newProductShipping.heightCm) > 0 ? Number(newProductShipping.heightCm) : null,
+      deliveryClass: newProductShipping.deliveryClass,
+      requiredVehicleId: newProductShipping.requiredVehicleId,
+      isFragile: newProductShipping.isFragile,
+      specialHandling: newProductShipping.specialHandling,
+      additionalHandlingChargePaise: Math.max(0, Math.round((Number(newProductShipping.additionalHandlingChargeRupees) || 0) * 100)),
+      deliveryPricingOverride: newProductShipping.deliveryPricingOverride,
+      fixedDeliveryChargePaise: Math.max(0, Math.round((Number(newProductShipping.fixedDeliveryChargeRupees) || 0) * 100)),
+      freeDeliveryEligible: newProductShipping.freeDeliveryEligible,
+      manualQuotationRequired: newProductShipping.manualQuotationRequired,
+      variants: newProductShipping.variants,
     };
 
     // Backup state in case of rollback
@@ -1497,6 +1544,7 @@ export default function AdminPage() {
       setNewProductImageInput('');
       setNewProductGstRate(18);
       setNewProductHsnCode('8471');
+      setNewProductShipping({ ...DEFAULT_PRODUCT_SHIPPING });
 
       await addProductToDb(newProd);
     } catch (err: any) {
@@ -12403,6 +12451,8 @@ export default function AdminPage() {
             </div>
           </div>
 
+          <ProductShippingSection value={newProductShipping} onChange={setNewProductShipping} />
+
           <div>
             <label className="font-bold text-gray-700 block mb-1">Key Specifications</label>
             <input
@@ -12811,6 +12861,8 @@ export default function AdminPage() {
               </div>
             </div>
           </div>
+
+          <ProductShippingSection value={editShipping} onChange={setEditShipping} />
 
           {/* In Stock Status Toggle */}
           <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between">

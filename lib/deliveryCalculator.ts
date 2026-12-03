@@ -187,26 +187,7 @@ export function computeDeliveryFeeFromSettings(
       ? slabMaxKm
       : 12;
 
-  // 1. Out-of-zone check
-  if (maxRadiusKm > 0 && distanceKm > maxRadiusKm) {
-    return {
-      available: false,
-      fee: 0,
-      isFree: false,
-      pricingModel,
-      distanceKm,
-      breakdown: `Distance ${distanceKm} km exceeds max delivery zone (${maxRadiusKm} km)`,
-      message: `Home delivery is unavailable in this area (Distance: ${distanceKm} km, Max Limit: ${maxRadiusKm} km). Please select Showroom Pickup instead.`,
-      slab: {
-        id: 'out-of-zone',
-        name: `Out of Delivery Zone (>${maxRadiusKm} km)`,
-        minKm: maxRadiusKm,
-        maxKm: 999,
-        price: 0,
-        estimatedTime: 'Showroom Pickup Only',
-      },
-    };
-  }
+  // Note: Orders are never rejected solely based on delivery distance.
 
   // 2. Global High-Value Free Delivery Override (if enabled by Admin)
   if (settings.enableFreeDelivery && settings.freeDeliveryAbove > 0 && subtotal >= settings.freeDeliveryAbove) {

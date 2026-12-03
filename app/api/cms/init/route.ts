@@ -63,6 +63,20 @@ function formatProduct(p: any, rich?: any) {
     gstRate: p.gstRate !== undefined ? Number(p.gstRate) : 18,
     hsnCode: p.hsnCode || '8471',
     serialNumber: p.serialNumber || rich?.serialNumber || null,
+    weightKg: p.weightKg ?? null,
+    lengthCm: p.lengthCm ?? null,
+    widthCm: p.widthCm ?? null,
+    heightCm: p.heightCm ?? null,
+    deliveryClass: p.deliveryClass || 'automatic',
+    requiredVehicleId: p.requiredVehicleId || null,
+    isFragile: Boolean(p.isFragile),
+    specialHandling: Boolean(p.specialHandling),
+    additionalHandlingChargePaise: Number(p.additionalHandlingChargePaise || 0),
+    deliveryPricingOverride: p.deliveryPricingOverride || 'automatic',
+    fixedDeliveryChargePaise: Number(p.fixedDeliveryChargePaise || 0),
+    freeDeliveryEligible: Boolean(p.freeDeliveryEligible),
+    manualQuotationRequired: Boolean(p.manualQuotationRequired),
+    variants: Array.isArray(p.variants) ? p.variants : [],
     stores: Array.isArray(p.stores) 
       ? p.stores 
       : (typeof p.stores === 'string' && p.stores.trim() 
@@ -120,7 +134,7 @@ export async function GET(request: Request) {
       prisma.banner.findMany({ where: { status: 'active' }, orderBy: { position: 'asc' } }).catch(() => []),
       prisma.homepageSection.findMany({ orderBy: { position: 'asc' } }).catch(() => []),
       prisma.category.findMany({ orderBy: { position: 'asc' } }).catch(() => []),
-      prisma.product.findMany({ where: { status: 'active' }, orderBy: { createdAt: 'desc' }, take: 1000 }).catch((err) => {
+      prisma.product.findMany({ where: { status: 'active' }, include: { variants: true }, orderBy: { createdAt: 'desc' }, take: 1000 }).catch((err) => {
         console.error('[Init] Error fetching products from DB:', err);
         return { __error: (err as any)?.message || String(err) } as any;
       }),
@@ -190,7 +204,7 @@ export async function GET(request: Request) {
     if (dbProducts && (dbProducts as any).__error) {
       // Transient pooler hiccup retry once before falling back
       const retryProds = await prisma.product
-        .findMany({ where: { status: 'active' }, orderBy: { createdAt: 'desc' }, take: 1000 })
+        .findMany({ where: { status: 'active' }, include: { variants: true }, orderBy: { createdAt: 'desc' }, take: 1000 })
         .catch(() => null);
       if (Array.isArray(retryProds) && retryProds.length > 0) {
         dbProducts = retryProds;

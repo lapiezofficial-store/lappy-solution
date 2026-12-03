@@ -12,6 +12,7 @@ import {
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import OrderChatModal from '../../components/OrderChatModal';
 import { BRAND_ASSETS } from '../../data/storeData';
+import { PortalSidebarShell } from '../../components/PortalSidebarShell';
 
 interface OrderItem {
   id?: string;
@@ -503,56 +504,78 @@ export default function RiderApp() {
   const rate = Number(rider.commissionPerOrder) || 25;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-gray-900 flex flex-col pb-24">
-      {/* Top Header Sticky */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-gray-200 px-4 py-3 sticky top-0 z-40 shadow-2xs">
-        <div className="flex items-center justify-between max-w-lg mx-auto gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-blue-50 border border-blue-200 flex items-center justify-center flex-shrink-0 shadow-2xs overflow-hidden">
-              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez Rider" className="w-full h-full object-cover" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h1 className="font-extrabold text-sm text-gray-900 truncate">{rider.name}</h1>
-                {rider.riderCode && (
-                  <span className="text-[10px] font-mono font-bold text-[#1A56DB] bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded">
-                    {rider.riderCode}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-gray-500 truncate">
-                {rider.vehicleType || 'BIKE'} {rider.vehicleNumber ? `• ${rider.vehicleNumber}` : ''}
-              </p>
-            </div>
-          </div>
+    <PortalSidebarShell
+      brandTitle={rider.name}
+      brandSubtitle={`${rider.vehicleType || 'BIKE'}${rider.vehicleNumber ? ` • ${rider.vehicleNumber}` : ''}`}
+      badgeText={rider.riderCode || undefined}
+      activeNavId={activeTab}
+      onSelectNav={(id) => {
+        if (id === 'payouts' && rider?.id) fetchPayouts(rider.id);
+        if (id === 'available' || id === 'active' || id === 'completed' || id === 'payouts') {
+          setActiveTab(id);
+        }
+      }}
+      navItems={[
+        { id: 'available', label: 'Ready Orders', subtitle: 'Available delivery pool', icon: Bell, badge: availableOrders.length || undefined },
+        { id: 'active', label: 'Active Deliveries', subtitle: 'Assigned to you', icon: Navigation, badge: activeOrders.length || undefined },
+        { id: 'completed', label: 'Completed', subtitle: 'Delivery history', icon: CheckCircle, badge: completedOrders.length || undefined },
+        { id: 'payouts', label: 'Earnings & Payouts', subtitle: 'Settlement ledger', icon: Wallet },
+      ]}
+      headerActions={
+        <>
+          <button
+            type="button"
+            onClick={handleToggleOnline}
+            className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+              isOnline
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'bg-white text-slate-700 border border-slate-200'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-white animate-pulse' : 'bg-slate-400'}`} />
+            <span>{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
+          </button>
 
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleOnline}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                isOnline
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-gray-100 text-gray-600 border border-gray-200'
-              }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-white animate-pulse' : 'bg-gray-400'}`} />
-              <span>{isOnline ? 'ONLINE' : 'OFFLINE'}</span>
-            </button>
+          <Link
+            href="/rider/portal"
+            className="p-2 bg-white hover:bg-slate-50 text-slate-700 rounded-xl border border-slate-200 transition-colors"
+            title="Payout & Bank Portal"
+          >
+            <User className="w-4 h-4" />
+          </Link>
 
-            <Link
-              href="/rider/portal"
-              className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl border border-gray-200 transition-colors"
-              title="Payout & Bank Portal"
-            >
-              <User className="w-4 h-4" />
-            </Link>
-          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1 cursor-pointer"
+          >
+            <Power className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Logout</span>
+          </button>
+        </>
+      }
+      sidebarFooter={
+        <div className="space-y-1.5">
+          <Link
+            href="/rider/portal"
+            className="w-full px-3 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-2 border border-slate-200"
+          >
+            <CreditCard className="w-3.5 h-3.5 text-[#1A56DB]" />
+            <span>Bank &amp; UPI Portal</span>
+          </Link>
+          <a
+            href="/downloads/lapiez-rider.apk"
+            download="Lapiez-Rider-App.apk"
+            className="w-full px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-2 border border-emerald-200"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Download Rider APK</span>
+          </a>
         </div>
-      </header>
-
+      }
+    >
       {/* Main Body */}
-      <main className="flex-1 max-w-lg w-full mx-auto p-4 space-y-4">
+      <div className="space-y-4 pb-20 lg:pb-6">
         {/* Rapido-Style Duty ON / Live GPS Streaming Indicator */}
         <div className={`p-3.5 rounded-2xl border text-xs flex items-center justify-between transition-all ${
           isOnline
@@ -575,7 +598,7 @@ export default function RiderApp() {
             onClick={handleToggleOnline}
             className={`px-3 py-1.5 rounded-xl font-bold text-xs transition-all cursor-pointer shrink-0 ${
               isOnline
-                ? 'bg-slate-800 text-white shadow-xs hover:bg-slate-900'
+                ? 'bg-white text-slate-800 border border-slate-300 shadow-xs hover:bg-slate-50'
                 : 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
             }`}
           >
@@ -658,7 +681,7 @@ export default function RiderApp() {
               if (rider?.id) fetchPayouts(rider.id);
             }}
             className={`flex-1 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'payouts' ? 'bg-slate-900 text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
+              activeTab === 'payouts' ? 'bg-[#1A56DB] text-white shadow-xs' : 'text-gray-600 hover:text-gray-900'
             }`}
           >
             <CreditCard className="w-3.5 h-3.5" />
@@ -970,7 +993,7 @@ export default function RiderApp() {
                 </div>
                 <Link
                   href="/rider/portal"
-                  className="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1 shadow-xs hover:bg-black transition-all"
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-[#1A56DB] border border-blue-200 text-xs font-bold flex items-center gap-1 shadow-2xs transition-all"
                 >
                   <User className="w-3.5 h-3.5" />
                   <span>Update Bank / UPI</span>
@@ -1066,10 +1089,10 @@ export default function RiderApp() {
             )}
           </div>
         )}
-      </main>
+      </div>
 
-      {/* Bottom Floating Navigation */}
-      <footer className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200 px-3 py-2.5 z-30 shadow-md">
+      {/* Bottom Floating Navigation for Mobile */}
+      <footer className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-gray-200 px-3 py-2.5 z-30 shadow-md">
         <div className="max-w-lg mx-auto flex items-center justify-around text-xs">
           <button
             type="button"
@@ -1201,6 +1224,6 @@ export default function RiderApp() {
           </div>
         </div>
       )}
-    </div>
+    </PortalSidebarShell>
   );
 }

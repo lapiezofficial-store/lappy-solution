@@ -12,6 +12,8 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
+import { subscribeToCmsUpdates } from '../../lib/adminApi';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -63,6 +65,40 @@ export default function CheckoutPage() {
   const [distanceCalcSource, setDistanceCalcSource] = useState<string | null>(null);
   const [distanceError, setDistanceError] = useState<string | null>(null);
   const [distanceDurationMin, setDistanceDurationMin] = useState<number | null>(null);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
+  const [smartQuote, setSmartQuote] = useState<{
+    quoteId: string;
+    quoteNumber: string;
+    status: string;
+    expiresAt: string;
+    roadDistanceKm: number;
+    durationMin: number;
+    distanceSource: string;
+    requiresManualQuotation: boolean;
+    manualQuotationReason?: string | null;
+    adminNotes?: string | null;
+    isFreeDelivery: boolean;
+    selectedVehicle?: { id: string; code: string; name: string; tripCount: number } | null;
+    metrics?: {
+      totalActualWeightKg: number;
+      totalVolumetricWeightKg: number;
+      totalCargoVolumeCm3: number;
+      chargeableWeightKg: number;
+    };
+    chargesRupees: {
+      subtotal: number;
+      distanceCharge: number;
+      weightCharge: number;
+      handlingCharge: number;
+      packagingCharge: number;
+      sizeSurcharge: number;
+      overrideAdjustment: number;
+      finalDeliveryCharge: number;
+      totalPayable: number;
+    };
+    breakdownLines: Array<{ key: string; label: string; amountPaise: number }>;
+  } | null>(null);
+  const [quoteActionBusy, setQuoteActionBusy] = useState(false);
 
   // GST Invoice & Purchase Order
   const [needGst, setNeedGst] = useState(false);
@@ -209,7 +245,13 @@ export default function CheckoutPage() {
   };
 
   const isPickupOrder = deliveryType === 'pickup' || paymentMethod === 'store_pickup';
-  const currentDeliveryFee = isPickupOrder ? 0 : (typeof deliveryFee === 'number' ? deliveryFee : 0);
+  const currentDeliveryFee = isPickupOrder
+    ? 0
+    : smartQuote
+    ? smartQuote.chargesRupees.finalDeliveryCharge
+    : typeof deliveryFee === 'number'
+    ? deliveryFee
+    : 0;
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const finalTotal = Math.max(0, subtotal - (couponDiscount || 0) + currentDeliveryFee);
 
@@ -348,29 +390,62 @@ export default function CheckoutPage() {
     showToast(`Signed in as ${fastSignInName.trim()}! Please complete delivery details.`);
   };
 
-  const calculateRoadDeliveryCharge = async (coords?: { lat: number; lng: number }) => {
+  const cartQuoteSignature = cart
+    .map((c) => `${c.product.id}:${c.variantId || ''}:${c.quantity}`)
+    .join('|');
+
+  const calculateRoadDeliveryCharge = async (coords?: { lat: number; lng: number }, silent = false) => {
+    if (cart.length === 0) return;
     try {
       setIsCalculatingDistance(true);
       setDistanceError(null);
-      const res = await fetch('/api/delivery/distance', {
+      const latToUse = coords?.lat ?? customerLocation?.lat;
+      const lngToUse = coords?.lng ?? customerLocation?.lng;
+
+      const res = await fetch('/api/delivery/quote', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customerLat: coords?.lat,
-          customerLng: coords?.lng,
+          items: cart.map((item) => ({
+            productId: item.product.id,
+            variantId: item.variantId || null,
+            quantity: item.quantity,
+          })),
+          customerLat: !coords && streetAddress.trim() ? undefined : latToUse,
+          customerLng: !coords && streetAddress.trim() ? undefined : lngToUse,
           addressText: `${streetAddress} ${landmark}`.trim(),
           city,
           pincode,
-          subtotal: Math.max(0, subtotal - (couponDiscount || 0)),
+          customerName,
+          customerPhone: phone,
+          customerEmail: email,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
-        setDistanceError(data?.error || 'Unable to calculate delivery distance.');
+        setSmartQuote(null);
+        setDistanceError(data?.error || 'Unable to calculate delivery quote.');
         return;
       }
 
-      setDistanceCalcSource(data.source || 'osrm');
+      setSmartQuote({
+        quoteId: data.quoteId,
+        quoteNumber: data.quoteNumber,
+        status: data.status,
+        expiresAt: data.expiresAt,
+        roadDistanceKm: data.roadDistanceKm,
+        durationMin: data.durationMin,
+        distanceSource: data.distanceSource,
+        requiresManualQuotation: Boolean(data.requiresManualQuotation),
+        manualQuotationReason: data.manualQuotationReason,
+        isFreeDelivery: Boolean(data.isFreeDelivery),
+        selectedVehicle: data.selectedVehicle || null,
+        metrics: data.metrics,
+        chargesRupees: data.chargesRupees,
+        breakdownLines: Array.isArray(data.breakdownLines) ? data.breakdownLines : [],
+      });
+
+      setDistanceCalcSource(data.distanceSource || 'ors');
       setDistanceDurationMin(data.durationMin || null);
 
       setCustomerDeliveryLocation({
@@ -378,24 +453,161 @@ export default function CheckoutPage() {
         city: city.trim() || 'Garhwa',
         pincode: pincode.trim() || '822114',
         landmark: landmark.trim() || undefined,
-        distanceKm: data.distanceKm,
-        distanceSlab: data.slab?.name || `${data.distanceKm} km Road Distance`,
+        distanceKm: data.roadDistanceKm,
+        distanceSlab: data.selectedVehicle?.name || `${data.roadDistanceKm} km Road Distance`,
         lat: data.customerCoords?.lat,
         lng: data.customerCoords?.lng,
       });
 
-      if (!data.available) {
-        setDistanceError(data.message || 'Home delivery is not available in this area.');
-        showToast(data.message || 'Delivery not available in this zone');
-      } else {
-        showToast(
-          `✓ Road Distance: ${data.distanceKm} km • Delivery Charge: ${data.fee === 0 ? 'FREE' : `₹${data.fee}`}`
-        );
+      if (!silent) {
+        if (data.requiresManualQuotation) {
+          showToast('Special cargo load detected — request a manual delivery quotation below.');
+        } else {
+          showToast(
+            `✓ ${data.roadDistanceKm} km • ${data.selectedVehicle?.name || 'Auto'} • Delivery: ${
+              data.chargesRupees.finalDeliveryCharge === 0 ? 'FREE' : `₹${data.chargesRupees.finalDeliveryCharge}`
+            }`
+          );
+        }
       }
     } catch {
-      setDistanceError('Network error calculating delivery distance.');
+      setDistanceError('Network error calculating delivery quote.');
     } finally {
       setIsCalculatingDistance(false);
+    }
+  };
+
+  // Auto-recalculate when cart items, variants, quantities, address, or delivery pricing rules change
+  useEffect(() => {
+    if (deliveryType !== 'delivery' || cart.length === 0) return;
+    // Preserve active manual quote flow unless cart contents change
+    if (
+      smartQuote?.requiresManualQuotation &&
+      (smartQuote.status === 'MANUAL_REQUESTED' || smartQuote.status === 'MANUAL_QUOTED' || smartQuote.status === 'CONFIRMED')
+    ) {
+      return;
+    }
+    const hasLocationInput =
+      Boolean(customerLocation?.lat && customerLocation?.lng) ||
+      streetAddress.trim().length >= 3 ||
+      pincode.trim().length >= 6;
+    if (!hasLocationInput) return;
+
+    const timer = setTimeout(() => {
+      calculateRoadDeliveryCharge(
+        customerLocation?.lat && customerLocation?.lng && !streetAddress.trim()
+          ? { lat: customerLocation.lat, lng: customerLocation.lng }
+          : undefined,
+        true
+      );
+    }, 550);
+
+    return () => clearTimeout(timer);
+  }, [deliveryType, cartQuoteSignature, streetAddress, city, pincode]);
+
+  // Recalculate automatically if delivery settings update in another tab or quote expires
+  useEffect(() => {
+    const unsub = subscribeToCmsUpdates(() => {
+      if (deliveryType === 'delivery' && cart.length > 0) {
+        calculateRoadDeliveryCharge(undefined, true);
+      }
+    });
+    const expiryCheck = setInterval(() => {
+      if (
+        deliveryType === 'delivery' &&
+        smartQuote &&
+        !smartQuote.requiresManualQuotation &&
+        new Date(smartQuote.expiresAt).getTime() <= Date.now()
+      ) {
+        calculateRoadDeliveryCharge(undefined, true);
+      }
+    }, 30000);
+    return () => {
+      unsub();
+      clearInterval(expiryCheck);
+    };
+  }, [deliveryType, smartQuote?.expiresAt, smartQuote?.requiresManualQuotation, cartQuoteSignature]);
+
+  const handleRequestManualQuote = async () => {
+    if (!smartQuote?.quoteId) return;
+    setQuoteActionBusy(true);
+    try {
+      const res = await fetch('/api/delivery/quote', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          quoteId: smartQuote.quoteId,
+          action: 'request_manual',
+          customerName,
+          customerPhone: phone,
+          customerEmail: email,
+          deliveryAddress: `${streetAddress}, ${city} - ${pincode}`.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSmartQuote((prev) => (prev ? { ...prev, status: 'MANUAL_REQUESTED' } : prev));
+        showToast(`Manual quotation #${smartQuote.quoteNumber} requested! Our team will update your quote shortly.`);
+      }
+    } finally {
+      setQuoteActionBusy(false);
+    }
+  };
+
+  const handleRefreshQuoteStatus = async () => {
+    if (!smartQuote?.quoteId) return;
+    setQuoteActionBusy(true);
+    try {
+      const res = await fetch(`/api/delivery/quote?id=${encodeURIComponent(smartQuote.quoteId)}`, {
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (res.ok && data.quote) {
+        const q = data.quote;
+        const finalFeeRupees = Math.round(Number(q.finalDeliveryChargePaise || 0)) / 100;
+        const subtotalRupees = Math.round(Number(q.subtotalPaise || 0)) / 100;
+        setSmartQuote((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: q.status,
+                adminNotes: q.adminNotes,
+                expiresAt: q.expiresAt,
+                chargesRupees: {
+                  ...prev.chargesRupees,
+                  finalDeliveryCharge: finalFeeRupees,
+                  totalPayable: subtotalRupees + finalFeeRupees,
+                },
+              }
+            : prev
+        );
+        if (q.status === 'MANUAL_QUOTED') {
+          showToast(`Admin quoted ₹${finalFeeRupees} for delivery! Please confirm below.`);
+        }
+      }
+    } finally {
+      setQuoteActionBusy(false);
+    }
+  };
+
+  const handleConfirmManualQuote = async () => {
+    if (!smartQuote?.quoteId) return;
+    setQuoteActionBusy(true);
+    try {
+      const res = await fetch('/api/delivery/quote', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quoteId: smartQuote.quoteId, action: 'confirm_manual' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setSmartQuote((prev) => (prev ? { ...prev, status: 'CONFIRMED' } : prev));
+        showToast('Quoted delivery amount confirmed! You can now proceed to payment.');
+      } else {
+        showToast(data.error || 'Could not confirm quote.');
+      }
+    } finally {
+      setQuoteActionBusy(false);
     }
   };
 
@@ -432,8 +644,12 @@ export default function CheckoutPage() {
         showToast('Please enter your delivery street address and pincode');
         return;
       }
-      if (!deliveryQuote.available) {
-        showToast(deliveryQuote.message || 'Home delivery is not available in this area. Please select Showroom Pickup.');
+      if (distanceError && !smartQuote) {
+        showToast(distanceError);
+        return;
+      }
+      if (smartQuote?.requiresManualQuotation && smartQuote.status !== 'CONFIRMED') {
+        showToast('Manual delivery quotation requires customer confirmation before proceeding to payment.');
         return;
       }
     }
@@ -534,18 +750,25 @@ export default function CheckoutPage() {
       items: cart.map(item => ({
         id: item.product.id,
         productId: item.product.id,
-        name: item.product.name,
+        variantId: item.variantId || null,
+        variantName: item.variantName || null,
+        name: item.variantName ? `${item.product.name} (${item.variantName})` : item.product.name,
         price: item.product.price,
         quantity: item.quantity,
         image: item.product.image,
         category: item.product.category,
         sku: item.product.sku || item.product.id
       })),
+      deliveryQuoteId: isPickup ? null : (smartQuote?.quoteId || null),
+      customerLat: isPickup ? null : (customerLocation?.lat ?? null),
+      customerLng: isPickup ? null : (customerLocation?.lng ?? null),
+      pincode,
+      city,
       totalAmount: isOnlineUpiFlow ? activePayableAmount : finalTotal,
       subtotalAmount: subtotal,
       deliveryFee: currentDeliveryFee,
-      distanceKm: isPickup ? 0 : (customerLocation?.distanceKm ?? 2),
-      distanceSlab: isPickup ? 'Showroom Counter Pickup' : (customerLocation?.distanceSlab || 'Garhwa Town Core'),
+      distanceKm: isPickup ? 0 : (smartQuote?.roadDistanceKm ?? customerLocation?.distanceKm ?? 2),
+      distanceSlab: isPickup ? 'Showroom Counter Pickup' : (smartQuote?.selectedVehicle?.name || customerLocation?.distanceSlab || 'Smart Delivery'),
       couponCode: appliedCoupon?.code || null,
       couponDiscount: couponDiscount || 0,
       paymentMethod:
@@ -846,25 +1069,35 @@ export default function CheckoutPage() {
                     {/* Physical Address Fields if Delivery */}
                     {deliveryType === 'delivery' ? (
                       <div className="space-y-4 pt-2">
-                        {/* OSRM Road Distance & Live Delivery Calculator Bar */}
+                        {/* Smart Product-Based Delivery & Road Distance Card */}
                         <div className={`p-3.5 rounded-2xl border text-xs space-y-2.5 ${
-                          !deliveryQuote.available
-                            ? 'bg-rose-50 border-rose-200 text-rose-900'
-                            : customerLocation?.isConfirmed
+                          smartQuote?.requiresManualQuotation && smartQuote.status !== 'CONFIRMED'
+                            ? 'bg-amber-50 border-amber-200 text-amber-950'
+                            : smartQuote
                             ? 'bg-emerald-50/70 border-emerald-200 text-slate-900'
                             : 'bg-blue-50/70 border-blue-200 text-slate-900'
                         }`}>
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div className="flex items-start gap-2">
-                              <Navigation className={`w-4 h-4 shrink-0 mt-0.5 ${!deliveryQuote.available ? 'text-rose-600' : 'text-blue-600'}`} />
+                              <Navigation className="w-4 h-4 shrink-0 mt-0.5 text-blue-600" />
                               <div>
                                 <strong className="font-bold block text-slate-900">
-                                  Automatic Delivery Charge Calculator (Road Distance)
+                                  Smart Delivery Charge Calculator (Road Distance &amp; Cargo Fit)
                                 </strong>
                                 <span className="text-[11px] text-slate-600">
-                                  {customerLocation?.isConfirmed
-                                    ? `Measured: ${deliveryQuote.distanceKm} km from Garhwa Showroom${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${distanceCalcSource ? ` via ${distanceCalcSource.toUpperCase()}` : ''} • ${deliveryQuote.available ? (deliveryQuote.fee === 0 ? 'FREE Delivery' : `Fee: ₹${deliveryQuote.fee}`) : 'Out of Zone'}`
-                                    : 'Pin your GPS location or enter your address to calculate road distance'}
+                                  {smartQuote
+                                    ? `Road Distance: ${smartQuote.roadDistanceKm} km${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''} via ${String(smartQuote.distanceSource).toUpperCase()}${
+                                        smartQuote.selectedVehicle
+                                          ? ` • Vehicle: ${smartQuote.selectedVehicle.name}${smartQuote.selectedVehicle.tripCount > 1 ? ` (${smartQuote.selectedVehicle.tripCount} trips)` : ''}`
+                                          : ''
+                                      } • Fee: ${
+                                        smartQuote.requiresManualQuotation && smartQuote.status === 'CALCULATED'
+                                          ? 'Manual Quote Required'
+                                          : currentDeliveryFee === 0
+                                          ? 'FREE'
+                                          : `₹${currentDeliveryFee}`
+                                      }`
+                                    : 'Pin your GPS location or enter your address to calculate road distance & delivery pricing'}
                                 </span>
                               </div>
                             </div>
@@ -895,13 +1128,58 @@ export default function CheckoutPage() {
                             </div>
                           </div>
 
-                          {deliveryQuote.breakdown && customerLocation?.isConfirmed && (
-                            <div className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border ${
-                              deliveryQuote.available
-                                ? 'bg-white/90 border-emerald-200 text-emerald-800'
-                                : 'bg-white/90 border-rose-300 text-rose-800'
-                            }`}>
-                              {deliveryQuote.available ? `Breakdown: ${deliveryQuote.breakdown}` : deliveryQuote.message}
+                          {smartQuote?.requiresManualQuotation && (
+                            <div className="p-3 rounded-xl bg-white border border-amber-300 space-y-2">
+                              <p className="font-bold text-amber-900">
+                                {smartQuote.manualQuotationReason || 'Custom delivery quotation needed for this order.'}
+                              </p>
+                              {smartQuote.status === 'CALCULATED' && (
+                                <button
+                                  type="button"
+                                  disabled={quoteActionBusy}
+                                  onClick={handleRequestManualQuote}
+                                  className="px-3.5 py-2 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs cursor-pointer"
+                                >
+                                  {quoteActionBusy ? 'Submitting...' : 'Request Manual Delivery Quotation'}
+                                </button>
+                              )}
+                              {smartQuote.status === 'MANUAL_REQUESTED' && (
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <span className="text-amber-800 font-semibold">
+                                    Quote #{smartQuote.quoteNumber} submitted! Waiting for Showroom Admin quote.
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={quoteActionBusy}
+                                    onClick={handleRefreshQuoteStatus}
+                                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                                  >
+                                    Check Quote Status
+                                  </button>
+                                </div>
+                              )}
+                              {smartQuote.status === 'MANUAL_QUOTED' && (
+                                <div className="space-y-2">
+                                  <p className="font-bold text-emerald-800">
+                                    Showroom Quoted Delivery Fee: ₹{currentDeliveryFee.toLocaleString('en-IN')}
+                                    {smartQuote.adminNotes ? ` (${smartQuote.adminNotes})` : ''}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    disabled={quoteActionBusy}
+                                    onClick={handleConfirmManualQuote}
+                                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                                  >
+                                    Confirm Quoted Delivery Amount (₹{currentDeliveryFee})
+                                  </button>
+                                </div>
+                              )}
+                              {smartQuote.status === 'CONFIRMED' && (
+                                <p className="font-bold text-emerald-700 flex items-center gap-1.5">
+                                  <CheckCircle2 className="w-4 h-4" />
+                                  <span>Quoted delivery fee (₹{currentDeliveryFee}) confirmed!</span>
+                                </p>
+                              )}
                             </div>
                           )}
 
@@ -1897,7 +2175,7 @@ export default function CheckoutPage() {
               {/* Cost Calculations */}
               <div className="space-y-2.5 pt-3 border-t border-slate-100 text-xs text-slate-600">
                 <div className="flex justify-between">
-                  <span>Subtotal</span>
+                  <span>Product Subtotal</span>
                   <span className="text-slate-900 font-semibold">₹{subtotal.toLocaleString('en-IN')}</span>
                 </div>
                 {appliedCoupon && couponDiscount > 0 && (
@@ -1906,25 +2184,93 @@ export default function CheckoutPage() {
                     <span>-₹{couponDiscount.toLocaleString('en-IN')}</span>
                   </div>
                 )}
+                {!isPickupOrder && smartQuote && (
+                  <div className="flex justify-between">
+                    <span>Actual Road Distance</span>
+                    <span className="text-slate-900 font-semibold">{smartQuote.roadDistanceKm} km</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center">
                   <span>
-                    Delivery Charges ({isPickupOrder ? 'Showroom Pickup' : `${deliveryQuote.distanceKm} km Road`})
+                    {isPickupOrder ? 'Showroom Pickup' : 'Delivery Charge'}
                   </span>
-                  {!isPickupOrder && !deliveryQuote.available ? (
-                    <span className="text-rose-600 font-bold">Out of Zone</span>
+                  {!isPickupOrder && smartQuote?.requiresManualQuotation && smartQuote.status !== 'CONFIRMED' ? (
+                    <span className="text-amber-700 font-bold">
+                      {smartQuote.status === 'MANUAL_QUOTED' ? `₹${currentDeliveryFee} (Confirm Required)` : 'Quote Pending'}
+                    </span>
                   ) : currentDeliveryFee === 0 ? (
                     <span className="text-emerald-700 font-bold">FREE</span>
                   ) : (
                     <span className="text-slate-900 font-bold">₹{currentDeliveryFee.toLocaleString('en-IN')}</span>
                   )}
                 </div>
+
+                {!isPickupOrder && smartQuote && smartQuote.chargesRupees.weightCharge > 0 && (
+                  <div className="flex justify-between text-[11px] text-slate-500">
+                    <span>• Weight Surcharge</span>
+                    <span>₹{smartQuote.chargesRupees.weightCharge.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {!isPickupOrder && smartQuote && smartQuote.chargesRupees.handlingCharge > 0 && (
+                  <div className="flex justify-between text-[11px] text-slate-500">
+                    <span>• Handling Charge</span>
+                    <span>₹{smartQuote.chargesRupees.handlingCharge.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                {!isPickupOrder && smartQuote && smartQuote.chargesRupees.packagingCharge > 0 && (
+                  <div className="flex justify-between text-[11px] text-slate-500">
+                    <span>• Packaging Charge</span>
+                    <span>₹{smartQuote.chargesRupees.packagingCharge.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+
+                {!isPickupOrder && smartQuote && smartQuote.breakdownLines.length > 0 && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsBreakdownOpen(!isBreakdownOpen)}
+                      className="text-[11px] font-bold text-[#1A56DB] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>{isBreakdownOpen ? 'Hide' : 'View'} Delivery Charge Breakdown</span>
+                      {isBreakdownOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    </button>
+                    {isBreakdownOpen && (
+                      <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]">
+                        {smartQuote.selectedVehicle && (
+                          <div className="flex justify-between text-slate-700 font-semibold border-b border-slate-200 pb-1">
+                            <span>Assigned Vehicle</span>
+                            <span>
+                              {smartQuote.selectedVehicle.name}
+                              {smartQuote.selectedVehicle.tripCount > 1 ? ` (${smartQuote.selectedVehicle.tripCount} trips)` : ''}
+                            </span>
+                          </div>
+                        )}
+                        {smartQuote.metrics && (
+                          <div className="flex justify-between text-slate-500">
+                            <span>Payload / Chargeable Weight</span>
+                            <span>
+                              {smartQuote.metrics.totalActualWeightKg} kg / {smartQuote.metrics.chargeableWeightKg} kg
+                            </span>
+                          </div>
+                        )}
+                        {smartQuote.breakdownLines.map((line) => (
+                          <div key={line.key} className="flex justify-between text-slate-700">
+                            <span className="pr-2">{line.label}</span>
+                            <span className="font-mono font-bold shrink-0">₹{(line.amountPaise / 100).toFixed(2)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex justify-between">
                   <span>GST Invoice (18%)</span>
                   <span className="text-slate-900 font-medium">Included</span>
                 </div>
 
                 <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
-                  <span className="text-sm font-bold text-slate-900">Grand Total</span>
+                  <span className="text-sm font-bold text-slate-900">Total Payable</span>
                   <span className="text-2xl font-black text-slate-900">
                     ₹{finalTotal.toLocaleString('en-IN')}
                   </span>

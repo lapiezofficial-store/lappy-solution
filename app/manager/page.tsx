@@ -19,6 +19,7 @@ import WarrantyManager from '@/components/admin/WarrantyManager';
 import OrderRiderAssignModal from '@/components/admin/OrderRiderAssignModal';
 import OrderChatModal from '@/components/OrderChatModal';
 import SectionErrorBoundary from '@/components/SectionErrorBoundary';
+import { PortalSidebarShell } from '@/components/PortalSidebarShell';
 
 type ManagerTab = 'overview' | 'orders' | 'staff' | 'riders' | 'fleetops' | 'warranty' | 'inventory';
 
@@ -434,36 +435,36 @@ export default function MainManagerPortalPage() {
 
   if (isCheckingAuth) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center mx-auto animate-pulse">
-            <ShieldCheck className="w-6 h-6 text-indigo-400" />
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <div className="text-center space-y-3 bg-white border border-slate-200 rounded-3xl p-8 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-200 flex items-center justify-center mx-auto animate-pulse">
+            <ShieldCheck className="w-6 h-6 text-[#1A56DB]" />
           </div>
-          <p className="text-sm font-bold text-slate-300">Verifying Main Manager Session...</p>
+          <p className="text-sm font-bold text-slate-700">Verifying Main Manager Session...</p>
         </div>
       </div>
     );
   }
 
-  // LOGIN SCREEN
+  // LOGIN SCREEN (Clean White Theme)
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
-          <div className="bg-gradient-to-r from-indigo-700 via-blue-700 to-indigo-800 px-6 py-6 text-white">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+          <div className="bg-white border-b border-slate-100 px-6 py-6 text-slate-900">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/20">
-                <ShieldCheck className="w-6 h-6 text-white" />
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 flex items-center justify-center border border-blue-200">
+                <ShieldCheck className="w-6 h-6 text-[#1A56DB]" />
               </div>
               <div>
-                <span className="text-[10px] font-black uppercase tracking-widest bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full">
+                <span className="text-[10px] font-black uppercase tracking-widest bg-blue-50 text-[#1A56DB] border border-blue-200 px-2 py-0.5 rounded-full">
                   Operations HQ
                 </span>
-                <h1 className="text-xl font-black tracking-tight mt-1">Main Manager Command Center</h1>
+                <h1 className="text-xl font-black tracking-tight text-slate-900 mt-1">Main Manager Command Center</h1>
               </div>
             </div>
-            <p className="text-xs text-indigo-100 mt-2.5">
-              Staff management, rider approval, payment verification, orders, attendance & warranty control — lightweight and fast.
+            <p className="text-xs text-slate-500 mt-2.5">
+              Staff management, rider approval, payment verification, orders, attendance &amp; warranty control — lightweight and fast.
             </p>
           </div>
 
@@ -589,152 +590,72 @@ export default function MainManagerPortalPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F1F5F9] text-slate-900 pb-20 sm:pb-10">
-      {/* Top Command Header */}
-      <header className="bg-slate-950 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-white border border-indigo-400/40 flex items-center justify-center flex-shrink-0 shadow-sm overflow-hidden">
-              <img src={BRAND_ASSETS.LOGO_ICON_URL} alt="Lapiez" className="w-full h-full object-cover" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-black text-sm sm:text-base tracking-tight truncate">
-                  LAPIEZ OPERATIONS HQ
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-[10px] font-mono font-bold">
-                  {managerCode}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 truncate">
-                {managerName} • Staff, Attendance, Riders, Orders &amp; Delivery Control
-              </p>
-            </div>
-          </div>
+    <PortalSidebarShell
+      brandTitle="LAPIEZ OPERATIONS HQ"
+      brandSubtitle={`${managerName} • Staff, Attendance, Riders, Orders & Delivery Control`}
+      badgeText={managerCode}
+      activeNavId={activeTab}
+      onSelectNav={(id) => setActiveTab(id as ManagerTab)}
+      navItems={[
+        { id: 'overview', label: 'Command Overview', subtitle: 'KPIs & quick actions', icon: LayoutDashboard },
+        { id: 'orders', label: 'Orders & Payments', subtitle: 'UTR verification & dispatch', icon: CreditCard, badge: pendingPaymentOrders.length || undefined },
+        { id: 'staff', label: 'Staff & Attendance', subtitle: 'Roster & daily log', icon: Users, badge: staffSummary.length || undefined },
+        { id: 'riders', label: 'Riders & Approvals', subtitle: 'Applications & fleet', icon: Bike, badge: pendingRiders.length || undefined },
+        { id: 'fleetops', label: 'Fleet-Ops Map', subtitle: 'Live dispatch board', icon: ClipboardList },
+        { id: 'warranty', label: 'Warranty & RMA', subtitle: 'Repair tickets', icon: Wrench, badge: warrantyStats.pending || undefined },
+        { id: 'inventory', label: 'Stock & Leads', subtitle: 'Inventory & customer leads', icon: Boxes, badge: newLeadsCount || undefined },
+      ]}
+      headerActions={
+        <>
+          <button
+            type="button"
+            onClick={handleCopyStaffPortal}
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-200 cursor-pointer"
+          >
+            {copiedPortalUrl ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedPortalUrl ? 'Copied /staff Link' : 'Share Staff Link'}</span>
+          </button>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <button
-              type="button"
-              onClick={handleCopyStaffPortal}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 cursor-pointer"
-            >
-              {copiedPortalUrl ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedPortalUrl ? 'Copied /staff Link' : 'Share Staff Link'}</span>
-            </button>
+          <Link
+            href="/staff"
+            target="_blank"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-200"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Staff Desk</span>
+          </Link>
 
-            <Link
-              href="/staff"
-              target="_blank"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Staff Desk</span>
-            </Link>
+          <Link
+            href="/"
+            target="_blank"
+            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold border border-slate-200"
+          >
+            <Store className="w-3.5 h-3.5" />
+            <span>Storefront</span>
+          </Link>
 
-            <Link
-              href="/"
-              target="_blank"
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700"
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>Storefront</span>
-            </Link>
+          <button
+            type="button"
+            onClick={() => loadAllOperationalData(false)}
+            disabled={isRefreshing}
+            className="p-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 cursor-pointer"
+            title="Refresh All Data"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#1A56DB]' : ''}`} />
+          </button>
 
-            <button
-              type="button"
-              onClick={() => loadAllOperationalData(false)}
-              disabled={isRefreshing}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
-              title="Refresh All Data"
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-indigo-400' : ''}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 text-xs font-bold border border-rose-500/30 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Logout</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 flex items-center gap-1.5 overflow-x-auto pb-2.5 pt-1 scrollbar-hide">
-          {[
-            { id: 'overview', label: 'Command Overview', icon: LayoutDashboard },
-            {
-              id: 'orders',
-              label: 'Orders & Payments',
-              icon: CreditCard,
-              badge: pendingPaymentOrders.length || undefined,
-              badgeColor: 'bg-amber-400 text-slate-950',
-            },
-            {
-              id: 'staff',
-              label: 'Staff & Attendance',
-              icon: Users,
-              badge: staffSummary.length || undefined,
-              badgeColor: 'bg-blue-500 text-white',
-            },
-            {
-              id: 'riders',
-              label: 'Riders & Approvals',
-              icon: Bike,
-              badge: pendingRiders.length || undefined,
-              badgeColor: 'bg-rose-500 text-white',
-            },
-            {
-              id: 'fleetops',
-              label: 'Fleet-Ops Map',
-              icon: ClipboardList,
-              badge: undefined,
-              badgeColor: 'bg-blue-500 text-white',
-            },
-            {
-              id: 'warranty',
-              label: 'Warranty & RMA',
-              icon: Wrench,
-              badge: warrantyStats.pending || undefined,
-              badgeColor: 'bg-emerald-500 text-white',
-            },
-            {
-              id: 'inventory',
-              label: 'Stock & Leads',
-              icon: Boxes,
-              badge: newLeadsCount || undefined,
-              badgeColor: 'bg-purple-500 text-white',
-            },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as ManagerTab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
-                  active
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
-                {tab.badge !== undefined && tab.badge > 0 && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${tab.badgeColor}`}>
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-5 space-y-5">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Logout</span>
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-5">
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
           <div className="space-y-5">
@@ -1150,7 +1071,7 @@ export default function MainManagerPortalPage() {
                           <Link
                             href={`/invoice/${order.orderId}`}
                             target="_blank"
-                            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold inline-flex items-center gap-1"
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 font-bold inline-flex items-center gap-1"
                           >
                             <FileText className="w-3.5 h-3.5" />
                             <span>GST Bill</span>
@@ -1359,7 +1280,7 @@ export default function MainManagerPortalPage() {
             )}
           </div>
         )}
-      </main>
+      </div>
 
       {/* Modals */}
       {assignModalOrder && (
@@ -1388,6 +1309,6 @@ export default function MainManagerPortalPage() {
           riderId={chatOrder.riderId || undefined}
         />
       )}
-    </div>
+    </PortalSidebarShell>
   );
 }

@@ -6,6 +6,13 @@ import { INITIAL_COUPONS, Coupon, calculateCouponDiscount } from '@/data/coupons
 import { notifyAdminOnNewOrder, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { calculateDeliveryFee, saveDeliverySettings } from '@/lib/deliveryService';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
+import {
+  computeAuthoritativeCartDelivery,
+  geocodeCustomerAddress,
+  getOrInitDeliveryConfig,
+  getRoadDistanceKm,
+} from '@/lib/smartDeliveryDb';
+import { paiseToRupees, rupeesToPaise } from '@/lib/smartDeliveryEngine';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -89,9 +96,16 @@ const toClientOrder = (order: { itemsJson: string; address?: string } & Record<s
   const rawSubtotal = Number(order.subtotalAmount || 0);
   const rawDiscount = Number(order.couponDiscount || 0);
   const rawTotal = Number(order.totalAmount || 0);
-  const deliveryFee = Math.max(0, Math.round(rawTotal - (rawSubtotal - rawDiscount)));
+  const storedDelivery = typeof order.deliveryFee === 'number' && order.deliveryFee > 0 ? order.deliveryFee : null;
+  const deliveryFee = storedDelivery ?? Math.max(0, Math.round(rawTotal - (rawSubtotal - rawDiscount)));
+  let deliveryBreakdown: unknown = null;
+  if (typeof order.deliveryBreakdownJson === 'string' && order.deliveryBreakdownJson.trim()) {
+    try {
+      deliveryBreakdown = JSON.parse(order.deliveryBreakdownJson);
+    } catch {}
+  }
 
-  return { ...rest, items, pickupHandedBy, approvedBy, deliveryFee };
+  return { ...rest, items, pickupHandedBy, approvedBy, deliveryFee, deliveryBreakdown };
 };
 
 export async function GET(request: Request) {
@@ -265,19 +279,23 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Item and quantity validation
+    // 3. Item, variant, and quantity validation (never trusting client prices/weights/dimensions)
+    const lineRequests: Array<{ productId: string; variantId: string | null; quantity: number }> = [];
     const quantities = new Map<string, number>();
     for (const item of requestedItems) {
       const id = typeof item?.productId === 'string' ? item.productId : item?.id;
+      const variantId = typeof item?.variantId === 'string' && item.variantId.trim() ? item.variantId.trim() : null;
       const quantity = Number(item?.quantity);
       if (typeof id !== 'string' || !Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
         return NextResponse.json({ error: 'Invalid order item quantity. Maximum 10 units per item.' }, { status: 400 });
       }
+      lineRequests.push({ productId: id, variantId, quantity });
       quantities.set(id, (quantities.get(id) ?? 0) + quantity);
     }
 
     const products = await prisma.product.findMany({
       where: { id: { in: [...quantities.keys()] }, status: 'active', inStock: true },
+      include: { variants: true },
     });
 
     if (products.length !== quantities.size) {
@@ -291,7 +309,7 @@ export async function POST(request: Request) {
       }
     }
 
-    // Recalculate trusted gross subtotal from database product prices and allocate bulk serial numbers
+    // Recalculate trusted gross subtotal strictly from database product/variant prices in integer paise
     const serialAllocations = new Map<string, { assigned: string[]; remaining: string[] }>();
     for (const product of products) {
       const requestedQty = quantities.get(product.id) ?? 0;
@@ -304,8 +322,12 @@ export async function POST(request: Request) {
       serialAllocations.set(product.id, { assigned, remaining });
     }
 
-    const items = products.map((product) => {
-      const qty = quantities.get(product.id) ?? 0;
+    const items = lineRequests.map((reqLine) => {
+      const product = products.find((p) => p.id === reqLine.productId)!;
+      const variant = reqLine.variantId
+        ? product.variants.find((v) => v.id === reqLine.variantId)
+        : undefined;
+      const effectivePrice = variant?.price ?? product.price;
       const allocation = serialAllocations.get(product.id);
       const assigned = allocation?.assigned || [];
       const assignedStr = assigned.join(', ');
@@ -313,17 +335,20 @@ export async function POST(request: Request) {
       return {
         id: product.id,
         productId: product.id,
-        name: product.name,
-        price: product.price,
-        quantity: qty,
+        variantId: variant?.id || null,
+        variantName: variant?.name || null,
+        name: variant?.name ? `${product.name} (${variant.name})` : product.name,
+        price: effectivePrice,
+        quantity: reqLine.quantity,
         image: product.image,
         category: product.category,
-        sku: product.sku,
+        sku: variant?.sku || product.sku,
         serialNumber: assignedStr || undefined,
         serialNumbers: assigned.length > 0 ? assigned : undefined,
       };
     });
-    const subtotalAmount = items.reduce((total, item) => total + item.price * item.quantity, 0);
+    const subtotalPaise = items.reduce((total, item) => total + rupeesToPaise(item.price) * item.quantity, 0);
+    const subtotalAmount = paiseToRupees(subtotalPaise);
 
     // Validate coupon if provided
     let finalCouponCode: string | null = null;
@@ -393,32 +418,138 @@ export async function POST(request: Request) {
       rawMethod.includes('counter') ||
       finalAddress.toLowerCase().includes('pickup');
 
-    // Sync latest DB delivery rates & compute authoritative deliveryFee server-side
-    let deliveryFee = 0;
+    // Authoritative Smart Product-Based Delivery Validation & Integer Paise Total
+    let deliveryFeePaise = 0;
+    let verifiedQuoteId: string | null = null;
+    let deliverySnapshot: Record<string, any> | null = null;
+
     if (!isPickup) {
-      try {
-        const ratesRec = await prisma.customPage.findUnique({ where: { slug: '_system_delivery_rates' } });
-        if (ratesRec?.content) {
-          const parsed = JSON.parse(ratesRec.content);
-          if (parsed && Array.isArray(parsed.slabs) && parsed.slabs.length > 0) {
-            saveDeliverySettings(parsed);
+      const requestedQuoteId = typeof body.deliveryQuoteId === 'string' && body.deliveryQuoteId.trim()
+        ? body.deliveryQuoteId.trim()
+        : null;
+
+      if (requestedQuoteId) {
+        const quote = await prisma.deliveryQuote.findUnique({ where: { id: requestedQuoteId } });
+        if (!quote) {
+          return NextResponse.json({ error: 'Delivery quote expired or invalid. Please refresh delivery quote.' }, { status: 400 });
+        }
+        if (quote.status === 'USED') {
+          return NextResponse.json({ error: 'This delivery quote has already been used for an order.' }, { status: 409 });
+        }
+        if (quote.requiresManualQuotation) {
+          if (quote.status !== 'CONFIRMED') {
+            return NextResponse.json(
+              { error: 'Manual delivery quotation requires customer confirmation of the admin-quoted delivery amount before order placement.' },
+              { status: 400 }
+            );
+          }
+        } else if (new Date(quote.expiresAt).getTime() < Date.now()) {
+          return NextResponse.json(
+            { error: 'Delivery quote has expired. Please recalculate delivery charges before paying.' },
+            { status: 409 }
+          );
+        }
+
+        // Verify quoted cart items & quantities match exactly so tampered carts cannot reuse an old quote
+        let quotedItems: Array<{ productId: string; variantId?: string | null; quantity: number }> = [];
+        try {
+          quotedItems = JSON.parse(quote.itemsSnapshotJson);
+        } catch {}
+        const reqSig = lineRequests
+          .map((l) => `${l.productId}:${l.variantId || ''}:${l.quantity}`)
+          .sort()
+          .join('|');
+        const quoteSig = quotedItems
+          .map((q) => `${q.productId}:${q.variantId || ''}:${q.quantity}`)
+          .sort()
+          .join('|');
+
+        if (reqSig !== quoteSig) {
+          return NextResponse.json(
+            { error: 'Cart items or quantities changed since your delivery quote. Please recalculate delivery.' },
+            { status: 409 }
+          );
+        }
+
+        verifiedQuoteId = quote.id;
+        deliveryFeePaise = quote.finalDeliveryChargePaise;
+        deliverySnapshot = {
+          quoteId: quote.id,
+          quoteNumber: quote.quoteNumber,
+          selectedVehicleName: quote.selectedVehicleName,
+          tripCount: quote.tripCount,
+          roadDistanceKm: quote.roadDistanceKm,
+          distanceSource: quote.distanceSource,
+          totalActualWeightKg: quote.totalActualWeightKg,
+          totalVolumetricWeightKg: quote.totalVolumetricWeightKg,
+          chargeableWeightKg: quote.chargeableWeightKg,
+          distanceChargePaise: quote.distanceChargePaise,
+          weightChargePaise: quote.weightChargePaise,
+          handlingChargePaise: quote.handlingChargePaise,
+          packagingChargePaise: quote.packagingChargePaise,
+          sizeSurchargePaise: quote.sizeSurchargePaise,
+          finalDeliveryChargePaise: quote.finalDeliveryChargePaise,
+          manualQuoted: quote.requiresManualQuotation,
+        };
+      } else {
+        // Compute fresh authoritative quote on backend if client did not submit a deliveryQuoteId
+        const config = await getOrInitDeliveryConfig();
+        let custLat = Number(body.customerLat ?? body.lat);
+        let custLng = Number(body.customerLng ?? body.lng);
+        let roadKm = Number(body.distanceKm);
+        let distanceSource = 'ors';
+
+        if (!(Number.isFinite(custLat) && Number.isFinite(custLng) && Math.abs(custLat) > 0 && Math.abs(custLng) > 0)) {
+          const geo = await geocodeCustomerAddress(finalAddress, body.pincode, body.city);
+          if (geo) {
+            custLat = geo.lat;
+            custLng = geo.lng;
           }
         }
-      } catch {}
-      const rawKm = Number(body.distanceKm);
-      const distanceKm = Number.isFinite(rawKm) && rawKm >= 0 ? Math.min(rawKm, 200) : 2;
-      const netAfterCoupon = Math.max(0, subtotalAmount - finalCouponDiscount);
-      const calc = calculateDeliveryFee(distanceKm, netAfterCoupon);
-      if (!calc.available) {
-        return NextResponse.json(
-          { error: calc.message || 'Home delivery is unavailable in this area. Please select Showroom Pickup.' },
-          { status: 400 }
-        );
+        if (Number.isFinite(custLat) && Number.isFinite(custLng) && Math.abs(custLat) > 0 && Math.abs(custLng) > 0) {
+          const road = await getRoadDistanceKm(config.storeLat, config.storeLng, custLat, custLng);
+          roadKm = road.distanceKm;
+          distanceSource = road.source;
+        } else if (!Number.isFinite(roadKm) || roadKm < 0) {
+          roadKm = 2;
+        }
+
+        const smart = await computeAuthoritativeCartDelivery({
+          items: lineRequests,
+          roadDistanceKm: roadKm,
+        });
+        if (!smart.success) {
+          return NextResponse.json(
+            { error: smart.errorMessage || 'Unable to compute shipping charges.' },
+            { status: 400 }
+          );
+        }
+        if (smart.requiresManualQuotation) {
+          return NextResponse.json(
+            { error: smart.manualQuotationReason || 'This order requires a manual delivery quotation before checkout.' },
+            { status: 400 }
+          );
+        }
+
+        deliveryFeePaise = smart.chargesPaise.finalDeliveryChargePaise;
+        deliverySnapshot = {
+          selectedVehicleName: smart.selectedVehicle?.name || null,
+          tripCount: smart.selectedVehicle?.tripCount || 1,
+          roadDistanceKm: smart.roadDistanceKm,
+          distanceSource,
+          totalActualWeightKg: smart.metrics.totalActualWeightKg,
+          totalVolumetricWeightKg: smart.metrics.totalVolumetricWeightKg,
+          chargeableWeightKg: smart.metrics.chargeableWeightKg,
+          breakdownLines: smart.breakdownLines,
+          finalDeliveryChargePaise: smart.chargesPaise.finalDeliveryChargePaise,
+        };
       }
-      deliveryFee = calc.fee;
     }
 
-    const totalAmount = Math.max(0, subtotalAmount - finalCouponDiscount + deliveryFee);
+    const couponDiscountPaise = rupeesToPaise(finalCouponDiscount);
+    const totalPayablePaise = Math.max(0, subtotalPaise - couponDiscountPaise + deliveryFeePaise);
+    const deliveryFee = paiseToRupees(deliveryFeePaise);
+    const totalAmount = paiseToRupees(totalPayablePaise);
 
     const utrNumber = typeof body.utrNumber === 'string' ? body.utrNumber.trim() : null;
     if (isUpi && (!utrNumber || !/^[A-Za-z0-9-]{6,40}$/.test(utrNumber))) {
@@ -493,6 +624,13 @@ export async function POST(request: Request) {
         }
       }
 
+      if (verifiedQuoteId) {
+        await tx.deliveryQuote.update({
+          where: { id: verifiedQuoteId },
+          data: { status: 'USED' },
+        }).catch(() => null);
+      }
+
       return tx.order.create({
         data: {
           orderId,
@@ -508,6 +646,9 @@ export async function POST(request: Request) {
           subtotalAmount,
           couponCode: finalCouponCode,
           couponDiscount: finalCouponDiscount,
+          deliveryQuoteId: verifiedQuoteId,
+          deliveryFee,
+          deliveryBreakdownJson: deliverySnapshot ? JSON.stringify(deliverySnapshot) : null,
           totalAmount,
           paymentMethod: resolvedPaymentMethod,
           paymentStatus: isUpi ? 'Verification Pending' : (isCod ? 'Pending Payment' : 'Verification Pending'),

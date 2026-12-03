@@ -47,6 +47,7 @@ export async function GET(request: Request) {
 
       const trashed = await prisma.product.findMany({
         where: { status: 'trash' },
+        include: { variants: true },
         orderBy: { updatedAt: 'desc' }
       });
 
@@ -89,6 +90,7 @@ export async function GET(request: Request) {
 
     const products = await prisma.product.findMany({
       where,
+      include: { variants: true },
       orderBy: { createdAt: 'desc' },
       take: limit,
     });
@@ -281,7 +283,58 @@ export async function POST(request: Request) {
         gstRate: body.gstRate !== undefined ? Number(body.gstRate) : 18,
         hsnCode: body.hsnCode || '8471',
         stores: storesToStore,
+        weightKg: body.weightKg !== undefined && body.weightKg !== null && body.weightKg !== '' && Number(body.weightKg) > 0 ? Number(body.weightKg) : null,
+        lengthCm: body.lengthCm !== undefined && body.lengthCm !== null && body.lengthCm !== '' && Number(body.lengthCm) > 0 ? Number(body.lengthCm) : null,
+        widthCm: body.widthCm !== undefined && body.widthCm !== null && body.widthCm !== '' && Number(body.widthCm) > 0 ? Number(body.widthCm) : null,
+        heightCm: body.heightCm !== undefined && body.heightCm !== null && body.heightCm !== '' && Number(body.heightCm) > 0 ? Number(body.heightCm) : null,
+        deliveryClass: typeof body.deliveryClass === 'string' && body.deliveryClass ? body.deliveryClass : 'automatic',
+        requiredVehicleId: typeof body.requiredVehicleId === 'string' && body.requiredVehicleId && body.requiredVehicleId !== 'automatic' ? body.requiredVehicleId : null,
+        isFragile: Boolean(body.isFragile),
+        specialHandling: Boolean(body.specialHandling),
+        additionalHandlingChargePaise: body.additionalHandlingChargePaise !== undefined
+          ? Math.max(0, Math.round(Number(body.additionalHandlingChargePaise) || 0))
+          : Math.max(0, Math.round((Number(body.additionalHandlingChargeRupees) || 0) * 100)),
+        deliveryPricingOverride: typeof body.deliveryPricingOverride === 'string' && body.deliveryPricingOverride ? body.deliveryPricingOverride : 'automatic',
+        fixedDeliveryChargePaise: body.fixedDeliveryChargePaise !== undefined
+          ? Math.max(0, Math.round(Number(body.fixedDeliveryChargePaise) || 0))
+          : Math.max(0, Math.round((Number(body.fixedDeliveryChargeRupees) || 0) * 100)),
+        freeDeliveryEligible: Boolean(body.freeDeliveryEligible),
+        manualQuotationRequired: Boolean(body.manualQuotationRequired),
+        ...(Array.isArray(body.variants) && body.variants.length > 0
+          ? {
+              variants: {
+                create: body.variants
+                  .filter((v: any) => v && String(v.name || '').trim())
+                  .map((v: any) => ({
+                    name: String(v.name).trim(),
+                    sku: typeof v.sku === 'string' && v.sku.trim() ? v.sku.trim() : null,
+                    price: v.price !== undefined && v.price !== null && v.price !== '' ? Number(v.price) : null,
+                    mrp: v.mrp !== undefined && v.mrp !== null && v.mrp !== '' ? Number(v.mrp) : null,
+                    stockQuantity: v.stockQuantity !== undefined ? Math.max(0, Number(v.stockQuantity) || 0) : 10,
+                    inStock: v.inStock !== false,
+                    weightKg: v.weightKg !== undefined && v.weightKg !== null && v.weightKg !== '' && Number(v.weightKg) > 0 ? Number(v.weightKg) : null,
+                    lengthCm: v.lengthCm !== undefined && v.lengthCm !== null && v.lengthCm !== '' && Number(v.lengthCm) > 0 ? Number(v.lengthCm) : null,
+                    widthCm: v.widthCm !== undefined && v.widthCm !== null && v.widthCm !== '' && Number(v.widthCm) > 0 ? Number(v.widthCm) : null,
+                    heightCm: v.heightCm !== undefined && v.heightCm !== null && v.heightCm !== '' && Number(v.heightCm) > 0 ? Number(v.heightCm) : null,
+                    deliveryClass: v.deliveryClass || null,
+                    requiredVehicleId: v.requiredVehicleId && v.requiredVehicleId !== 'automatic' ? String(v.requiredVehicleId) : null,
+                    isFragile: typeof v.isFragile === 'boolean' ? v.isFragile : null,
+                    specialHandling: typeof v.specialHandling === 'boolean' ? v.specialHandling : null,
+                    additionalHandlingChargePaise: v.additionalHandlingChargePaise !== undefined && v.additionalHandlingChargePaise !== null
+                      ? Math.max(0, Math.round(Number(v.additionalHandlingChargePaise) || 0))
+                      : null,
+                    deliveryPricingOverride: v.deliveryPricingOverride || null,
+                    fixedDeliveryChargePaise: v.fixedDeliveryChargePaise !== undefined && v.fixedDeliveryChargePaise !== null
+                      ? Math.max(0, Math.round(Number(v.fixedDeliveryChargePaise) || 0))
+                      : null,
+                    freeDeliveryEligible: typeof v.freeDeliveryEligible === 'boolean' ? v.freeDeliveryEligible : null,
+                    manualQuotationRequired: typeof v.manualQuotationRequired === 'boolean' ? v.manualQuotationRequired : null,
+                  })),
+              },
+            }
+          : {}),
       },
+      include: { variants: true },
     });
 
     invalidateInitCache();
@@ -352,10 +405,42 @@ export async function PUT(request: Request) {
 
     const { id } = body;
     if (typeof id !== 'string') return NextResponse.json({ error: 'Product ID is required.' }, { status: 400 });
-    const allowedFields = ['name', 'slug', 'category', 'subcategory', 'brand', 'price', 'mrp', 'discount', 'specs', 'description', 'image', 'inStock', 'stockQuantity', 'sku', 'serialNumber', 'rating', 'featured', 'status', 'gstRate', 'hsnCode', 'stores'];
+    const allowedFields = [
+      'name', 'slug', 'category', 'subcategory', 'brand', 'price', 'mrp', 'discount',
+      'specs', 'description', 'image', 'inStock', 'stockQuantity', 'sku', 'serialNumber',
+      'rating', 'featured', 'status', 'gstRate', 'hsnCode', 'stores',
+      'weightKg', 'lengthCm', 'widthCm', 'heightCm', 'deliveryClass', 'requiredVehicleId',
+      'isFragile', 'specialHandling', 'additionalHandlingChargePaise',
+      'deliveryPricingOverride', 'fixedDeliveryChargePaise',
+      'freeDeliveryEligible', 'manualQuotationRequired',
+    ];
     const data: Record<string, any> = Object.fromEntries(
       Object.entries(body).filter(([key]) => allowedFields.includes(key))
     );
+    // Normalize shipping numeric/boolean fields in PUT
+    for (const dimKey of ['weightKg', 'lengthCm', 'widthCm', 'heightCm']) {
+      if (dimKey in data) {
+        const val = Number(data[dimKey]);
+        data[dimKey] = data[dimKey] !== '' && data[dimKey] !== null && Number.isFinite(val) && val > 0 ? val : null;
+      }
+    }
+    if ('requiredVehicleId' in data) {
+      data.requiredVehicleId = data.requiredVehicleId && data.requiredVehicleId !== 'automatic' ? String(data.requiredVehicleId) : null;
+    }
+    if ('isFragile' in data) data.isFragile = Boolean(data.isFragile);
+    if ('specialHandling' in data) data.specialHandling = Boolean(data.specialHandling);
+    if ('freeDeliveryEligible' in data) data.freeDeliveryEligible = Boolean(data.freeDeliveryEligible);
+    if ('manualQuotationRequired' in data) data.manualQuotationRequired = Boolean(data.manualQuotationRequired);
+    if ('additionalHandlingChargePaise' in data) {
+      data.additionalHandlingChargePaise = Math.max(0, Math.round(Number(data.additionalHandlingChargePaise) || 0));
+    } else if (body.additionalHandlingChargeRupees !== undefined) {
+      data.additionalHandlingChargePaise = Math.max(0, Math.round((Number(body.additionalHandlingChargeRupees) || 0) * 100));
+    }
+    if ('fixedDeliveryChargePaise' in data) {
+      data.fixedDeliveryChargePaise = Math.max(0, Math.round(Number(data.fixedDeliveryChargePaise) || 0));
+    } else if (body.fixedDeliveryChargeRupees !== undefined) {
+      data.fixedDeliveryChargePaise = Math.max(0, Math.round((Number(body.fixedDeliveryChargeRupees) || 0) * 100));
+    }
 
     if (data.subcategory !== undefined) {
       data.subcategory = typeof data.subcategory === 'string' && data.subcategory.trim()
@@ -391,7 +476,7 @@ export async function PUT(request: Request) {
       );
       data.image = processedGallery.join('|||');
     }
-    if (Object.keys(data).length === 0) return NextResponse.json({ error: 'No valid product fields provided.' }, { status: 400 });
+    if (Object.keys(data).length === 0 && !Array.isArray(body.variants)) return NextResponse.json({ error: 'No valid product fields provided.' }, { status: 400 });
 
     if (data.price !== undefined) data.price = Number(data.price);
     if (data.mrp !== undefined) data.mrp = Number(data.mrp);
@@ -421,11 +506,14 @@ export async function PUT(request: Request) {
     if (data.gstRate !== undefined) data.gstRate = Number(data.gstRate);
 
     let product;
+    let targetProductId = id;
     try {
       product = await prisma.product.update({
         where: { id },
         data,
+        include: { variants: true },
       });
+      targetProductId = product.id;
     } catch {
       // Fallback: search by SKU, slug, or matching name (handles legacy ID mismatches)
       const found = await prisma.product.findFirst({
@@ -440,13 +528,51 @@ export async function PUT(request: Request) {
         }
       });
       if (found) {
+        targetProductId = found.id;
         product = await prisma.product.update({
           where: { id: found.id },
           data,
+          include: { variants: true },
         });
       } else {
         return NextResponse.json({ error: 'Product not found in database.' }, { status: 404 });
       }
+    }
+
+    if (Array.isArray(body.variants)) {
+      await prisma.productVariant.deleteMany({ where: { productId: targetProductId } });
+      const validVariants = body.variants.filter((v: any) => v && String(v.name || '').trim());
+      if (validVariants.length > 0) {
+        await prisma.productVariant.createMany({
+          data: validVariants.map((v: any) => ({
+            productId: targetProductId,
+            name: String(v.name).trim(),
+            sku: typeof v.sku === 'string' && v.sku.trim() ? v.sku.trim() : null,
+            price: v.price !== undefined && v.price !== null && v.price !== '' ? Number(v.price) : null,
+            mrp: v.mrp !== undefined && v.mrp !== null && v.mrp !== '' ? Number(v.mrp) : null,
+            stockQuantity: v.stockQuantity !== undefined ? Math.max(0, Number(v.stockQuantity) || 0) : 10,
+            inStock: v.inStock !== false,
+            weightKg: v.weightKg !== undefined && v.weightKg !== null && v.weightKg !== '' && Number(v.weightKg) > 0 ? Number(v.weightKg) : null,
+            lengthCm: v.lengthCm !== undefined && v.lengthCm !== null && v.lengthCm !== '' && Number(v.lengthCm) > 0 ? Number(v.lengthCm) : null,
+            widthCm: v.widthCm !== undefined && v.widthCm !== null && v.widthCm !== '' && Number(v.widthCm) > 0 ? Number(v.widthCm) : null,
+            heightCm: v.heightCm !== undefined && v.heightCm !== null && v.heightCm !== '' && Number(v.heightCm) > 0 ? Number(v.heightCm) : null,
+            deliveryClass: v.deliveryClass || null,
+            requiredVehicleId: v.requiredVehicleId && v.requiredVehicleId !== 'automatic' ? String(v.requiredVehicleId) : null,
+            isFragile: typeof v.isFragile === 'boolean' ? v.isFragile : null,
+            specialHandling: typeof v.specialHandling === 'boolean' ? v.specialHandling : null,
+            additionalHandlingChargePaise: v.additionalHandlingChargePaise !== undefined && v.additionalHandlingChargePaise !== null
+              ? Math.max(0, Math.round(Number(v.additionalHandlingChargePaise) || 0))
+              : null,
+            deliveryPricingOverride: v.deliveryPricingOverride || null,
+            fixedDeliveryChargePaise: v.fixedDeliveryChargePaise !== undefined && v.fixedDeliveryChargePaise !== null
+              ? Math.max(0, Math.round(Number(v.fixedDeliveryChargePaise) || 0))
+              : null,
+            freeDeliveryEligible: typeof v.freeDeliveryEligible === 'boolean' ? v.freeDeliveryEligible : null,
+            manualQuotationRequired: typeof v.manualQuotationRequired === 'boolean' ? v.manualQuotationRequired : null,
+          })),
+        });
+      }
+      product = await prisma.product.findUnique({ where: { id: targetProductId }, include: { variants: true } });
     }
 
     invalidateInitCache();

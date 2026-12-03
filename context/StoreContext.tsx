@@ -271,9 +271,9 @@ interface StoreContextType {
   setAccountTab: (tab: 'orders' | 'cart' | 'wishlist') => void;
   toast: string | null;
   showToast: (msg: string) => void;
-  addToCart: (p: Product, qty?: number) => void;
-  updateQuantity: (id: string, qty: number) => void;
-  removeFromCart: (id: string) => void;
+  addToCart: (p: Product, qty?: number, variant?: { id: string; name: string; price?: number | null }) => void;
+  updateQuantity: (id: string, qty: number, variantId?: string) => void;
+  removeFromCart: (id: string, variantId?: string) => void;
   clearCart: () => void;
   toggleWishlist: (p: Product) => void;
   placeOrder: (order: any) => Promise<Invoice>;
@@ -1614,7 +1614,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [syncWithDatabase]);
 
-  const addToCart = (product: Product, qty: number = 1) => {
+  const addToCart = (
+    product: Product,
+    qty: number = 1,
+    variant?: { id: string; name: string; price?: number | null }
+  ) => {
     const isOutOfStock = product.inStock === false || (product.stockQuantity !== undefined && product.stockQuantity !== null && Number(product.stockQuantity) <= 0);
     if (isOutOfStock) {
       showToast(`Sorry, "${product.name}" is currently Out of Stock!`);
@@ -1622,30 +1626,47 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     const addCount = Math.max(1, qty);
+    const chosenVariantId = variant?.id || undefined;
+    const effectiveProduct =
+      variant && typeof variant.price === 'number' && variant.price > 0
+        ? { ...product, price: variant.price }
+        : product;
+
     setCart((prev) => {
-      const idx = prev.findIndex((item) => item.product.id === product.id);
+      const idx = prev.findIndex(
+        (item) => item.product.id === product.id && (item.variantId || undefined) === chosenVariantId
+      );
       let updated: CartItem[];
       if (idx >= 0) {
         updated = [...prev];
         updated[idx].quantity += addCount;
       } else {
-        updated = [{ product, quantity: addCount }, ...prev];
+        updated = [
+          {
+            product: effectiveProduct,
+            quantity: addCount,
+            ...(chosenVariantId ? { variantId: chosenVariantId, variantName: variant?.name, variantPrice: variant?.price ?? undefined } : {}),
+          },
+          ...prev,
+        ];
       }
       try {
         localStorage.setItem('ls_cart', JSON.stringify(updated));
       } catch (e) { }
       return updated;
     });
-    showToast(addCount > 1 ? `Added ${addCount}x "${product.name}" to cart!` : `Added "${product.name}" to cart!`);
+    const label = variant?.name ? `${product.name} (${variant.name})` : product.name;
+    showToast(addCount > 1 ? `Added ${addCount}x "${label}" to cart!` : `Added "${label}" to cart!`);
   };
 
-  const updateQuantity = (id: string, qty: number) => {
+  const updateQuantity = (id: string, qty: number, variantId?: string) => {
     if (qty <= 0) {
-      removeFromCart(id);
+      removeFromCart(id, variantId);
       return;
     }
     const updated = cart.map((item) => {
-      if (item.product.id === id) {
+      const match = item.product.id === id && (!variantId || item.variantId === variantId);
+      if (match) {
         return { ...item, quantity: qty };
       }
       return item;
@@ -1656,8 +1677,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (e) { }
   };
 
-  const removeFromCart = (id: string) => {
-    const updated = cart.filter((item) => item.product.id !== id);
+  const removeFromCart = (id: string, variantId?: string) => {
+    const updated = cart.filter(
+      (item) => !(item.product.id === id && (!variantId || item.variantId === variantId))
+    );
     setCart(updated);
     try {
       localStorage.setItem('ls_cart', JSON.stringify(updated));

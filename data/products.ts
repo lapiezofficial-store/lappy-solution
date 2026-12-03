@@ -14,6 +14,30 @@ export interface ProductReview {
   verified?: boolean;
 }
 
+export interface ProductVariant {
+  id: string;
+  productId?: string;
+  name: string;
+  sku?: string | null;
+  price?: number | null;
+  mrp?: number | null;
+  stockQuantity: number;
+  inStock: boolean;
+  weightKg?: number | null;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  deliveryClass?: string | null;
+  requiredVehicleId?: string | null;
+  isFragile?: boolean | null;
+  specialHandling?: boolean | null;
+  additionalHandlingChargePaise?: number | null;
+  deliveryPricingOverride?: string | null;
+  fixedDeliveryChargePaise?: number | null;
+  freeDeliveryEligible?: boolean | null;
+  manualQuotationRequired?: boolean | null;
+}
+
 export interface Product {
   id: string;
   slug?: string;
@@ -43,6 +67,21 @@ export interface Product {
   hsnCode?: string;
   status?: string;
   stores?: string[];
+  // Smart self-delivery shipping attributes
+  weightKg?: number | null;
+  lengthCm?: number | null;
+  widthCm?: number | null;
+  heightCm?: number | null;
+  deliveryClass?: string;
+  requiredVehicleId?: string | null;
+  isFragile?: boolean;
+  specialHandling?: boolean;
+  additionalHandlingChargePaise?: number;
+  deliveryPricingOverride?: string;
+  fixedDeliveryChargePaise?: number;
+  freeDeliveryEligible?: boolean;
+  manualQuotationRequired?: boolean;
+  variants?: ProductVariant[];
   deletedAt?: string | null;
   createdAt?: string | Date;
   updatedAt?: string | Date;

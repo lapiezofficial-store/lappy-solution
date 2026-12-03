@@ -26,16 +26,24 @@ export const ProductDetailModal: React.FC = () => {
     stores
   } = useStore();
 
+  const [selectedVariantId, setSelectedVariantId] = useState<string>('');
+  const [activeImage, setActiveImage] = useState<string | null>(null);
+
+  const variantsList = Array.isArray(selectedProduct?.variants) ? selectedProduct!.variants! : [];
+  const selectedVariant = variantsList.find((v) => v.id === selectedVariantId) || variantsList[0] || null;
+
   const cartItem = selectedProduct ? (cart || []).find(
-    (item) => item.product.id === selectedProduct.id || (selectedProduct.sku && item.product.sku === selectedProduct.sku)
+    (item) =>
+      (item.product.id === selectedProduct.id || (selectedProduct.sku && item.product.sku === selectedProduct.sku)) &&
+      (!selectedVariant || item.variantId === selectedVariant.id)
   ) : null;
   const inCartQty = cartItem ? cartItem.quantity : 0;
 
-  const [activeImage, setActiveImage] = useState<string | null>(null);
-
-  // Reset active image on product switch
+  // Reset active image and default variant on product switch
   React.useEffect(() => {
     setActiveImage(null);
+    const vars = Array.isArray(selectedProduct?.variants) ? selectedProduct!.variants! : [];
+    setSelectedVariantId(vars[0]?.id || '');
   }, [selectedProduct?.id]);
 
   const imagesList = React.useMemo(() => {
@@ -68,8 +76,8 @@ export const ProductDetailModal: React.FC = () => {
   const isWishlisted = Array.isArray(wishlistIds) && wishlistIds.includes(selectedProduct.id);
   const isOutOfStock = selectedProduct.inStock === false || (selectedProduct.stockQuantity !== undefined && selectedProduct.stockQuantity !== null && Number(selectedProduct.stockQuantity) <= 0);
   const storeLabels = getProductStoreLabels(selectedProduct, stores);
-  const priceNum = Number(selectedProduct.price || 0);
-  const mrpNum = Number(selectedProduct.mrp || 0);
+  const priceNum = Number(selectedVariant?.price ?? selectedProduct.price ?? 0);
+  const mrpNum = Number(selectedVariant?.mrp ?? selectedProduct.mrp ?? 0);
 
   const displaySpecs = typeof selectedProduct.specs === 'object' && selectedProduct.specs !== null
     ? Object.entries(selectedProduct.specs).map(([k, v]) => `${k}: ${v}`).join(' | ')
@@ -90,7 +98,13 @@ export const ProductDetailModal: React.FC = () => {
 
   const handleBuyNow = () => {
     if (isOutOfStock) return;
-    addToCart(selectedProduct);
+    addToCart(
+      selectedProduct,
+      1,
+      selectedVariant
+        ? { id: selectedVariant.id, name: selectedVariant.name, price: selectedVariant.price }
+        : undefined
+    );
     setSelectedProduct(null);
     router.push('/cart');
   };
@@ -239,6 +253,35 @@ export const ProductDetailModal: React.FC = () => {
               </div>
             )}
 
+            {/* Variants Selector (if configured) */}
+            {variantsList.length > 0 && (
+              <div className="space-y-1.5 pb-1">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                  Select Option / Variant
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {variantsList.map((v) => {
+                    const active = selectedVariant?.id === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setSelectedVariantId(v.id)}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                          active
+                            ? 'bg-blue-50 border-[#1A56DB] text-[#1A56DB]'
+                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        {v.name}
+                        {typeof v.price === 'number' && v.price > 0 ? ` • ₹${v.price.toLocaleString('en-IN')}` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Buttons */}
             <div className="space-y-2 pt-2">
               {isOutOfStock ? (
@@ -289,7 +332,15 @@ export const ProductDetailModal: React.FC = () => {
                       </div>
                     ) : (
                       <button
-                        onClick={() => addToCart(selectedProduct, 1)}
+                        onClick={() =>
+                          addToCart(
+                            selectedProduct,
+                            1,
+                            selectedVariant
+                              ? { id: selectedVariant.id, name: selectedVariant.name, price: selectedVariant.price }
+                              : undefined
+                          )
+                        }
                         className="h-10 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors shadow-xs cursor-pointer active:scale-95"
                       >
                         <ShoppingCart className="w-4 h-4" />

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import { useStore } from '../../context/StoreContext';
+import { PortalSidebarShell } from '../../components/PortalSidebarShell';
 
 interface ClaimResult {
   id: string;
@@ -201,55 +202,57 @@ export default function WarrantyPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans pb-24">
-
-      {/* Top Hero Banner */}
-      <div className="bg-gradient-to-r from-[#0F1D3D] via-[#1E3A8A] to-[#1A56DB] text-white py-12 px-4 sm:px-6 relative overflow-hidden">
-        <div className="absolute w-96 h-96 bg-blue-400/10 rounded-full blur-3xl pointer-events-none -top-10 -right-10" />
-
-        <div className="max-w-4xl mx-auto text-center space-y-3 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-bold uppercase tracking-wider">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Lapiez Garhwa Service Desk</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
-            Warranty Claim & Service Center
-          </h1>
-
-          <p className="text-xs sm:text-sm text-blue-100/90 max-w-2xl mx-auto leading-relaxed">
-            Whether purchased at our Garhwa Showroom, ordered online on Lapiez.com, or an existing device — enter your invoice or serial number to register and track warranty claims.
-          </p>
-
-          {/* Dual Main Mode Selector */}
-          <div className="pt-4 flex items-center justify-center gap-3 max-w-md mx-auto">
-            <button
-              onClick={() => setActiveMainTab('claim')}
-              className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer shadow-md ${
-                activeMainTab === 'claim'
-                  ? 'bg-emerald-500 text-white shadow-emerald-500/20 scale-102'
-                  : 'bg-white/10 text-blue-200 hover:bg-white/20'
-              }`}
-            >
-              + Register Claim
-            </button>
-
-            <button
-              onClick={() => setActiveMainTab('track')}
-              className={`flex-1 py-3 px-4 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer shadow-md ${
-                activeMainTab === 'track'
-                  ? 'bg-white text-blue-900 scale-102'
-                  : 'bg-white/10 text-blue-200 hover:bg-white/20'
-              }`}
-            >
-              🔍 Track Status
-            </button>
-          </div>
-
+    <PortalSidebarShell
+      brandTitle="Warranty & Service Desk"
+      brandSubtitle="Register claims, track job sheets & upload invoices"
+      badgeText="SERVICE CENTER"
+      activeNavId={activeMainTab}
+      onSelectNav={(id) => {
+        if (id === 'claim' || id === 'track') setActiveMainTab(id);
+      }}
+      navItems={[
+        { id: 'claim', label: '+ Register Claim', subtitle: 'New repair or warranty request', icon: ShieldCheck },
+        { id: 'track', label: 'Track Job Status', subtitle: 'Real-time service progress', icon: Search },
+      ]}
+      headerActions={
+        <Link
+          href="/"
+          className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold"
+        >
+          ← Back to Store
+        </Link>
+      }
+      sidebarFooter={
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+          <div className="font-bold text-slate-900">Garhwa Service Desk</div>
+          <p className="text-[11px] text-slate-500">Chiniya Road, Garhwa, Jharkhand</p>
+          <a
+            href="https://wa.me/919608828288"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold flex items-center justify-center gap-1.5"
+          >
+            <WhatsAppIcon className="w-3.5 h-3.5 text-emerald-600" />
+            <span>WhatsApp Desk</span>
+          </a>
         </div>
+      }
+    >
+      {/* Crisp White Service Center Intro Card */}
+      <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 shadow-2xs space-y-2">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#1A56DB] text-[11px] font-bold uppercase tracking-wider">
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>Lapiez Garhwa Service Desk</span>
+        </div>
+        <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
+          Warranty Claim &amp; Service Center
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+          Whether purchased at our Garhwa Showroom, ordered online on Lapiez.com, or an existing device — enter your invoice or serial number to register and track warranty claims.
+        </p>
       </div>
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 -mt-4 space-y-6">
+      <div className="space-y-6">
 
         {/* VIEW 1: REGISTER WARRANTY CLAIM */}
         {activeMainTab === 'claim' && (
@@ -291,7 +294,7 @@ export default function WarrantyPage() {
                       setTrackQuery(createdClaim.claimId);
                       setActiveMainTab('track');
                     }}
-                    className="px-6 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-extrabold text-xs cursor-pointer"
+                    className="px-6 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 font-extrabold text-xs cursor-pointer"
                   >
                     Track This Job Status
                   </button>
@@ -798,7 +801,6 @@ export default function WarrantyPage() {
         </div>
 
       </div>
-
-    </div>
+    </PortalSidebarShell>
   );
 }

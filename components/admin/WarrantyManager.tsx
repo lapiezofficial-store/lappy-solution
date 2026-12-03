@@ -613,9 +613,9 @@ export default function WarrantyManager({
             <button
               key={pill.id}
               onClick={() => setChannelFilter(pill.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${channelFilter === pill.id
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer border ${channelFilter === pill.id
+                ? 'bg-blue-50 text-[#1A56DB] border-blue-200 shadow-2xs'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                 }`}
             >
               {pill.label}

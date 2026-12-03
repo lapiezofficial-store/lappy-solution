@@ -213,21 +213,21 @@ export default function RiderPortalPage() {
             </div>
           </div>
 
-          {/* Card 3: Payout Summary */}
-          <div className="bg-gradient-to-br from-gray-900 to-black text-white rounded-3xl p-6 shadow-md flex flex-col justify-between">
+          {/* Card 3: Payout Summary (Crisp White Executive Card) */}
+          <div className="bg-white text-slate-900 border border-slate-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Settlement Mode</span>
-                <ShieldCheck className="w-5 h-5 text-blue-400" />
+                <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Settlement Mode</span>
+                <ShieldCheck className="w-5 h-5 text-[#1A56DB]" />
               </div>
               <div className="mt-3">
-                <span className="text-xs text-gray-400 block">Linked UPI ID:</span>
-                <span className="text-base font-mono font-bold text-amber-300">
+                <span className="text-xs text-slate-500 block">Linked UPI ID:</span>
+                <span className="text-base font-mono font-bold text-[#1A56DB]">
                   {rider.bankUpi || 'Not Added Yet'}
                 </span>
               </div>
             </div>
-            <p className="text-xs text-gray-400 mt-4 border-t border-gray-800 pt-3">
+            <p className="text-xs text-slate-500 mt-4 border-t border-slate-100 pt-3">
               Payouts are sent directly to your linked UPI ID or bank account.
             </p>
           </div>
