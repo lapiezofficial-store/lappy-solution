@@ -82,7 +82,7 @@ export const BrandShowcase: React.FC = () => {
         key={key}
         href={href}
         title={`View all ${b.name} products`}
-        className="flex-shrink-0 w-[122px] sm:w-[144px] md:w-[152px] flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-white border border-slate-200/90 hover:border-[#1A56DB] hover:shadow-md shadow-2xs transition-all group min-h-[86px] sm:min-h-[96px] cursor-pointer"
+        className="flex-shrink-0 w-[122px] sm:w-[144px] md:w-[152px] flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-white border border-slate-200 hover:border-[#2563EB] transition-colors group min-h-[84px] sm:min-h-[92px] cursor-pointer"
       >
         <div className="h-9 sm:h-11 w-full flex items-center justify-center overflow-hidden group-hover:scale-105 transition-transform">
           <BrandLogoRenderer brand={b} className="max-w-full" />
@@ -100,18 +100,13 @@ export const BrandShowcase: React.FC = () => {
         
         {/* Header Ribbon */}
         <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
-          <div className="flex items-center gap-2">
-            <h3 className="text-[18px] sm:text-[22px] font-black text-[#111827] tracking-tight leading-tight">
-              Top Brands We Deal In
-            </h3>
-            <span className="hidden sm:inline-flex text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1A56DB] border border-blue-200/60">
-              {activeBrands.length} Official Brands
-            </span>
-          </div>
+          <h3 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight leading-tight">
+            Brands
+          </h3>
 
           <Link
             href="/shop"
-            className="text-[12px] sm:text-[13px] font-bold text-[#1A56DB] hover:text-[#1E40AF] flex items-center gap-1 group flex-shrink-0"
+            className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 group flex-shrink-0"
           >
             <span>View All</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />

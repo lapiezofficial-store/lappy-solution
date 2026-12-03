@@ -123,7 +123,7 @@ export const TopBannerSlider: React.FC = () => {
     >
       {/* Sleek, stable Hero Slider Frame: zero layout-jump flicker */}
       <div 
-        className="relative w-full max-w-[1240px] mx-auto overflow-hidden rounded-2xl md:rounded-[2rem] shadow-sm bg-[#071A33] border border-[#E5E7EB] aspect-[2.4/1] sm:aspect-[3/1] max-h-[440px]"
+        className="relative w-full max-w-[1240px] mx-auto overflow-hidden rounded-2xl bg-white border border-slate-200 aspect-[2.4/1] sm:aspect-[3/1] max-h-[420px]"
       >
         
         {/* Smooth Crossfade Slide Deck: 100% active slide visible, zero half-cutoff glitches */}

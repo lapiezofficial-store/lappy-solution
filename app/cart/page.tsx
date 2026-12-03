@@ -57,7 +57,7 @@ export default function CartPage() {
   };
 
   return (
-    <div className="bg-[#F1F3F6] py-6 sm:py-10 min-h-[75vh]">
+    <div className="bg-[#F8FAFC] py-6 sm:py-10 min-h-[75vh]">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
         
         {/* Page Title */}
@@ -109,28 +109,18 @@ export default function CartPage() {
             {/* Left Column: Items List (8 Cols) */}
             <div className="lg:col-span-8 space-y-3.5">
               
-              {/* Delivery Status Banner */}
-              <div
-                className={`rounded-2xl border p-4 flex items-center justify-between gap-3 text-xs shadow-2xs ${
-                  currentDeliveryFee === 0
-                    ? 'bg-gradient-to-r from-emerald-50 to-green-50/70 border-emerald-200 text-emerald-800'
-                    : 'bg-gradient-to-r from-blue-50 to-indigo-50/70 border-blue-200 text-blue-900'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 shadow-2xs ${
-                    currentDeliveryFee === 0 ? 'bg-emerald-600 text-white' : 'bg-[#1A56DB] text-white'
-                  }`}>
-                    <Truck className="w-5 h-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <strong className="font-bold text-sm leading-tight block">
-                      {currentDeliveryFee === 0 ? 'Free Delivery' : `Delivery Estimate: ₹${currentDeliveryFee}`}
-                    </strong>
-                    <span className="text-[11.5px] opacity-85 block truncate mt-0.5">
-                      Final delivery charge calculated at checkout
-                    </span>
-                  </div>
+              {/* Delivery Info */}
+              <div className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center gap-3 text-xs">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center flex-shrink-0">
+                  <Truck className="w-4.5 h-4.5" />
+                </div>
+                <div className="min-w-0">
+                  <strong className="font-semibold text-sm text-slate-900 block">
+                    {currentDeliveryFee === 0 ? 'Free Delivery' : `Delivery: ₹${currentDeliveryFee}`}
+                  </strong>
+                  <span className="text-xs text-slate-500 block truncate">
+                    Calculated at checkout based on your address and cart items
+                  </span>
                 </div>
               </div>
 
@@ -331,7 +321,7 @@ export default function CartPage() {
                 <div className="space-y-2 pt-2">
                   <button
                     onClick={() => router.push('/checkout')}
-                    className="w-full h-12 rounded-xl bg-[#FB641B] hover:bg-[#E0530F] text-white font-bold text-[15px] flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-500/20 active:scale-[0.98] cursor-pointer"
+                    className="w-full h-11 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
                     <span>Proceed to Checkout</span>
                     <ArrowRight className="w-4 h-4" />

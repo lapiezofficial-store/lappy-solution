@@ -524,7 +524,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     (searchQuery.trim() ? 1 : 0);
 
   return (
-    <div className="py-4 sm:py-8 bg-[#F1F3F6] min-h-screen">
+    <div className="py-4 sm:py-8 bg-[#F8FAFC] min-h-screen">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
         
         {/* Top Breadcrumb & Title */}
@@ -559,9 +559,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
           
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
             <div>
-              <h1 className="text-lg sm:text-2xl font-extrabold text-[#111827]">
+              <h1 className="text-lg sm:text-2xl font-bold text-slate-900">
                 {selectedCategory === 'All' || selectedCategory === 'All Products'
-                  ? 'All Hardware & Spares Collection' 
+                  ? 'Products' 
                   : (selectedSubcategory !== 'All' ? `${selectedCategory} › ${selectedSubcategory}` : `${selectedCategory}`)}
               </h1>
               <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5">

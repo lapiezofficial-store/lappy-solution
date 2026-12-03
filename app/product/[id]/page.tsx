@@ -298,7 +298,7 @@ export default function ProductDetailPage() {
   };
 
   return (
-    <div className="bg-[#F1F3F6] py-6 sm:py-10">
+    <div className="bg-[#F8FAFC] py-6 sm:py-10">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
         
         {/* Responsive Breadcrumb Navigation (Mobile & Desktop) */}
@@ -460,8 +460,8 @@ export default function ProductDetailPage() {
                   )}
                 </div>
                 {savings > 0 && !isOutOfStock && (
-                  <p className="text-xs font-bold text-[#15803D]">
-                    Special Price: You Save ₹{savings.toLocaleString('en-IN')}
+                  <p className="text-xs font-semibold text-emerald-700">
+                    Save ₹{savings.toLocaleString('en-IN')}
                   </p>
                 )}
                 <p className="text-[11px] text-gray-500 pt-0.5">
@@ -521,18 +521,18 @@ export default function ProductDetailPage() {
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       onClick={handleAddToCart}
-                      className="h-11 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.98]"
+                      className="h-11 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <ShoppingCart className="w-4 h-4" />
-                      <span>ADD TO CART</span>
+                      <span>Add to Cart</span>
                     </button>
 
                     <button
                       onClick={handleBuyNow}
-                      className="h-11 px-4 rounded-lg bg-[#FB641B] hover:bg-[#E0530F] text-white font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.98]"
+                      className="h-11 px-4 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] border border-blue-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <Zap className="w-4 h-4" />
-                      <span>BUY NOW</span>
+                      <span>Buy Now</span>
                     </button>
                   </div>
                 )}

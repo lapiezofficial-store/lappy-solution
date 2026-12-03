@@ -111,14 +111,14 @@ export default function Home() {
         if (trendingItems.length === 0) return null;
         return (
           <div key={sec.id || 'trending'} className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4.5">
-              <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <h2 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight">
                 {sec.title || 'Trending Products'}
               </h2>
 
               <Link
                 href="/shop"
-                className="h-8.5 sm:h-9.5 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[11.5px] sm:text-[12.5px] font-bold flex items-center gap-1.5 transition-colors w-fit shadow-xs flex-shrink-0"
+                className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 transition-colors flex-shrink-0"
               >
                 <span>View All</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -142,14 +142,14 @@ export default function Home() {
         if (bestsellerItems.length === 0) return null;
         return (
           <div key={sec.id || 'bestsellers'} className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4.5">
-              <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <h2 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight">
                 {sec.title || 'Best Sellers'}
               </h2>
 
               <Link
                 href="/shop?sort=bestseller"
-                className="h-8.5 sm:h-9.5 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[11.5px] sm:text-[12.5px] font-bold flex items-center gap-1.5 transition-colors w-fit shadow-xs flex-shrink-0"
+                className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 transition-colors flex-shrink-0"
               >
                 <span>View All</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -181,16 +181,16 @@ export default function Home() {
         if (premiumItems.length === 0) return null;
         return (
           <div key={sec.id || 'premium'} className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4.5">
-              <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
-                {sec.title || 'Premium Segment'}
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <h2 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight">
+                {sec.title || 'Featured Collection'}
               </h2>
 
               <Link
                 href="/shop?cat=Computer%20Peripherals"
-                className="h-8.5 sm:h-9.5 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[11.5px] sm:text-[12.5px] font-bold flex items-center gap-1.5 transition-colors w-fit shadow-xs flex-shrink-0"
+                className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 transition-colors flex-shrink-0"
               >
-                <span>Explore All</span>
+                <span>View All</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -219,14 +219,14 @@ export default function Home() {
         if (refItems.length === 0) return null;
         return (
           <div key={sec.id || 'refurbished_laptops'} className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4.5">
-              <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
-                {sec.title || 'Refurbished Laptops & Printers'}
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <h2 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight">
+                {sec.title || 'Laptops & Printers'}
               </h2>
 
               <Link
                 href="/shop?cat=Printers"
-                className="h-8.5 sm:h-9.5 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[11.5px] sm:text-[12.5px] font-bold flex items-center gap-1.5 transition-colors w-fit shadow-xs flex-shrink-0"
+                className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 transition-colors flex-shrink-0"
               >
                 <span>View All</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -249,14 +249,14 @@ export default function Home() {
         if (cctvItems.length === 0) return null;
         return (
           <div key={sec.id || 'cctv_spotlight'} className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4.5">
-              <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
-                {sec.title || 'CCTV & Security Surveillance'}
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <h2 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight">
+                {sec.title || 'CCTV & Security'}
               </h2>
 
               <Link
                 href="/shop?cat=CCTV%20%26%20Security"
-                className="h-8.5 sm:h-9.5 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[11.5px] sm:text-[12.5px] font-bold flex items-center gap-1.5 transition-colors w-fit shadow-xs flex-shrink-0"
+                className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 transition-colors flex-shrink-0"
               >
                 <span>View All</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -282,26 +282,14 @@ export default function Home() {
         if (genericProducts.length === 0) return null;
         return (
           <div key={sec.id || sec.sectionKey} className="max-w-7xl mx-auto px-3 sm:px-6">
-            <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4.5">
-              <div>
-                {sec.badge && (
-                  <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#1A56DB] bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full mb-1">
-                    {sec.badge}
-                  </span>
-                )}
-                <h2 className="text-[20px] sm:text-[26px] font-extrabold text-[#111827] tracking-tight">
-                  {sec.title}
-                </h2>
-                {sec.subtitle && (
-                  <p className="text-xs sm:text-sm text-gray-500 mt-0.5 line-clamp-1">
-                    {sec.subtitle}
-                  </p>
-                )}
-              </div>
+            <div className="flex items-center justify-between gap-3 mb-3.5">
+              <h2 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight">
+                {sec.title}
+              </h2>
 
               <Link
                 href="/shop"
-                className="h-8.5 sm:h-9.5 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[11.5px] sm:text-[12.5px] font-bold flex items-center gap-1.5 transition-colors w-fit shadow-xs flex-shrink-0"
+                className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 transition-colors flex-shrink-0"
               >
                 <span>View All</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -320,7 +308,7 @@ export default function Home() {
   };
 
   return (
-    <div className="space-y-6 sm:space-y-9 pb-20 sm:pb-14 bg-[#F1F3F6] overflow-x-hidden">
+    <div className="space-y-6 sm:space-y-8 pb-20 sm:pb-14 bg-[#F8FAFC] overflow-x-hidden">
       {sortedSections.map((sec) => renderSection(sec))}
     </div>
   );

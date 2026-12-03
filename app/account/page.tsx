@@ -410,7 +410,7 @@ function AccountContent() {
   };
 
   return (
-    <div className="bg-[#F1F3F6] min-h-screen pb-20 font-sans">
+    <div className="bg-[#F8FAFC] min-h-screen pb-20 font-sans">
 
       {/* 1. FLIPKART STYLE BREADCRUMB BAR */}
       <div className="bg-white border-b border-[#E5E7EB] py-2 px-3 sm:px-6 shadow-2xs">

@@ -44,13 +44,13 @@ export const CategoryGrid: React.FC = () => {
         
         {/* Header section matching Indian e-commerce style */}
         <div className="flex items-center justify-between gap-2 mb-3 pb-0.5">
-          <h2 className="text-[18px] sm:text-[24px] font-black text-[#111827] tracking-tight leading-tight">
-            Shop by Category
+          <h2 className="text-lg sm:text-[22px] font-bold text-slate-900 tracking-tight leading-tight">
+            Categories
           </h2>
 
           <Link
             href="/categories"
-            className="text-[11.5px] sm:text-[13px] font-bold text-[#1A56DB] hover:text-[#1E40AF] flex items-center gap-1 group flex-shrink-0"
+            className="text-xs sm:text-[13px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] flex items-center gap-1 group flex-shrink-0"
           >
             <span>View All</span>
             <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
@@ -82,7 +82,7 @@ export const CategoryGrid: React.FC = () => {
                 key={cat.id || cat.slug}
                 href={href}
                 title={cat.name || label}
-                className="group bg-white hover:bg-blue-50/40 border border-gray-200 hover:border-[#1A56DB] rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2 sm:gap-2.5 text-center transition-all shadow-2xs hover:shadow-sm active:scale-[0.98]"
+                className="group bg-white hover:border-[#2563EB] border border-slate-200 rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center gap-2 sm:gap-2.5 text-center transition-colors"
               >
                 <div className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center">
                   <img

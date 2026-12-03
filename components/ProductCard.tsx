@@ -53,23 +53,23 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   return (
     <div 
-      className={`group relative bg-white border rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-lg shadow-xs ${
-        isOutOfStock ? 'border-gray-200 opacity-95' : 'border-[#E5E7EB] hover:border-[#CBD5E1]'
+      className={`group relative bg-white border rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-between transition-colors ${
+        isOutOfStock ? 'border-slate-200 opacity-95' : 'border-slate-200 hover:border-slate-300'
       }`}
     >
       <div>
         
-        {/* Product Image Stage with Overlay Badges */}
-        <div className="relative aspect-[4/3] rounded-xl bg-[#F8FAFC] p-2 sm:p-2.5 overflow-hidden mb-2.5 border border-[#F1F5F9] group-hover:border-blue-100 transition-colors">
+        {/* Product Image */}
+        <div className="relative aspect-[4/3] rounded-xl bg-slate-50 p-2 sm:p-2.5 overflow-hidden mb-2.5">
           
-          {/* Floating Discount / Out-of-Stock Badge */}
+          {/* Discount / Stock Pill */}
           {isOutOfStock ? (
-            <span className="absolute top-2 left-2 z-10 text-[9px] font-black uppercase tracking-wider bg-rose-600 text-white px-2 py-0.5 rounded shadow-xs">
+            <span className="absolute top-2 left-2 z-10 text-[10px] font-semibold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full">
               Out of Stock
             </span>
           ) : product.discount > 0 ? (
-            <span className="absolute top-2 left-2 z-10 text-[10px] font-extrabold bg-[#15803D] text-white px-1.5 py-0.5 rounded shadow-xs">
-              {product.discount}% OFF
+            <span className="absolute top-2 left-2 z-10 text-[10px] font-semibold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full">
+              {product.discount}% Off
             </span>
           ) : null}
 
@@ -225,8 +225,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
                 e.stopPropagation();
                 addToCart(product, 1);
               }}
-              className="col-span-3 h-8.5 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[12px] sm:text-[12.5px] font-bold flex items-center justify-center gap-1.5 transition-colors shadow-2xs active:scale-95 cursor-pointer"
-              title="Add to Shopping Cart"
+              className="col-span-3 h-9 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[12px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              title="Add to Cart"
             >
               <ShoppingCart className="w-3.5 h-3.5" />
               <span>Add to Cart</span>
@@ -236,7 +236,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           <button
             type="button"
             onClick={handleWhatsAppInquiry}
-            className="col-span-1 h-8.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] hover:bg-[#D1FAE5] flex items-center justify-center transition-colors shadow-2xs cursor-pointer"
+            className="col-span-1 h-9 rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 flex items-center justify-center transition-colors cursor-pointer"
             title={isOutOfStock ? "Inquire availability on WhatsApp" : "Order / Inquire on WhatsApp"}
             aria-label="Order on WhatsApp"
           >

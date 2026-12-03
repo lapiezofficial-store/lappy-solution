@@ -215,19 +215,13 @@ export const Navbar: React.FC<NavbarProps> = () => {
       {/* ========================================================= */}
       {!isCategoriesPage && (
       <div className="lg:hidden bg-white border-b border-gray-200 shadow-2xs">
-        {/* LINE 1: Top Micro Announcement Strip */}
-        <div className="bg-[#1A56DB] text-white text-[10.5px] py-1.5 px-3 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 truncate">
-            <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
-            <span className="font-semibold text-white truncate">
-              {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
-                .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
-                .replace(/\s*•\s*•\s*/g, ' • ')
-                .trim()}
-            </span>
-          </div>
-          <span className="text-[10px] font-bold text-yellow-200 bg-blue-700/60 px-2 py-0.5 rounded-full border border-blue-400/40 flex-shrink-0">
-            Garhwa
+        {/* LINE 1: Top Strip */}
+        <div className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] py-1.5 px-3 flex items-center justify-between">
+          <span className="font-medium truncate">
+            {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
+              .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
+              .replace(/\s*•\s*•\s*/g, ' • ')
+              .trim()}
           </span>
         </div>
 
@@ -492,35 +486,31 @@ export const Navbar: React.FC<NavbarProps> = () => {
       {/* DESKTOP HEADER (hidden lg:block)                           */}
       {/* ========================================================= */}
       <div className="hidden lg:block">
-        {/* 1. Top Announcement Bar */}
-        <div className="bg-[#1A56DB] text-white text-[11px] sm:text-[12px] py-1 px-3 sm:px-6">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-white">
-              <MapPin className="w-3.5 h-3.5 text-[#FEF08A] flex-shrink-0" />
-              <span className="text-blue-100 font-medium">
-                {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
-                  .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
-                  .replace(/\s*•\s*•\s*/g, ' • ')
-                  .trim()}
-              </span>
-            </div>
+        {/* 1. Top Slim Bar */}
+        <div className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs py-1.5 px-4 sm:px-8">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <span className="font-medium truncate">
+              {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
+                .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
+                .replace(/\s*•\s*•\s*/g, ' • ')
+                .trim()}
+            </span>
 
-            <div className="flex items-center gap-3 sm:gap-4 text-[11px] sm:text-xs">
+            <div className="flex items-center gap-4 text-xs">
               {!isApp && (
                 <button
                   type="button"
                   onClick={() => setIsAppModalOpen(true)}
-                  className="flex items-center gap-1.5 text-white hover:text-yellow-200 font-semibold transition-colors cursor-pointer"
-                  title="Download Android App"
+                  className="flex items-center gap-1.5 text-slate-700 hover:text-[#2563EB] font-medium transition-colors cursor-pointer"
+                  title="Download App"
                 >
                   <GooglePlayIcon className="w-3.5 h-3.5" />
-                  <span>Download App</span>
+                  <span>App</span>
                 </button>
               )}
-              <span className="hidden sm:inline text-blue-300">|</span>
               <Link
                 href="/account"
-                className="hidden sm:inline-block text-white hover:text-yellow-200 font-medium transition-colors"
+                className="text-slate-700 hover:text-[#2563EB] font-medium transition-colors"
               >
                 Track Order
               </Link>
@@ -528,8 +518,8 @@ export const Navbar: React.FC<NavbarProps> = () => {
           </div>
         </div>
 
-        {/* 2. Main E-Commerce Header Bar */}
-        <div className="border-b border-[#E5E7EB] bg-white px-4 sm:px-8 py-3">
+        {/* 2. Main Header */}
+        <div className="border-b border-slate-200 bg-white px-4 sm:px-8 py-3">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 xl:gap-8">
 
             {/* LEFT: Dynamic Site Logo */}
@@ -586,8 +576,8 @@ export const Navbar: React.FC<NavbarProps> = () => {
               </Link>
             </div>
 
-            {/* MIDDLE: Primary Nav Links (Home, Categories, Refurbished, Support, More) */}
-            <nav className="hidden lg:flex items-center gap-6 xl:gap-8 text-[14.5px] font-semibold text-[#1E3A8A]">
+            {/* MIDDLE: Primary Nav Links */}
+            <nav className="hidden lg:flex items-center gap-6 xl:gap-8 text-[14px] font-medium text-slate-700">
 
               {/* Home Link */}
               <Link

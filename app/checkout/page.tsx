@@ -858,7 +858,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="bg-[#F1F3F6] py-6 sm:py-10 pb-28 sm:pb-16 min-h-[85vh]">
+    <div className="bg-[#F8FAFC] py-6 sm:py-10 pb-28 sm:pb-16 min-h-[85vh]">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
 
         {/* Header Breadcrumbs */}
@@ -1084,17 +1084,15 @@ export default function CheckoutPage() {
                                 </strong>
                                 <span className="text-[11px] text-slate-600">
                                   {smartQuote
-                                    ? `Road Distance: ${smartQuote.roadDistanceKm} km${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${
-                                        smartQuote.selectedVehicle
-                                          ? ` • Vehicle: ${smartQuote.selectedVehicle.name}${smartQuote.selectedVehicle.tripCount > 1 ? ` (${smartQuote.selectedVehicle.tripCount} trips)` : ''}`
-                                          : ''
-                                      } • Fee: ${
-                                        smartQuote.requiresManualQuotation && smartQuote.status === 'CALCULATED'
-                                          ? 'Manual Quote Required'
-                                          : currentDeliveryFee === 0
-                                          ? 'FREE'
-                                          : `₹${currentDeliveryFee}`
-                                      }`
+                                    ? `Road Distance: ${smartQuote.roadDistanceKm} km${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${smartQuote.selectedVehicle
+                                      ? ` • Vehicle: ${smartQuote.selectedVehicle.name}${smartQuote.selectedVehicle.tripCount > 1 ? ` (${smartQuote.selectedVehicle.tripCount} trips)` : ''}`
+                                      : ''
+                                    } • Fee: ${smartQuote.requiresManualQuotation && smartQuote.status === 'CALCULATED'
+                                      ? 'Manual Quote Required'
+                                      : currentDeliveryFee === 0
+                                        ? 'FREE'
+                                        : `₹${currentDeliveryFee}`
+                                    }`
                                     : 'Pin your location or enter your address to calculate delivery charge'}
                                 </span>
                               </div>
