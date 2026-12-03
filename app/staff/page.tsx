@@ -23,6 +23,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
+import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 
 type StaffPageId =
   | 'overview'
@@ -109,8 +110,8 @@ export default function StaffPanelPage() {
     }
   }, []);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const todayStr = new Date().toISOString().slice(0, 10);
       const [ovRes, packRes, tskRes, retRes, attRes, lvRes] = await Promise.allSettled([
@@ -159,7 +160,17 @@ export default function StaffPanelPage() {
   }, [loadSession]);
 
   useEffect(() => {
-    if (authenticated) loadData();
+    if (!authenticated) return;
+    loadData();
+    const poll = setInterval(() => loadData(true), 15000);
+    const onFocus = () => loadData(true);
+    window.addEventListener('focus', onFocus);
+    const unsub = subscribeToCmsUpdates(() => loadData(true));
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener('focus', onFocus);
+      unsub();
+    };
   }, [authenticated, loadData]);
 
   const activePackOrder = useMemo(() => {
@@ -265,6 +276,7 @@ export default function StaffPanelPage() {
       });
       if (res.ok) {
         showToast(markPacked ? 'Order marked as packed.' : 'Packing progress saved.');
+        broadcastCmsUpdate('orders');
         await loadData();
       } else {
         const d = await res.json().catch(() => ({}));

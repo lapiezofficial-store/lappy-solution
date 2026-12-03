@@ -171,7 +171,7 @@ export const DEFAULT_SMART_CONFIG: SmartDeliveryConfigInput = {
   storeLng: 83.8055,
   storeAddress: 'Chiniya Road, Garhwa, Jharkhand - 822114',
   volumetricDivisor: 5000,
-  missingShippingPolicy: 'block',
+  missingShippingPolicy: 'admin_fallback',
   fallbackWeightKg: 1.5,
   fallbackLengthCm: 35,
   fallbackWidthCm: 25,

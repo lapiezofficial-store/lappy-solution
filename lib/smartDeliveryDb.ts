@@ -49,10 +49,10 @@ function mapDbConfig(existing: any): SmartDeliveryConfigInput {
     missingShippingPolicy: (existing.missingShippingPolicy === 'admin_fallback'
       ? 'admin_fallback'
       : 'block') as MissingShippingPolicy,
-    fallbackWeightKg: existing.fallbackWeightKg,
-    fallbackLengthCm: existing.fallbackLengthCm,
-    fallbackWidthCm: existing.fallbackWidthCm,
-    fallbackHeightCm: existing.fallbackHeightCm,
+    fallbackWeightKg: existing.fallbackWeightKg ?? (existing.missingShippingPolicy === 'admin_fallback' ? DEFAULT_SMART_CONFIG.fallbackWeightKg : null),
+    fallbackLengthCm: existing.fallbackLengthCm ?? (existing.missingShippingPolicy === 'admin_fallback' ? DEFAULT_SMART_CONFIG.fallbackLengthCm : null),
+    fallbackWidthCm: existing.fallbackWidthCm ?? (existing.missingShippingPolicy === 'admin_fallback' ? DEFAULT_SMART_CONFIG.fallbackWidthCm : null),
+    fallbackHeightCm: existing.fallbackHeightCm ?? (existing.missingShippingPolicy === 'admin_fallback' ? DEFAULT_SMART_CONFIG.fallbackHeightCm : null),
     packagingChargePaise: existing.packagingChargePaise,
     fragileHandlingChargePaise: existing.fragileHandlingChargePaise,
     specialHandlingChargePaise: existing.specialHandlingChargePaise,

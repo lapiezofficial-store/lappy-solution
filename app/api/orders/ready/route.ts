@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { hasStaffOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
   try {
     const candidates = await prisma.order.findMany({
       where: {
-        orderStatus: { in: ['Ready', 'READY', 'Packed', 'PACKED'] },
+        orderStatus: { in: ['Ready', 'READY', 'Packed', 'PACKED', 'Ready for Pickup'] },
         riderId: null,
       },
       orderBy: { createdAt: 'desc' },
@@ -68,8 +68,13 @@ export async function POST(req: Request) {
       createdAt: order.createdAt,
     });
 
-    // Notify Customer about Ready for Pickup
-    await notifyCustomerOnOrderUpdate(order, 'STATUS').catch(() => {});
+    await Promise.allSettled([
+      notifyCustomerOnOrderUpdate(order, 'STATUS'),
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: order.orderId,
+        orderStatus: order.orderStatus,
+      }),
+    ]);
 
     return NextResponse.json({ success: true, order });
   } catch (error: any) {

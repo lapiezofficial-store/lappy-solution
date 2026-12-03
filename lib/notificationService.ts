@@ -131,14 +131,31 @@ export async function notifyAdminOnNewOrder(order: {
       console.warn('Supabase realtime broadcast notice:', e);
     }
 
-    // 3. Pusher trigger (if configured)
-    await triggerPusherEvent('admin-channel', 'new-order', payload).catch(() => {});
+    // 3. Pusher triggers across Admin & Operations dashboards (if configured)
+    await Promise.allSettled([
+      triggerPusherEvent('admin-channel', 'new-order', payload),
+      triggerPusherEvent('ops-channel', 'new-order', payload),
+    ]);
 
     return notification;
   } catch (error) {
     console.error('Error in notifyAdminOnNewOrder:', error);
     return null;
   }
+}
+
+/**
+ * Broadcasts order lifecycle changes across Admin, Manager/Staff Ops, and Rider channels.
+ */
+export async function broadcastOrderLifecycleEvent(
+  eventName: string,
+  payload: Record<string, any>
+) {
+  await Promise.allSettled([
+    triggerPusherEvent('admin-channel', eventName, payload),
+    triggerPusherEvent('ops-channel', eventName, payload),
+    triggerPusherEvent('riders-channel', eventName, payload),
+  ]);
 }
 
 /**

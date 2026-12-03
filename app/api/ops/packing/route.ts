@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getOrderCargoMetrics, requireRoleAccess, writeAuditLog } from '@/lib/rbac';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { triggerPusherEvent } from '@/lib/pusher';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -69,7 +71,7 @@ export async function GET(req: NextRequest) {
       OR?: Array<{ assignedStaffId: string | null }>;
     } = {
       orderStatus: {
-        in: ['Confirmed', 'Assigned to Staff', 'Picking', 'Packing', 'Packed', 'Ready for Pickup', 'Ready'],
+        in: ['Pending', 'Confirmed', 'Assigned to Staff', 'Picking', 'Packing', 'Packed', 'Ready for Pickup', 'Ready'],
       },
     };
     if (auth.actor.role === 'STAFF') {
@@ -216,8 +218,16 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      const pmLower = String(order.paymentMethod || '').toLowerCase();
+      const addrLower = String(order.address || '').toLowerCase();
+      const isPickupOrder =
+        pmLower.includes('pickup') ||
+        pmLower.includes('counter') ||
+        addrLower.includes('store pickup') ||
+        addrLower.includes('counter pickup');
+
       const nextOrderStatus = markReadyForPickup
-        ? 'Ready for Pickup'
+        ? (isPickupOrder ? 'Ready for Pickup' : 'Packed')
         : nextPackingStatus === 'PICKING'
         ? 'Picking'
         : 'Packing';
@@ -242,19 +252,44 @@ export async function POST(req: NextRequest) {
       return { rec, updatedOrder };
     });
 
-    await writeAuditLog({
-      actorRole: auth.actor.role,
-      actorId: auth.actor.actorId,
-      actorName: auth.actor.actorName,
-      action: markReadyForPickup ? 'MARK_ORDER_PACKED' : 'UPDATE_PACKING',
-      entityType: 'ORDER',
-      entityId: order.orderId,
-      details: {
-        status: result.updatedOrder.orderStatus,
-        dimensionMismatch,
-        actualWeightKg,
-      },
-    });
+    await Promise.allSettled([
+      writeAuditLog({
+        actorRole: auth.actor.role,
+        actorId: auth.actor.actorId,
+        actorName: auth.actor.actorName,
+        action: markReadyForPickup ? 'MARK_ORDER_PACKED' : 'UPDATE_PACKING',
+        entityType: 'ORDER',
+        entityId: order.orderId,
+        details: {
+          status: result.updatedOrder.orderStatus,
+          dimensionMismatch,
+          actualWeightKg,
+        },
+      }),
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: result.updatedOrder.orderId,
+        orderStatus: result.updatedOrder.orderStatus,
+      }),
+      ...(markReadyForPickup
+        ? [
+            notifyCustomerOnOrderUpdate(result.updatedOrder, 'STATUS'),
+            ...(result.updatedOrder.orderStatus === 'Packed' && !result.updatedOrder.riderId
+              ? [
+                  triggerPusherEvent('riders-channel', 'new-order', {
+                    id: result.updatedOrder.id,
+                    orderId: result.updatedOrder.orderId,
+                    customerName: result.updatedOrder.customerName,
+                    phone: result.updatedOrder.phone,
+                    address: result.updatedOrder.address,
+                    totalAmount: result.updatedOrder.totalAmount,
+                    paymentMethod: result.updatedOrder.paymentMethod,
+                    createdAt: result.updatedOrder.createdAt,
+                  }),
+                ]
+              : []),
+          ]
+        : []),
+    ]);
 
     return NextResponse.json({
       success: true,

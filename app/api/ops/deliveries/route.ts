@@ -10,7 +10,7 @@ import {
 import { getOrSeedDeliveryVehicles } from '@/lib/smartDeliveryDb';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -214,19 +214,47 @@ export async function POST(req: NextRequest) {
               status: 'PENDING',
             },
           });
+          const existingTask = await tx.staffTask.findFirst({
+            where: { orderId: order.orderId, assignedToId: staffId },
+            select: { id: true },
+          });
+          if (!existingTask) {
+            await tx.staffTask.create({
+              data: {
+                title: `Pick & Pack Order #${order.orderId} (${order.customerName})`,
+                taskType: 'PACKING',
+                assignedToId: staffId,
+                assignedToName: staffName || 'Staff',
+                assignedById: auth.actor.actorId,
+                assignedByName: auth.actor.actorName,
+                orderId: order.orderId,
+                priority: 'HIGH',
+                dueDate: new Date().toISOString().slice(0, 10),
+                status: 'PENDING',
+              },
+            });
+          }
         }
         return ord;
       });
 
-      await writeAuditLog({
-        actorRole: auth.actor.role,
-        actorId: auth.actor.actorId,
-        actorName: auth.actor.actorName,
-        action: 'CONFIRM_ASSIGN_STAFF',
-        entityType: 'ORDER',
-        entityId: order.orderId,
-        details: { staffId, staffName, status: nextStatus },
-      });
+      await Promise.allSettled([
+        writeAuditLog({
+          actorRole: auth.actor.role,
+          actorId: auth.actor.actorId,
+          actorName: auth.actor.actorName,
+          action: 'CONFIRM_ASSIGN_STAFF',
+          entityType: 'ORDER',
+          entityId: order.orderId,
+          details: { staffId, staffName, status: nextStatus },
+        }),
+        broadcastOrderLifecycleEvent('order-updated', {
+          orderId: updated.orderId,
+          staffId,
+          staffName,
+          orderStatus: updated.orderStatus,
+        }),
+      ]);
 
       return NextResponse.json({ success: true, order: updated });
     }
@@ -285,13 +313,21 @@ export async function POST(req: NextRequest) {
         details: { riderId: rider.id, riderName: rider.name, allowSpecialVehicle },
       });
 
-      await triggerPusherEvent('riders-channel', 'order-assigned', {
-        orderId: updated.orderId,
-        riderId: rider.id,
-        riderName: rider.name,
-        customerName: updated.customerName,
-        address: updated.address,
-      }).catch(() => {});
+      await Promise.allSettled([
+        triggerPusherEvent('riders-channel', 'order-assigned', {
+          orderId: updated.orderId,
+          riderId: rider.id,
+          riderName: rider.name,
+          customerName: updated.customerName,
+          address: updated.address,
+        }),
+        broadcastOrderLifecycleEvent('order-updated', {
+          orderId: updated.orderId,
+          riderId: rider.id,
+          riderName: rider.name,
+          orderStatus: updated.orderStatus,
+        }),
+      ]);
 
       await notifyCustomerOnOrderUpdate({ ...updated, riderName: rider.name }, 'RIDER').catch(() => {});
 

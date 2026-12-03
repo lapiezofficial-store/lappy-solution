@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { hasStaffOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
@@ -71,7 +71,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         orderId: result.order.orderId,
         activityType: 'ORDER_ACCEPTED',
         title: `Accepted Order #${result.order.orderId}`,
-        description: `Order #${result.order.orderId} (${result.order.customerName}) accept kiya. Status: Out For Delivery.`,
+        description: `Order #${result.order.orderId} (${result.order.customerName}) accepted by rider. Status: Out For Delivery.`,
         metadata: JSON.stringify({
           orderId: result.order.orderId,
           customerName: result.order.customerName,
@@ -97,11 +97,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       dbId: result.order.id,
     });
 
-    // 3. Notify Customer
-    await notifyCustomerOnOrderUpdate({
-      ...result.order,
-      riderName: result.riderName,
-    }, 'RIDER').catch(() => {});
+    // 3. Notify Customer & cross-role dashboards
+    await Promise.allSettled([
+      notifyCustomerOnOrderUpdate({
+        ...result.order,
+        riderName: result.riderName,
+      }, 'RIDER'),
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: result.order.orderId,
+        riderId,
+        riderName: result.riderName,
+        orderStatus: result.order.orderStatus,
+      }),
+    ]);
 
     return NextResponse.json({
       success: true,

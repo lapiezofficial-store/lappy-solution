@@ -5363,6 +5363,20 @@ export default function AdminPage() {
                                   Payment: <strong>{order.paymentMethod}</strong>
                                 </div>
                               )}
+                              {(order.assignedStaffName || order.packedByStaffName || order.rider?.name) && (
+                                <div className="pt-1 flex flex-wrap gap-1.5 text-[10.5px]">
+                                  {(order.assignedStaffName || order.packedByStaffName) && (
+                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-semibold">
+                                      Staff: {order.packedByStaffName || order.assignedStaffName}
+                                    </span>
+                                  )}
+                                  {order.rider?.name && (
+                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                                      Rider: {order.rider.name}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
 
                               {isPickupOrder && (
                                 <div className="mt-2 p-2.5 rounded-lg bg-amber-50/80 border border-amber-200/80 text-[11px] text-amber-900 space-y-1.5">

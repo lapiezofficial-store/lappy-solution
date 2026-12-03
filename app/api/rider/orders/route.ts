@@ -65,7 +65,7 @@ export async function GET(req: Request) {
     const [candidateAvailable, activeOrders, completedOrders, payouts] = await Promise.all([
       prisma.order.findMany({
         where: {
-          orderStatus: { in: ['Ready', 'READY', 'Packed', 'PACKED'] },
+          orderStatus: { in: ['Ready', 'READY', 'Packed', 'PACKED', 'Ready for Pickup'] },
           riderId: null,
         },
         orderBy: { createdAt: 'desc' },
@@ -74,7 +74,18 @@ export async function GET(req: Request) {
       prisma.order.findMany({
         where: {
           riderId: rider.id,
-          orderStatus: { in: ['Out For Delivery', 'Shipped', 'Ready', 'Packed', 'Confirmed'] },
+          orderStatus: {
+            in: [
+              'Rider Assigned',
+              'Picked Up',
+              'Out For Delivery',
+              'Out for Delivery',
+              'Shipped',
+              'Ready',
+              'Packed',
+              'Confirmed',
+            ],
+          },
         },
         orderBy: { updatedAt: 'desc' },
         take: 40,

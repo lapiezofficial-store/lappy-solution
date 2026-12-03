@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { INITIAL_COUPONS, Coupon, calculateCouponDiscount } from '@/data/coupons';
-import { notifyAdminOnNewOrder, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyAdminOnNewOrder, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { calculateDeliveryFee, saveDeliverySettings } from '@/lib/deliveryService';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import {
@@ -672,12 +672,19 @@ export async function POST(request: Request) {
     // Record successful order attempt in IP rate limiter
     recordOrderIpAttempt(clientIp);
 
-    // Send Realtime notifications to Admin & Customer (bounded so webhook latency never blocks checkout)
+    // Send Realtime notifications to Admin, Manager, Staff & Customer (bounded so webhook latency never blocks checkout)
     try {
       await Promise.race([
         Promise.allSettled([
           notifyAdminOnNewOrder(order),
           notifyCustomerOnOrderUpdate(order, 'STATUS'),
+          broadcastOrderLifecycleEvent('order-created', {
+            orderId: order.orderId,
+            customerName: order.customerName,
+            orderStatus: order.orderStatus,
+            paymentStatus: order.paymentStatus,
+            totalAmount: order.totalAmount,
+          }),
         ]),
         new Promise((resolve) => setTimeout(resolve, 2500)),
       ]);
@@ -858,14 +865,21 @@ export async function PUT(request: Request) {
       });
     });
 
-    // Notify Customer about status or payment changes
+    // Notify Customer & cross-role dashboards about status or payment changes
     try {
-      if (orderStatus && orderStatuses.has(orderStatus)) {
-        await notifyCustomerOnOrderUpdate(updatedOrder, 'STATUS');
-      }
-      if (paymentStatus && paymentStatuses.has(paymentStatus)) {
-        await notifyCustomerOnOrderUpdate(updatedOrder, 'PAYMENT');
-      }
+      await Promise.allSettled([
+        ...(orderStatus && orderStatuses.has(orderStatus)
+          ? [notifyCustomerOnOrderUpdate(updatedOrder, 'STATUS')]
+          : []),
+        ...(paymentStatus && paymentStatuses.has(paymentStatus)
+          ? [notifyCustomerOnOrderUpdate(updatedOrder, 'PAYMENT')]
+          : []),
+        broadcastOrderLifecycleEvent('order-updated', {
+          orderId: updatedOrder.orderId,
+          orderStatus: updatedOrder.orderStatus,
+          paymentStatus: updatedOrder.paymentStatus,
+        }),
+      ]);
     } catch (notifErr) {
       console.warn('Customer update notification error:', notifErr);
     }

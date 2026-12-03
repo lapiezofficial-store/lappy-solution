@@ -32,6 +32,7 @@ import {
 import { useStore } from '@/context/StoreContext';
 import StaffAttendanceRegister from '@/components/admin/StaffAttendanceRegister';
 import { BRAND_ASSETS } from '@/data/storeData';
+import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 
 type ManagerPageId =
   | 'overview'
@@ -160,8 +161,8 @@ export default function ManagerDashboardPage() {
     }
   }, []);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [ovRes, ordRes, stfRes, tskRes, ridRes, delRes, retRes, codRes, expRes, lvRes] =
         await Promise.allSettled([
@@ -234,9 +235,17 @@ export default function ManagerDashboardPage() {
   }, [loadSession]);
 
   useEffect(() => {
-    if (authenticated) {
-      loadData();
-    }
+    if (!authenticated) return;
+    loadData();
+    const poll = setInterval(() => loadData(true), 15000);
+    const onFocus = () => loadData(true);
+    window.addEventListener('focus', onFocus);
+    const unsub = subscribeToCmsUpdates(() => loadData(true));
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener('focus', onFocus);
+      unsub();
+    };
   }, [authenticated, loadData]);
 
   useEffect(() => {
@@ -291,6 +300,7 @@ export default function ManagerDashboardPage() {
     });
     if (res.ok) {
       showToast(`Order #${orderId} updated.`);
+      broadcastCmsUpdate('orders');
       loadData();
     } else {
       const d = await res.json().catch(() => ({}));
@@ -306,6 +316,7 @@ export default function ManagerDashboardPage() {
     });
     if (res.ok) {
       showToast(`Assigned to staff.`);
+      broadcastCmsUpdate('orders');
       loadData();
     } else {
       const d = await res.json().catch(() => ({}));
@@ -328,6 +339,7 @@ export default function ManagerDashboardPage() {
     if (res.ok && d.success) {
       showToast(`Rider assigned to #${orderId}.`);
       setAllowSpecialVehicle(false);
+      broadcastCmsUpdate('orders');
       loadData();
     } else {
       showToast(d.error || 'Failed to assign rider.');
@@ -899,6 +911,9 @@ export default function ManagerDashboardPage() {
                         <p className="text-slate-500">{ord.address}</p>
                         {ord.assignedStaffName && (
                           <p className="text-[#2563EB] font-medium">Staff: {ord.assignedStaffName}</p>
+                        )}
+                        {ord.rider?.name && (
+                          <p className="text-emerald-700 font-medium">Rider: {ord.rider.name} {ord.rider.phone ? `(${ord.rider.phone})` : ''}</p>
                         )}
                       </div>
 

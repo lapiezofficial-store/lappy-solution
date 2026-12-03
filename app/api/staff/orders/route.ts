@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasStaffOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -208,6 +209,15 @@ export async function PUT(request: NextRequest) {
         },
       },
     });
+
+    await Promise.allSettled([
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: updated.orderId,
+        orderStatus: updated.orderStatus,
+        paymentStatus: updated.paymentStatus,
+      }),
+      notifyCustomerOnOrderUpdate(updated, paymentStatus && !orderStatus ? 'PAYMENT' : 'STATUS'),
+    ]);
 
     return NextResponse.json({
       success: true,

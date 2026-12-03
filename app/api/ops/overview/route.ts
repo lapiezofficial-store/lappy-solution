@@ -14,11 +14,19 @@ export async function GET(req: NextRequest) {
 
   try {
     if (actor.role === 'RIDER') {
-      const [assignedOrders, completedOrders, codRows, settlements, rider, cfgRow] = await Promise.all([
+      const [assignedOrders, readyCandidates, completedOrders, codRows, settlements, rider, cfgRow] = await Promise.all([
         prisma.order.findMany({
           where: {
             riderId: actor.actorId,
             orderStatus: { notIn: ['Delivered', 'Cancelled', 'Returned to Store'] },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        }),
+        prisma.order.findMany({
+          where: {
+            riderId: null,
+            orderStatus: { in: ['Ready', 'READY', 'Packed', 'PACKED', 'Ready for Pickup'] },
           },
           orderBy: { createdAt: 'desc' },
           take: 30,
@@ -63,6 +71,12 @@ export async function GET(req: NextRequest) {
         prisma.customPage.findUnique({ where: { slug: '_system_ops_settings' } }),
       ]);
 
+      const readyOrders = readyCandidates.filter((o) => {
+        const pm = String(o.paymentMethod || '').toLowerCase();
+        const addr = String(o.address || '').toLowerCase();
+        return !pm.includes('pickup') && !pm.includes('counter') && !addr.includes('store pickup') && !addr.includes('counter pickup');
+      });
+
       let requireDeliveryPhotoProof = false;
       if (cfgRow?.content) {
         try {
@@ -91,6 +105,7 @@ export async function GET(req: NextRequest) {
           walletBalance: Number(rider?.walletBalance || 0),
         },
         assignedOrders,
+        readyOrders,
         completedOrders,
         codRows,
         settlements,
@@ -104,7 +119,7 @@ export async function GET(req: NextRequest) {
           where: {
             OR: [
               { assignedStaffId: actor.actorId },
-              { orderStatus: { in: ['Confirmed', 'Assigned to Staff', 'Picking', 'Packing', 'Packed', 'Ready for Pickup', 'Ready'] } },
+              { orderStatus: { in: ['Pending', 'Confirmed', 'Assigned to Staff', 'Picking', 'Packing', 'Packed', 'Ready for Pickup', 'Ready'] } },
             ],
             orderStatus: { not: 'Cancelled' },
           },
@@ -129,7 +144,7 @@ export async function GET(req: NextRequest) {
       ]);
 
       const toPack = orders.filter((o) =>
-        ['Confirmed', 'Assigned to Staff', 'Picking', 'Packing'].includes(o.orderStatus)
+        ['Pending', 'Confirmed', 'Assigned to Staff', 'Picking', 'Packing'].includes(o.orderStatus)
       );
       const packed = orders.filter((o) =>
         ['Packed', 'Ready for Pickup', 'Ready'].includes(o.orderStatus)

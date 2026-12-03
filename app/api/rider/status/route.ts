@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { requireRoleAccess, writeAuditLog } from '@/lib/rbac';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -206,11 +206,13 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await notifyCustomerOnOrderUpdate(result.updatedOrder, 'STATUS').catch(() => {});
-    await triggerPusherEvent('admin-channel', 'order-updated', {
-      orderId: result.updatedOrder.orderId,
-      orderStatus: result.updatedOrder.orderStatus,
-    }).catch(() => {});
+    await Promise.allSettled([
+      notifyCustomerOnOrderUpdate(result.updatedOrder, 'STATUS'),
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: result.updatedOrder.orderId,
+        orderStatus: result.updatedOrder.orderStatus,
+      }),
+    ]);
 
     return NextResponse.json({ success: true, order: result.updatedOrder });
   } catch (err: unknown) {

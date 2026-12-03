@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
@@ -97,8 +97,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       walletBalance: result.rider.walletBalance,
     });
 
-    // Notify Customer about successful delivery
-    await notifyCustomerOnOrderUpdate(result.order, 'STATUS').catch(() => {});
+    // Notify Customer, Admin, Manager & Staff about successful delivery
+    await Promise.allSettled([
+      notifyCustomerOnOrderUpdate(result.order, 'STATUS'),
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: result.order.orderId,
+        orderStatus: 'Delivered',
+        riderId: result.rider.id,
+        riderName: result.rider.name,
+      }),
+    ]);
 
     return NextResponse.json({
       success: true,

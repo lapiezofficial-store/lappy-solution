@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { writeAuditLog } from '@/lib/rbac';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!hasManagerOrAdminSession(req).authorized) {
@@ -74,6 +75,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       ...updatedOrder,
       riderName: rider.name,
     }, 'RIDER').catch(() => {});
+
+    await Promise.allSettled([
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: updatedOrder.orderId,
+        riderId: rider.id,
+        riderName: rider.name,
+        orderStatus: updatedOrder.orderStatus,
+      }),
+      writeAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'admin',
+        actorName: 'Admin',
+        action: 'ASSIGN_RIDER',
+        entityType: 'ORDER',
+        entityId: updatedOrder.orderId,
+        details: { riderId: rider.id, riderName: rider.name, orderStatus: updatedOrder.orderStatus },
+      }),
+    ]);
 
     return NextResponse.json({
       success: true,

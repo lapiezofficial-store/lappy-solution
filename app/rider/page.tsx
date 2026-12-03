@@ -19,6 +19,7 @@ import {
   EyeOff,
   ChevronRight,
 } from 'lucide-react';
+import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 
 type RiderNavTab = 'home' | 'orders' | 'details' | 'collections' | 'history' | 'profile';
 
@@ -44,6 +45,7 @@ export default function RiderMobileDashboardPage() {
     walletBalance: 0,
   });
   const [assignedOrders, setAssignedOrders] = useState<any[]>([]);
+  const [readyOrders, setReadyOrders] = useState<any[]>([]);
   const [completedOrders, setCompletedOrders] = useState<any[]>([]);
   const [codRows, setCodRows] = useState<any[]>([]);
   const [settlements, setSettlements] = useState<any[]>([]);
@@ -67,8 +69,8 @@ export default function RiderMobileDashboardPage() {
     setTimeout(() => setToastMsg(''), 3000);
   };
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [ovRes, lvRes] = await Promise.allSettled([
         fetch('/api/ops/overview', { cache: 'no-store' }),
@@ -79,6 +81,7 @@ export default function RiderMobileDashboardPage() {
         setRider(d.rider || null);
         setMetrics(d.metrics || {});
         setAssignedOrders(Array.isArray(d.assignedOrders) ? d.assignedOrders : []);
+        setReadyOrders(Array.isArray(d.readyOrders) ? d.readyOrders : []);
         setCompletedOrders(Array.isArray(d.completedOrders) ? d.completedOrders : []);
         setCodRows(Array.isArray(d.codRows) ? d.codRows : []);
         setSettlements(Array.isArray(d.settlements) ? d.settlements : []);
@@ -89,7 +92,7 @@ export default function RiderMobileDashboardPage() {
         setLeaves(Array.isArray(d.leaves) ? d.leaves : []);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -116,6 +119,40 @@ export default function RiderMobileDashboardPage() {
   useEffect(() => {
     loadSession();
   }, [loadSession]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    const poll = setInterval(() => loadData(true), 15000);
+    const onFocus = () => loadData(true);
+    window.addEventListener('focus', onFocus);
+    const unsub = subscribeToCmsUpdates(() => loadData(true));
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener('focus', onFocus);
+      unsub();
+    };
+  }, [authenticated, loadData]);
+
+  const handleAcceptReadyOrder = async (order: any) => {
+    setBusyOrderId(order.orderId);
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(order.orderId)}/accept`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({}),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.success) {
+        toast(`Accepted #${order.orderId}`);
+        broadcastCmsUpdate('orders');
+        await loadData();
+      } else {
+        toast(d.error || 'Unable to accept order.');
+      }
+    } finally {
+      setBusyOrderId(null);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -191,6 +228,7 @@ export default function RiderMobileDashboardPage() {
       const d = await res.json().catch(() => ({}));
       if (res.ok && d.success) {
         toast(`#${order.orderId}: ${status}`);
+        broadcastCmsUpdate('orders');
         await loadData();
         if (tab === 'details') setTab('home');
       } else {
@@ -556,6 +594,31 @@ export default function RiderMobileDashboardPage() {
                 </div>
               )}
             </div>
+
+            {/* Available Packed Orders Ready to Claim */}
+            {readyOrders.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                <h3 className="text-sm font-bold text-slate-900">Ready for Pickup ({readyOrders.length})</h3>
+                <div className="divide-y divide-slate-100">
+                  {readyOrders.map((ord) => (
+                    <div key={ord.orderId} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <strong className="text-slate-900 block">#{ord.orderId} • {ord.customerName}</strong>
+                        <span className="text-slate-500 block truncate">{ord.address}</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyOrderId === ord.orderId}
+                        onClick={() => handleAcceptReadyOrder(ord)}
+                        className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        {busyOrderId === ord.orderId ? 'Wait...' : 'Accept'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
