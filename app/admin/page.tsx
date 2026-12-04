@@ -926,20 +926,34 @@ export default function AdminPage() {
     let channel: any = null;
     try {
       channel = supabase.channel('lapiez_notifications');
-      channel.on('broadcast', { event: 'new_order' }, (msg: any) => {
-        const payload = msg?.payload;
-        if (!payload) return;
-        if (isSoundAlertEnabled) {
-          playOrderAlertSound();
-        }
-        triggerDesktopNotification(`New Order #${payload.orderId}`, {
-          body: `${payload.customerName} placed an order for ₹${Number(payload.totalAmount).toLocaleString('en-IN')}.`,
-        });
-        setNewOrderAlertBanner(payload);
-        setTimeout(() => setNewOrderAlertBanner(null), 12000);
-        fetchOrders();
-        fetchAdminNotifications();
-      }).subscribe();
+      channel
+        .on('broadcast', { event: 'new_order' }, (msg: any) => {
+          const payload = msg?.payload;
+          if (!payload) return;
+          if (isSoundAlertEnabled) {
+            playOrderAlertSound();
+          }
+          triggerDesktopNotification(`New Order #${payload.orderId}`, {
+            body: `${payload.customerName} placed an order for ₹${Number(payload.totalAmount).toLocaleString('en-IN')}.`,
+          });
+          setNewOrderAlertBanner(payload);
+          setTimeout(() => setNewOrderAlertBanner(null), 12000);
+          fetchOrders();
+          fetchAdminNotifications();
+        })
+        .on('broadcast', { event: 'ops_alert' }, (msg: any) => {
+          const payload = msg?.payload;
+          if (!payload) return;
+          if (isSoundAlertEnabled) {
+            playOrderAlertSound();
+          }
+          triggerDesktopNotification(payload.title || 'New Store Alert', {
+            body: payload.message || '',
+          });
+          showToast(payload.title || 'New Alert Received');
+          fetchAdminNotifications();
+        })
+        .subscribe();
     } catch (e) { }
 
     return () => {
@@ -3776,6 +3790,7 @@ export default function AdminPage() {
                       const isSecurityNotif = linkStr.includes('tab=security') || titleStr.includes('device') || titleStr.includes('security');
                       const isRiderNotif = linkStr.includes('tab=riders') || titleStr.includes('rider');
                       const isWarrantyNotif = linkStr.includes('tab=warranty') || titleStr.includes('warranty');
+                      const isLeadNotif = linkStr.includes('tab=leads') || titleStr.includes('lead') || titleStr.includes('inquiry') || titleStr.includes('support');
                       const isStaffNotif = linkStr.includes('tab=staff') || titleStr.includes('staff');
 
                       const handleNotifClick = () => {
@@ -3789,6 +3804,8 @@ export default function AdminPage() {
                           }
                         } else if (isWarrantyNotif) {
                           setActiveTab('warranty');
+                        } else if (isLeadNotif) {
+                          setActiveTab('leads');
                         } else if (isStaffNotif) {
                           setActiveTab('staff');
                         } else {
@@ -3846,6 +3863,8 @@ export default function AdminPage() {
                                   ? 'Review Rider →'
                                   : isWarrantyNotif
                                   ? 'Open Warranty →'
+                                  : isLeadNotif
+                                  ? 'View Inquiry →'
                                   : isStaffNotif
                                   ? 'View Staff →'
                                   : 'View Order →'}

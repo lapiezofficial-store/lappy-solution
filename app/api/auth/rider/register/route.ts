@@ -11,6 +11,7 @@ import {
   rateLimitErrorResponse,
 } from '@/lib/security';
 import { saveVaultEntries } from '@/lib/credentialVault';
+import { notifyOpsAlert } from '@/lib/notificationService';
 
 export async function POST(req: Request) {
   if (!isSameOriginRequest(req)) {
@@ -150,14 +151,12 @@ export async function POST(req: Request) {
     await saveVaultEntries({ riderPasswords: { [newRider.id]: password.trim() } }).catch(() => {});
 
     // Notify Admin & Manager bell alerts with direct link to Riders Pending tab
-    await prisma.notification.create({
-      data: {
-        recipient: 'ADMIN',
-        type: 'SYSTEM',
-        title: 'New Rider Approval Required',
-        message: `${newRider.name} (${newRider.riderCode} • ${newRider.phone}) submitted a rider application.`,
-        link: '/admin?tab=riders&sub=PENDING',
-      },
+    await notifyOpsAlert({
+      type: 'SYSTEM',
+      title: 'New Rider Approval Required',
+      message: `${newRider.name} (${newRider.riderCode} • ${newRider.phone}) submitted a rider application.`,
+      link: '/admin?tab=riders&sub=PENDING',
+      metadata: { category: 'RIDER', riderId: newRider.id, riderCode: newRider.riderCode },
     }).catch(() => {});
 
     const { password: _, ...sanitized } = newRider;

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   LayoutGrid,
@@ -34,14 +34,28 @@ import {
   FileText,
   MessageSquare,
   Globe,
+  Phone,
+  MapPin,
+  Printer,
+  Copy,
+  Tag,
+  CheckCircle2,
+  Store,
+  Share2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import StaffAttendanceRegister from '@/components/admin/StaffAttendanceRegister';
 import RidersManager from '@/components/admin/RidersManager';
 import WarrantyManager from '@/components/admin/WarrantyManager';
+import OrderRiderAssignModal from '@/components/admin/OrderRiderAssignModal';
+import OrderChatModal from '@/components/OrderChatModal';
 import { VisitorInsightsPanel } from '@/components/admin/VisitorInsightsPanel';
 import { BRAND_ASSETS } from '@/data/storeData';
 import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
+import { supabase } from '@/lib/supabase';
+import { playOrderAlertSound, triggerDesktopNotification } from '@/lib/soundAlert';
 
 type ManagerPageId =
   | 'overview'
@@ -125,6 +139,13 @@ export default function ManagerDashboardPage() {
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
+  const [isSoundAlertEnabled, setIsSoundAlertEnabled] = useState(true);
+  const knownNotifIdsRef = useRef<Set<string>>(new Set());
+  const initialNotifsLoadedRef = useRef<boolean>(false);
+
+  // Order Admin-Parity Modals
+  const [assigningOrder, setAssigningOrder] = useState<any | null>(null);
+  const [chatOrder, setChatOrder] = useState<any | null>(null);
 
   // Blogs & Leads State
   const [blogsList, setBlogsList] = useState<any[]>([]);
@@ -267,7 +288,20 @@ export default function ManagerDashboardPage() {
       }
       if (ntfRes.status === 'fulfilled' && ntfRes.value.ok) {
         const d = await ntfRes.value.json();
-        setNotifications(Array.isArray(d.notifications) ? d.notifications : []);
+        const incomingNotifs = Array.isArray(d.notifications) ? d.notifications : [];
+        if (initialNotifsLoadedRef.current) {
+          const brandNew = incomingNotifs.filter((n: any) => !knownNotifIdsRef.current.has(n.id));
+          if (brandNew.length > 0) {
+            if (isSoundAlertEnabled) playOrderAlertSound();
+            const top = brandNew[0];
+            triggerDesktopNotification(top.title || 'New Alert', { body: top.message || '' });
+            showToast(top.title || 'New operational notification');
+          }
+        } else {
+          initialNotifsLoadedRef.current = true;
+        }
+        incomingNotifs.forEach((n: any) => knownNotifIdsRef.current.add(n.id));
+        setNotifications(incomingNotifs);
         setUnreadNotifCount(Number(d.unreadCount || 0));
       }
       if (blgRes.status === 'fulfilled' && blgRes.value.ok) {
@@ -297,16 +331,41 @@ export default function ManagerDashboardPage() {
   useEffect(() => {
     if (!authenticated) return;
     loadData();
-    const poll = setInterval(() => loadData(true), 15000);
+    const poll = setInterval(() => loadData(true), 8000);
     const onFocus = () => loadData(true);
     window.addEventListener('focus', onFocus);
     const unsub = subscribeToCmsUpdates(() => loadData(true));
+
+    let rtChannel: any = null;
+    try {
+      rtChannel = supabase
+        .channel('lapiez_notifications_manager')
+        .on('broadcast', { event: 'new_order' }, (msg) => {
+          if (isSoundAlertEnabled) playOrderAlertSound();
+          const p = (msg?.payload || {}) as any;
+          triggerDesktopNotification(p.title || 'New Order Received!', { body: p.message || 'Check Manager Orders' });
+          showToast(p.title || 'New Order Received!');
+          loadData(true);
+        })
+        .on('broadcast', { event: 'ops_alert' }, (msg) => {
+          if (isSoundAlertEnabled) playOrderAlertSound();
+          const p = (msg?.payload || {}) as any;
+          triggerDesktopNotification(p.title || 'New Operational Alert', { body: p.message || '' });
+          showToast(p.title || 'New Operational Alert');
+          loadData(true);
+        })
+        .subscribe();
+    } catch {}
+
     return () => {
       clearInterval(poll);
       window.removeEventListener('focus', onFocus);
       unsub();
+      if (rtChannel) {
+        try { supabase.removeChannel(rtChannel); } catch {}
+      }
     };
-  }, [authenticated, loadData]);
+  }, [authenticated, loadData, isSoundAlertEnabled, showToast]);
 
   useEffect(() => {
     if (authenticated && page === 'reports') {
@@ -359,12 +418,63 @@ export default function ManagerDashboardPage() {
       body: JSON.stringify({ orderId, orderStatus }),
     });
     if (res.ok) {
-      showToast(`Order #${orderId} updated.`);
+      showToast(`Order #${orderId} updated to ${orderStatus}.`);
       broadcastCmsUpdate('orders');
-      loadData();
+      loadData(true);
     } else {
       const d = await res.json().catch(() => ({}));
       showToast(d.error || 'Failed to update order.');
+    }
+  };
+
+  const handlePaymentStatusUpdate = async (orderId: string, paymentStatus: string) => {
+    const res = await fetch('/api/cms/orders', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ orderId, paymentStatus }),
+    });
+    if (res.ok) {
+      showToast(`Payment status for #${orderId} updated to ${paymentStatus}.`);
+      broadcastCmsUpdate('orders');
+      loadData(true);
+    } else {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || 'Failed to update payment status.');
+    }
+  };
+
+  const handleEditOrderSerialNumber = async (ord: any, itemIdx: number) => {
+    const items = Array.isArray(ord.items) ? [...ord.items] : [];
+    const targetItem = items[itemIdx];
+    if (!targetItem) return;
+    const currentSn = targetItem.serialNumber || '';
+    const nextSn = prompt(`Enter Serial Number(s) for ${targetItem.name}:`, currentSn);
+    if (nextSn === null) return;
+    items[itemIdx] = { ...targetItem, serialNumber: nextSn.trim().toUpperCase() || undefined };
+    const res = await fetch('/api/cms/orders', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ orderId: ord.orderId, items }),
+    });
+    if (res.ok) {
+      showToast(`Serial number updated for #${ord.orderId}.`);
+      broadcastCmsUpdate('orders');
+      loadData(true);
+    } else {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || 'Failed to update serial number.');
+    }
+  };
+
+  const handleShareOrderBill = (ord: any) => {
+    const cleanPhone = String(ord.phone || '').replace(/\D/g, '').slice(-10);
+    const invUrl = `${window.location.origin}/invoice/${encodeURIComponent(ord.orderId)}`;
+    const text =
+      `*Lapiez Tax Invoice*\nOrder: #${ord.orderId}\nCustomer: ${ord.customerName}\nTotal: ₹${Number(ord.totalAmount || 0).toLocaleString('en-IN')}\nDownload Invoice: ${invUrl}`;
+    if (cleanPhone.length === 10) {
+      window.open(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`, '_blank');
+    } else {
+      navigator.clipboard?.writeText(invUrl).then(() => showToast('Invoice link copied!'));
     }
   };
 
@@ -744,7 +854,17 @@ export default function ManagerDashboardPage() {
 
             <div>
               <label className="font-semibold text-slate-700 block mb-1">Password</label>
-              <div className="relative">
+              <button
+              type="button"
+              onClick={() => setIsSoundAlertEnabled((v) => !v)}
+              className={`p-2 rounded-full cursor-pointer ${
+                isSoundAlertEnabled ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-slate-100 text-slate-400'
+              }`}
+              title={isSoundAlertEnabled ? 'Alert Sound On' : 'Alert Sound Muted'}
+            >
+              {isSoundAlertEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <div className="relative">
                 <input
                   type={showPass ? 'text' : 'password'}
                   value={password}
@@ -819,6 +939,16 @@ export default function ManagerDashboardPage() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
+            <button
+              type="button"
+              onClick={() => setIsSoundAlertEnabled((v) => !v)}
+              className={`p-2 rounded-full cursor-pointer ${
+                isSoundAlertEnabled ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-slate-100 text-slate-400'
+              }`}
+              title={isSoundAlertEnabled ? 'Alert Sound On' : 'Alert Sound Muted'}
+            >
+              {isSoundAlertEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
             <div className="relative">
               <button
                 type="button"
@@ -874,10 +1004,30 @@ export default function ManagerDashboardPage() {
                           type="button"
                           onClick={() => {
                             setNotifDropdownOpen(false);
+                            fetch('/api/notifications', {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                              body: JSON.stringify({ id: n.id }),
+                            }).catch(() => {});
+                            setNotifications((prev) =>
+                              prev.map((item) => (item.id === n.id ? { ...item, read: true } : item))
+                            );
+                            if (!n.read) setUnreadNotifCount((c) => Math.max(0, c - 1));
+
+                            const linkLower = String(n.link || '').toLowerCase();
                             const titleLower = String(n.title || '').toLowerCase();
-                            if (titleLower.includes('rider')) setPage('riders');
-                            else if (titleLower.includes('warranty')) setPage('warranty');
-                            else setPage('orders');
+                            if (titleLower.includes('rider') || linkLower.includes('tab=riders')) setPage('riders');
+                            else if (titleLower.includes('warranty') || linkLower.includes('tab=warranty')) setPage('warranty');
+                            else if (
+                              titleLower.includes('lead') ||
+                              titleLower.includes('inquiry') ||
+                              titleLower.includes('support') ||
+                              linkLower.includes('tab=leads')
+                            ) {
+                              setPage('leads');
+                            } else {
+                              setPage('orders');
+                            }
                           }}
                           className={`w-full text-left px-3.5 py-2.5 hover:bg-slate-50 cursor-pointer flex items-start gap-2.5 ${
                             !n.read ? 'bg-blue-50/40' : ''
@@ -1091,7 +1241,17 @@ export default function ManagerDashboardPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h1 className="text-xl font-bold text-slate-900">Orders</h1>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="relative">
+                  <button
+              type="button"
+              onClick={() => setIsSoundAlertEnabled((v) => !v)}
+              className={`p-2 rounded-full cursor-pointer ${
+                isSoundAlertEnabled ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-slate-100 text-slate-400'
+              }`}
+              title={isSoundAlertEnabled ? 'Alert Sound On' : 'Alert Sound Muted'}
+            >
+              {isSoundAlertEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </button>
+            <div className="relative">
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
@@ -1118,98 +1278,346 @@ export default function ManagerDashboardPage() {
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+              <div className="space-y-4">
                 {filteredOrders.length === 0 ? (
-                  <p className="p-8 text-center text-xs text-slate-400">No orders yet</p>
+                  <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-400">
+                    No matching orders found
+                  </div>
                 ) : (
-                  filteredOrders.slice(0, 60).map((ord) => (
-                    <div key={ord.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <strong className="text-slate-900 font-bold">#{ord.orderId}</strong>
-                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
-                            {ord.orderStatus}
-                          </span>
-                          <span className="text-slate-500">
-                            {ord.paymentMethod} • {ord.paymentStatus}
-                          </span>
-                        </div>
-                        <p className="text-slate-700 font-medium">
-                          {ord.customerName} • {ord.phone}
-                        </p>
-                        <p className="text-slate-500">{ord.address}</p>
-                        {ord.assignedStaffName && (
-                          <p className="text-[#2563EB] font-medium">Staff: {ord.assignedStaffName}</p>
-                        )}
-                        {ord.rider?.name && (
-                          <p className="text-emerald-700 font-medium">Rider: {ord.rider.name} {ord.rider.phone ? `(${ord.rider.phone})` : ''}</p>
-                        )}
-                      </div>
+                  filteredOrders.slice(0, 100).map((ord) => {
+                    const isPickupOrder =
+                      (ord.paymentMethod || '').toLowerCase().includes('pickup') ||
+                      (ord.paymentMethod || '').toLowerCase().includes('counter');
+                    const isPendingPay =
+                      ord.paymentStatus === 'Verification Pending' || ord.paymentStatus === 'Pending Payment';
+                    const isOrderApproved =
+                      ord.paymentStatus === 'Paid' ||
+                      ord.orderStatus === 'Delivered' ||
+                      ord.orderStatus === 'Shipped' ||
+                      ord.orderStatus === 'Out For Delivery';
+                    const cleanPhone = String(ord.phone || '').replace(/\D/g, '').slice(-10);
 
-                      <div className="flex items-center gap-2 flex-wrap shrink-0">
-                        <div className="text-right mr-2">
-                          <strong className="text-sm font-bold text-slate-900 block">
-                            ₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}
-                          </strong>
-                          {Number(ord.deliveryFee || 0) > 0 && (
-                            <span className="text-[11px] font-medium text-[#2563EB] block">
-                              Delivery: ₹{Number(ord.deliveryFee).toLocaleString('en-IN')}
+                    return (
+                      <div key={ord.id} className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4 text-xs shadow-2xs">
+                        {/* Order Header Row */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono font-extrabold text-sm text-[#1A56DB]">#{ord.orderId}</span>
+                            <span className="text-[11px] text-slate-400">
+                              {ord.createdAt ? new Date(ord.createdAt).toLocaleString('en-IN') : ord.date}
                             </span>
-                          )}
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full font-bold text-[11px] ${
+                                ord.orderStatus === 'Delivered'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : ord.orderStatus === 'Cancelled'
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  : 'bg-blue-50 text-[#1A56DB] border border-blue-200'
+                              }`}
+                            >
+                              {ord.orderStatus}
+                            </span>
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full font-bold text-[11px] ${
+                                ord.paymentStatus === 'Paid'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : ord.paymentStatus === 'Rejected'
+                                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+                              }`}
+                            >
+                              {ord.paymentStatus || 'Pending Payment'}
+                            </span>
+                            {isPickupOrder && (
+                              <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 font-bold text-[11px] inline-flex items-center gap-1">
+                                <Store className="w-3 h-3" />
+                                <span>Store Pickup</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 shrink-0">
+                            <div className="text-right">
+                              <strong className="text-base font-extrabold text-slate-900 block">
+                                ₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}
+                              </strong>
+                              {Number(ord.deliveryFee || 0) > 0 && (
+                                <span className="text-[11px] font-semibold text-[#1A56DB] block">
+                                  Incl. ₹{Number(ord.deliveryFee).toLocaleString('en-IN')} Delivery
+                                </span>
+                              )}
+                            </div>
+                            {cleanPhone && (
+                              <>
+                                <a
+                                  href={`tel:${cleanPhone}`}
+                                  className="h-8 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold inline-flex items-center gap-1"
+                                  title="Call Customer"
+                                >
+                                  <Phone className="w-3.5 h-3.5" />
+                                  <span>Call</span>
+                                </a>
+                                <a
+                                  href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(
+                                    `Hello ${ord.customerName}, update on your Lapiez order #${ord.orderId} (${ord.orderStatus}).`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="h-8 px-2.5 rounded-lg bg-[#25D366] hover:bg-[#1EBE5B] text-white font-bold inline-flex items-center gap-1"
+                                >
+                                  <MessageSquare className="w-3.5 h-3.5" />
+                                  <span>WhatsApp</span>
+                                </a>
+                              </>
+                            )}
+                          </div>
                         </div>
-                        {ord.orderStatus === 'Pending' && (
-                          <button
-                            type="button"
-                            onClick={() => handleOrderStatus(ord.orderId, 'Confirmed')}
-                            className="h-8 px-3 rounded-lg bg-[#2563EB] text-white font-semibold cursor-pointer"
-                          >
-                            Confirm
-                          </button>
-                        )}
-                        {['Pending', 'Confirmed'].includes(ord.orderStatus) && (
-                          <select
-                            defaultValue=""
-                            onChange={(e) => {
-                              if (e.target.value) handleAssignStaff(ord.orderId, e.target.value);
-                            }}
-                            className="h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-medium cursor-pointer"
-                          >
-                            <option value="">Assign Staff</option>
-                            {staffList
-                              .filter((s) => s.role !== 'MANAGER')
-                              .map((s) => (
-                                <option key={s.id} value={s.id}>
-                                  {s.name}
-                                </option>
-                              ))}
-                          </select>
-                        )}
-                        {['Ready for Pickup', 'Packed', 'Ready'].includes(ord.orderStatus) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedDeliveryOrderId(ord.orderId);
-                              setPage('deliveries');
-                            }}
-                            className="h-8 px-3 rounded-lg bg-blue-50 text-[#2563EB] font-semibold cursor-pointer"
-                          >
-                            Assign Rider
-                          </button>
-                        )}
-                        {ord.orderStatus !== 'Delivered' && ord.orderStatus !== 'Cancelled' && (
-                          <button
-                            type="button"
-                            onClick={() => handleOrderStatus(ord.orderId, 'Cancelled')}
-                            className="h-8 px-2.5 rounded-lg bg-rose-50 text-rose-700 font-medium cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                        )}
+
+                        {/* Middle 3-Column Layout (Matching Admin Orders) */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                          {/* 1. Customer & Assignment Info */}
+                          <div className="lg:col-span-4 bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                              Customer &amp; Delivery
+                            </span>
+                            <div className="font-bold text-sm text-slate-900">{ord.customerName}</div>
+                            <div className="text-slate-700 flex items-center gap-1.5">
+                              <Phone className="w-3.5 h-3.5 text-[#1A56DB]" />
+                              <span className="font-mono">{ord.phone}</span>
+                            </div>
+                            <div className="text-slate-700 flex items-start gap-1.5">
+                              <MapPin className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                              <span>{ord.address}</span>
+                            </div>
+                            <div className="pt-1 text-[11px] text-slate-600">
+                              Payment Mode: <strong>{ord.paymentMethod}</strong>
+                            </div>
+                            {ord.utrNumber && (
+                              <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5 mt-1">
+                                <div>
+                                  <span className="text-[10px] text-blue-700 font-bold block">UTR Reference</span>
+                                  <span className="font-mono font-extrabold text-blue-950">{ord.utrNumber}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(ord.utrNumber).then(() => showToast('UTR copied!'));
+                                  }}
+                                  className="p-1.5 rounded bg-white border border-blue-200 text-[#1A56DB] hover:bg-blue-100 cursor-pointer"
+                                  title="Copy UTR"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                            {(ord.assignedStaffName || ord.rider?.name) && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {ord.assignedStaffName && (
+                                  <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-semibold text-[11px]">
+                                    Staff: {ord.assignedStaffName}
+                                  </span>
+                                )}
+                                {ord.rider?.name && (
+                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-[11px]">
+                                    Rider: {ord.rider.name}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 2. Ordered Hardware + Serial Assignment */}
+                          <div className="lg:col-span-4 space-y-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                              Ordered Items ({Array.isArray(ord.items) ? ord.items.length : 0})
+                            </span>
+                            {(Array.isArray(ord.items) ? ord.items : []).map((item: any, idx: number) => (
+                              <div key={idx} className="bg-slate-50/70 border border-slate-200/80 rounded-xl p-2.5 space-y-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-slate-900 truncate">{item.name}</p>
+                                    <p className="text-[11px] text-slate-500">
+                                      Qty: {item.quantity || 1} × ₹{Number(item.price || 0).toLocaleString('en-IN')}
+                                    </p>
+                                  </div>
+                                  <strong className="text-slate-900 shrink-0">
+                                    ₹{(Number(item.price || 0) * Number(item.quantity || 1)).toLocaleString('en-IN')}
+                                  </strong>
+                                </div>
+                                <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 text-[10.5px]">
+                                  {item.serialNumber ? (
+                                    <span className="inline-flex items-center gap-1 font-mono font-bold text-[#1A56DB] bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded truncate max-w-[180px]">
+                                      <Tag className="w-3 h-3 shrink-0" />
+                                      <span className="truncate">S/N: {item.serialNumber}</span>
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">No S/N assigned</span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleEditOrderSerialNumber(ord, idx)}
+                                    className="font-bold text-[#1A56DB] hover:underline cursor-pointer shrink-0"
+                                  >
+                                    {item.serialNumber ? 'Edit S/N' : '+ Assign S/N'}
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* 3. Full Admin Controls Panel */}
+                          <div className="lg:col-span-4 bg-blue-50/40 border border-blue-200/80 rounded-xl p-3 space-y-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#1A56DB] block">
+                              Order &amp; Payment Controls
+                            </span>
+
+                            {isPendingPay && (
+                              <button
+                                type="button"
+                                onClick={() => handlePaymentStatusUpdate(ord.orderId, 'Paid')}
+                                className="w-full h-8.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Approve Payment (Paid)</span>
+                              </button>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <select
+                                value={ord.orderStatus}
+                                onChange={(e) => handleOrderStatus(ord.orderId, e.target.value)}
+                                className="h-8 px-2 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800 cursor-pointer"
+                                title="Change Order Status"
+                              >
+                                {[
+                                  'Pending',
+                                  'Confirmed',
+                                  'Assigned to Staff',
+                                  'Packing',
+                                  'Packed',
+                                  'Ready',
+                                  'Ready for Pickup',
+                                  'Rider Assigned',
+                                  'Shipped',
+                                  'Out For Delivery',
+                                  'Delivered',
+                                  'Cancelled',
+                                ].map((st) => (
+                                  <option key={st} value={st}>
+                                    {st}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <select
+                                value={ord.paymentStatus || 'Pending Payment'}
+                                onChange={(e) => handlePaymentStatusUpdate(ord.orderId, e.target.value)}
+                                className="h-8 px-2 rounded-lg bg-white border border-slate-200 font-semibold text-slate-800 cursor-pointer"
+                                title="Change Payment Status"
+                              >
+                                {['Pending Payment', 'Verification Pending', 'Paid', 'Rejected'].map((ps) => (
+                                  <option key={ps} value={ps}>
+                                    {ps}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {['Pending', 'Confirmed'].includes(ord.orderStatus) && (
+                              <select
+                                defaultValue=""
+                                onChange={(e) => {
+                                  if (e.target.value) handleAssignStaff(ord.orderId, e.target.value);
+                                }}
+                                className="w-full h-8 px-2.5 rounded-lg bg-white border border-slate-200 font-medium cursor-pointer"
+                              >
+                                <option value="">Assign Store Staff...</option>
+                                {staffList
+                                  .filter((s) => s.role !== 'MANAGER')
+                                  .map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                      {s.name} ({s.staffCode})
+                                    </option>
+                                  ))}
+                              </select>
+                            )}
+
+                            {!isPickupOrder && (
+                              <button
+                                type="button"
+                                onClick={() => setAssigningOrder(ord)}
+                                className="w-full h-8.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <Bike className="w-3.5 h-3.5" />
+                                <span>{ord.riderId ? 'Change / Re-assign Rider' : 'Send to Delivery Rider'}</span>
+                              </button>
+                            )}
+
+                            <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-blue-200/60">
+                              <Link
+                                href={`/invoice/${encodeURIComponent(ord.orderId)}`}
+                                target="_blank"
+                                className={`h-8 rounded-lg font-bold flex items-center justify-center gap-1 ${
+                                  isOrderApproved
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                    : 'bg-slate-200 hover:bg-slate-300 text-slate-800'
+                                }`}
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                <span>Bill A4</span>
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleShareOrderBill(ord)}
+                                className="h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[#1A56DB] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Share2 className="w-3.5 h-3.5" />
+                                <span>Share</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setChatOrder(ord)}
+                                className="h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 font-bold flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                                <span>Chat</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
+
+              {assigningOrder && (
+                <OrderRiderAssignModal
+                  orderId={assigningOrder.orderId}
+                  customerName={assigningOrder.customerName}
+                  customerPhone={assigningOrder.phone}
+                  address={assigningOrder.address}
+                  totalAmount={assigningOrder.totalAmount}
+                  currentRiderId={assigningOrder.riderId}
+                  onClose={() => setAssigningOrder(null)}
+                  onSuccess={() => {
+                    setAssigningOrder(null);
+                    broadcastCmsUpdate('orders');
+                    loadData(true);
+                  }}
+                />
+              )}
+
+              {chatOrder && (
+                <OrderChatModal
+                  orderId={chatOrder.orderId}
+                  isOpen={Boolean(chatOrder)}
+                  onClose={() => setChatOrder(null)}
+                  currentUserType="ADMIN"
+                  currentUserName={actorName || 'Manager'}
+                  riderId={chatOrder.riderId}
+                />
+              )}
             </div>
           )}
 

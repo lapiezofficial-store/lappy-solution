@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { notifyOpsAlert } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -80,6 +81,24 @@ export async function POST(request: NextRequest) {
 
     leads.push(newLead);
     await saveStoredLeads(leads);
+
+    await Promise.race([
+      notifyOpsAlert({
+        type: 'SYSTEM',
+        title: `New Inquiry / Support: ${newLead.interest}`,
+        message: `${newLead.name} (${newLead.phone}) via ${newLead.source}${newLead.notes ? ` — ${newLead.notes.slice(0, 90)}` : ''}`,
+        link: '/admin?tab=leads',
+        metadata: {
+          category: 'LEAD',
+          leadId: newLead.id,
+          name: newLead.name,
+          phone: newLead.phone,
+          interest: newLead.interest,
+          source: newLead.source,
+        },
+      }),
+      new Promise((resolve) => setTimeout(resolve, 1800)),
+    ]).catch(() => {});
 
     return NextResponse.json({ success: true, lead: newLead }, { status: 201 });
   } catch (err: any) {

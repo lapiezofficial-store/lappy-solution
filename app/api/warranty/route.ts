@@ -4,6 +4,7 @@ import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { writeAuditLog } from '@/lib/rbac';
+import { notifyOpsAlert } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -219,6 +220,24 @@ export async function POST(request: NextRequest) {
         brandRmaNumber: body.brandRmaNumber?.trim() || null,
       },
     });
+
+    await Promise.race([
+      notifyOpsAlert({
+        type: 'SYSTEM',
+        title: `New Warranty Claim #${claimId}`,
+        message: `${customerName} (${customerPhone}) submitted warranty claim for ${productName}.`,
+        link: '/admin?tab=warranty',
+        metadata: {
+          category: 'WARRANTY',
+          claimId,
+          customerName,
+          customerPhone,
+          productName,
+          purchaseChannel,
+        },
+      }),
+      new Promise((resolve) => setTimeout(resolve, 1800)),
+    ]).catch(() => {});
 
     return NextResponse.json({
       success: true,

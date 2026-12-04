@@ -1807,6 +1807,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       localStorage.setItem('ls_leads', JSON.stringify(updated));
     } catch (e) { }
+    fetch('/api/leads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: leadData.customerName || 'Customer',
+        phone: leadData.phone || '',
+        interest: leadData.type || 'Consultation Request',
+        notes: newLead.requirement,
+        source: leadData.source || leadData.type || 'Website Builder Form',
+      }),
+    }).catch(() => {});
     showToast('Consultation request sent to Garhwa showroom!');
   };
 

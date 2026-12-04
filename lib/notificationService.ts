@@ -159,6 +159,70 @@ export async function broadcastOrderLifecycleEvent(
 }
 
 /**
+ * Creates a unified Admin + Manager operational alert (Warranty, Leads, Support, Rider Approvals)
+ * and broadcasts it via Supabase Realtime and Pusher across admin-channel & ops-channel.
+ */
+export async function notifyOpsAlert(params: {
+  type?: 'NEW_ORDER' | 'ORDER_STATUS' | 'PAYMENT_STATUS' | 'SYSTEM';
+  title: string;
+  message: string;
+  orderId?: string;
+  link?: string;
+  metadata?: Record<string, any>;
+}) {
+  try {
+    const clean = formatEnterpriseNotification(params.title, params.message);
+    const notification = await prisma.notification.create({
+      data: {
+        recipient: 'ADMIN',
+        type: params.type || 'SYSTEM',
+        title: clean.title,
+        message: clean.message,
+        orderId: params.orderId || null,
+        link: params.link || '/admin',
+        metadataJson: params.metadata ? JSON.stringify(params.metadata) : null,
+      },
+    });
+
+    const payload = {
+      id: notification.id,
+      type: notification.type,
+      title: notification.title,
+      message: notification.message,
+      orderId: notification.orderId,
+      link: notification.link,
+      metadata: params.metadata || {},
+      createdAt: notification.createdAt,
+    };
+
+    try {
+      const channel = supabase.channel('lapiez_notifications');
+      channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          channel.send({
+            type: 'broadcast',
+            event: 'ops_alert',
+            payload,
+          }).finally(() => {
+            supabase.removeChannel(channel).catch(() => {});
+          });
+        }
+      });
+    } catch {}
+
+    await Promise.allSettled([
+      triggerPusherEvent('admin-channel', 'ops-alert', payload),
+      triggerPusherEvent('ops-channel', 'ops-alert', payload),
+    ]);
+
+    return notification;
+  } catch (err) {
+    console.error('Error in notifyOpsAlert:', err);
+    return null;
+  }
+}
+
+/**
  * Creates and broadcasts an order status change notification to the Customer.
  */
 export async function notifyCustomerOnOrderUpdate(order: {
