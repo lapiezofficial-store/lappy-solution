@@ -9,8 +9,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!isSameOriginRequest(req)) {
     return csrfForbiddenResponse();
   }
-  const staffAuth = hasManagerOrAdminSession(req);
-  const riderAuth = staffAuth.authorized ? { authorized: false as const, riderId: undefined } : requireRiderSession(req);
+  const prefersRider = Boolean(req.headers.get('x-rider-token')) || req.url.includes('portal=rider');
+  const directRiderAuth = requireRiderSession(req);
+  const staffAuth = prefersRider && directRiderAuth.authorized ? { authorized: false as const } : hasManagerOrAdminSession(req);
+  const riderAuth = staffAuth.authorized ? { authorized: false as const, riderId: undefined } : directRiderAuth;
   if (!staffAuth.authorized && !riderAuth.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

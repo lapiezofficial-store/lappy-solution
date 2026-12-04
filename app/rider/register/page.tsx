@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -9,6 +9,9 @@ import {
   Smartphone, Share2, Sparkles, AlertCircle
 } from 'lucide-react';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
+import { supabase } from '@/lib/supabase';
+
+const RIDER_PENDING_APP_KEY = 'ls_rider_pending_app';
 
 export default function RiderRegisterPage() {
   const router = useRouter();
@@ -29,6 +32,72 @@ export default function RiderRegisterPage() {
   const [isAlreadyRegistered, setIsAlreadyRegistered] = useState(false);
   const [registeredRider, setRegisteredRider] = useState<any>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+
+  const checkLiveRiderStatus = useCallback(async (riderCode?: string, phone?: string) => {
+    if (!riderCode && !phone) return;
+    try {
+      const params = new URLSearchParams();
+      if (riderCode) params.set('riderCode', riderCode);
+      if (phone) params.set('phone', phone);
+      const res = await fetch(`/api/auth/rider/status?${params.toString()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.exists && data.rider) {
+        setRegisteredRider(data.rider);
+        try {
+          localStorage.setItem(RIDER_PENDING_APP_KEY, JSON.stringify(data.rider));
+        } catch {}
+      } else if (data && data.exists === false) {
+        setRegisteredRider(null);
+        try {
+          localStorage.removeItem(RIDER_PENDING_APP_KEY);
+        } catch {}
+      }
+    } catch {}
+  }, []);
+
+  // Hydrate previously submitted application so page refresh / return never asks to refill form
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const savedRaw = localStorage.getItem(RIDER_PENDING_APP_KEY);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (parsed && (parsed.riderCode || parsed.phone)) {
+          setRegisteredRider(parsed);
+          checkLiveRiderStatus(parsed.riderCode, parsed.phone);
+        }
+      }
+    } catch {}
+  }, [checkLiveRiderStatus]);
+
+  // Real-time auto-update when Admin or Manager approves/rejects pending rider
+  useEffect(() => {
+    if (!registeredRider || registeredRider.approvalStatus === 'APPROVED') return;
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        checkLiveRiderStatus(registeredRider.riderCode, registeredRider.phone);
+      }
+    }, 4000);
+
+    let channel: any = null;
+    try {
+      channel = supabase
+        .channel('lapiez_notifications')
+        .on('broadcast', { event: 'rider-updated' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.riderCode || p.riderCode === registeredRider.riderCode) {
+            checkLiveRiderStatus(registeredRider.riderCode, registeredRider.phone);
+          }
+        })
+        .subscribe();
+    } catch {}
+
+    return () => {
+      clearInterval(poll);
+      if (channel) try { supabase.removeChannel(channel); } catch {}
+    };
+  }, [registeredRider, checkLiveRiderStatus]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +136,9 @@ export default function RiderRegisterPage() {
       const data = await res.json();
       if (res.ok && data.rider) {
         setRegisteredRider(data.rider);
-        // Save session only if approved
+        try {
+          localStorage.setItem(RIDER_PENDING_APP_KEY, JSON.stringify(data.rider));
+        } catch {}
         if (data.rider.approvalStatus === 'APPROVED') {
           try {
             localStorage.setItem('lapiez-rider', JSON.stringify(data.rider));
@@ -77,6 +148,7 @@ export default function RiderRegisterPage() {
         setError(data.error || 'Registration failed. Please check your details.');
         if (data.alreadyRegistered) {
           setIsAlreadyRegistered(true);
+          checkLiveRiderStatus(data.riderCode, cleanPhone);
         }
       }
     } catch (err: any) {
@@ -216,10 +288,10 @@ export default function RiderRegisterPage() {
             <div className="space-y-2.5 pt-2">
               {registeredRider.approvalStatus === 'APPROVED' ? (
                 <Link
-                  href="/rider"
+                  href={`/rider/login?id=${encodeURIComponent(registeredRider.riderCode || registeredRider.phone || '')}`}
                   className="w-full bg-[#1A56DB] hover:bg-[#1E40AF] active:scale-[0.98] text-white font-extrabold py-3.5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-md shadow-blue-500/20 transition-all cursor-pointer"
                 >
-                  <span>Go to Rider Console (Start Delivering)</span>
+                  <span>Approved! Sign In &amp; Start Delivering</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               ) : (
@@ -245,12 +317,27 @@ export default function RiderRegisterPage() {
                 <span>Share Details</span>
               </button>
 
-              <Link
-                href="/rider/login"
-                className="inline-block text-xs font-bold text-slate-600 hover:text-[#1A56DB] hover:underline pt-1"
-              >
-                Go to Rider Login Screen &rarr;
-              </Link>
+              <div className="flex items-center justify-between pt-1">
+                <Link
+                  href={`/rider/login?id=${encodeURIComponent(registeredRider.riderCode || registeredRider.phone || '')}`}
+                  className="text-xs font-bold text-[#1A56DB] hover:underline"
+                >
+                  Go to Rider Login &rarr;
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegisteredRider(null);
+                    setError('');
+                    try {
+                      localStorage.removeItem(RIDER_PENDING_APP_KEY);
+                    } catch {}
+                  }}
+                  className="text-[11px] font-medium text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  Register Another Rider
+                </button>
+              </div>
             </div>
           </div>
         ) : (

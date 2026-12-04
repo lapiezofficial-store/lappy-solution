@@ -5,6 +5,7 @@ import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { saveVaultEntries } from '@/lib/credentialVault';
 import { writeAuditLog } from '@/lib/rbac';
+import { broadcastOrderLifecycleEvent } from '@/lib/notificationService';
 
 // PATCH: Update rider status (Approve/Reject, Block/Unblock, Online/Offline, Edit Details)
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -84,6 +85,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         entityId: updated.riderCode || updated.id,
         details: { approvalStatus, isBlocked },
       });
+    }
+
+    if (approvalStatus) {
+      await broadcastOrderLifecycleEvent('rider-updated', {
+        riderId: updated.id,
+        riderCode: updated.riderCode,
+        approvalStatus: updated.approvalStatus,
+        isBlocked: updated.isBlocked,
+      }).catch(() => {});
     }
 
     const { password: _, ...sanitized } = updated;

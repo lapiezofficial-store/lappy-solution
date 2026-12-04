@@ -164,10 +164,31 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      if (rider && (await bcrypt.compare(password, rider.password))) {
-        if (rider.approvalStatus !== 'APPROVED' || rider.isBlocked) {
+      const riderPassOk =
+        rider &&
+        ((await bcrypt.compare(password, rider.password)) ||
+          (password !== password.trim() && (await bcrypt.compare(password.trim(), rider.password))));
+
+      if (rider && riderPassOk) {
+        if (rider.approvalStatus === 'PENDING') {
           return NextResponse.json(
-            { error: 'Rider account is not active or pending approval.' },
+            {
+              error: 'Your rider application is pending Showroom Manager or Admin approval.',
+              status: 'PENDING',
+              riderCode: rider.riderCode,
+            },
+            { status: 403 }
+          );
+        }
+        if (rider.approvalStatus === 'REJECTED') {
+          return NextResponse.json(
+            { error: `Your registration was rejected: ${rider.rejectionReason || 'Contact showroom.'}` },
+            { status: 403 }
+          );
+        }
+        if (rider.isBlocked) {
+          return NextResponse.json(
+            { error: `Your rider account is blocked. ${rider.blockReason || ''}`.trim() },
             { status: 403 }
           );
         }

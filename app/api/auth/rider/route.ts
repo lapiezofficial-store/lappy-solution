@@ -63,8 +63,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid Rider ID/Phone or password.' }, { status: 401 });
     }
 
-    // Verify password BEFORE exposing approval/block state
-    const isValid = await bcrypt.compare(password, rider.password);
+    // Verify password BEFORE exposing approval/block state (check exact + trimmed since registration trims)
+    const isValid =
+      (await bcrypt.compare(password, rider.password)) ||
+      (password !== password.trim() && (await bcrypt.compare(password.trim(), rider.password)));
     if (!isValid) {
       const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
       if (fail.attempts >= 6) return rateLimitErrorResponse(fail.retryAfterSeconds);

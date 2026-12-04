@@ -22,6 +22,28 @@ import {
 import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 import { supabase } from '@/lib/supabase';
 
+function riderFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('lapiez-rider-token') : null;
+  const headers = new Headers(init.headers || {});
+  if (!headers.has('Content-Type') && !(init.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'XMLHttpRequest');
+  }
+  if (token) {
+    headers.set('x-rider-token', token);
+    if (!headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  }
+  return fetch(input, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
+}
+
 type RiderNavTab = 'home' | 'orders' | 'details' | 'collections' | 'history' | 'profile';
 
 export default function RiderMobileDashboardPage() {
@@ -74,8 +96,8 @@ export default function RiderMobileDashboardPage() {
     if (!silent) setLoading(true);
     try {
       const [ovRes, lvRes] = await Promise.allSettled([
-        fetch('/api/ops/overview', { cache: 'no-store' }),
-        fetch('/api/ops/leaves', { cache: 'no-store' }),
+        riderFetch('/api/ops/overview?portal=rider', { cache: 'no-store' }),
+        riderFetch('/api/ops/leaves?portal=rider', { cache: 'no-store' }),
       ]);
       if (ovRes.status === 'fulfilled' && ovRes.value.ok) {
         const d = await ovRes.value.json();
@@ -100,7 +122,7 @@ export default function RiderMobileDashboardPage() {
   const loadSession = useCallback(async () => {
     setCheckingAuth(true);
     try {
-      const res = await fetch('/api/ops/session', { cache: 'no-store' });
+      const res = await riderFetch('/api/ops/session?portal=rider', { cache: 'no-store' });
       if (res.ok) {
         const d = await res.json();
         if (d.authenticated && d.role === 'RIDER') {
@@ -116,6 +138,22 @@ export default function RiderMobileDashboardPage() {
       setCheckingAuth(false);
     }
   }, [loadData]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const q = new URLSearchParams(window.location.search).get('id');
+        if (q) {
+          setPhoneInput(q);
+        } else {
+          const pending = JSON.parse(localStorage.getItem('ls_rider_pending_app') || 'null');
+          if (pending?.riderCode || pending?.phone) {
+            setPhoneInput(pending.riderCode || pending.phone);
+          }
+        }
+      } catch {}
+    }
+  }, []);
 
   useEffect(() => {
     loadSession();
@@ -152,9 +190,8 @@ export default function RiderMobileDashboardPage() {
   const handleAcceptReadyOrder = async (order: any) => {
     setBusyOrderId(order.orderId);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.orderId)}/accept`, {
+      const res = await riderFetch(`/api/orders/${encodeURIComponent(order.orderId)}/accept?portal=rider`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({}),
       });
       const d = await res.json().catch(() => ({}));
@@ -178,6 +215,7 @@ export default function RiderMobileDashboardPage() {
     try {
       const res = await fetch('/api/ops/session', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({ identifier: phoneInput.trim(), password: passwordInput }),
       });
@@ -186,6 +224,12 @@ export default function RiderMobileDashboardPage() {
         if (d.role && d.role !== 'RIDER') {
           window.location.href = d.redirectTo || '/staff';
           return;
+        }
+        if (d.token) {
+          try {
+            localStorage.setItem('lapiez-rider-token', d.token);
+            if (d.rider) localStorage.setItem('lapiez-rider', JSON.stringify(d.rider));
+          } catch {}
         }
         await loadSession();
       } else {
@@ -199,7 +243,11 @@ export default function RiderMobileDashboardPage() {
   };
 
   const handleLogout = async () => {
-    await fetch('/api/ops/session', { method: 'DELETE' });
+    try {
+      localStorage.removeItem('lapiez-rider-token');
+      localStorage.removeItem('lapiez-rider');
+    } catch {}
+    await fetch('/api/auth/rider', { method: 'DELETE', credentials: 'include' }).catch(() => {});
     setAuthenticated(false);
     setPasswordInput('');
   };
@@ -207,9 +255,8 @@ export default function RiderMobileDashboardPage() {
   const handleToggleDuty = async () => {
     if (!rider) return;
     const nextOnline = !rider.isOnline;
-    const res = await fetch('/api/rider/status', {
+    const res = await riderFetch('/api/rider/status?portal=rider', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ isOnline: nextOnline }),
     });
     if (res.ok) {
@@ -230,9 +277,8 @@ export default function RiderMobileDashboardPage() {
   ) => {
     setBusyOrderId(order.orderId);
     try {
-      const res = await fetch('/api/rider/status', {
+      const res = await riderFetch('/api/rider/status?portal=rider', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({
           orderId: order.orderId,
           status,
@@ -258,9 +304,8 @@ export default function RiderMobileDashboardPage() {
   const handleSubmitCod = async () => {
     setSubmittingCod(true);
     try {
-      const res = await fetch('/api/ops/cod', {
+      const res = await riderFetch('/api/ops/cod?portal=rider', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({}),
       });
       const d = await res.json().catch(() => ({}));
@@ -278,9 +323,8 @@ export default function RiderMobileDashboardPage() {
   const handleLeaveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!leaveReason.trim()) return;
-    const res = await fetch('/api/ops/leaves', {
+    const res = await riderFetch('/api/ops/leaves?portal=rider', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ fromDate: leaveDate, toDate: leaveDate, reason: leaveReason.trim() }),
     });
     if (res.ok) {

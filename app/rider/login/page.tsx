@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Bike, Phone, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, Smartphone, AlertCircle, ArrowLeft } from 'lucide-react';
@@ -12,6 +12,21 @@ export default function RiderLoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const q = new URLSearchParams(window.location.search).get('id');
+      if (q) {
+        setPhone(q);
+      } else {
+        const pending = JSON.parse(localStorage.getItem('ls_rider_pending_app') || 'null');
+        if (pending?.riderCode || pending?.phone) {
+          setPhone(pending.riderCode || pending.phone);
+        }
+      }
+    } catch {}
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,7 +64,7 @@ export default function RiderLoginPage() {
         setPassword('');
         localStorage.setItem('lapiez-rider-token', data.token);
         localStorage.setItem('lapiez-rider', JSON.stringify(data.rider));
-        router.replace('/rider');
+        window.location.href = '/rider';
       } else {
         setError(data?.error || 'Login failed. Please verify your credentials.');
         setPassword('');

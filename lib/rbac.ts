@@ -149,6 +149,47 @@ export function resolvePermissions(
 }
 
 export async function resolveAuthenticatedActor(req: Request): Promise<AuthenticatedActor | null> {
+  const prefersRider =
+    Boolean(req.headers.get('x-rider-token')) ||
+    req.url.includes('portal=rider');
+
+  const resolveRiderActor = async (): Promise<AuthenticatedActor | null> => {
+    const riderSess = requireRiderSession(req);
+    if (riderSess.authorized && riderSess.riderId) {
+      const dbRider = await prisma.rider.findUnique({
+        where: { id: riderSess.riderId },
+        select: {
+          id: true,
+          riderCode: true,
+          name: true,
+          isBlocked: true,
+          approvalStatus: true,
+          permissionsJson: true,
+          assignedStore: true,
+        },
+      });
+      if (!dbRider || dbRider.isBlocked || dbRider.approvalStatus !== 'APPROVED') {
+        return null;
+      }
+      return {
+        role: 'RIDER',
+        rawRole: 'RIDER',
+        actorId: dbRider.id,
+        actorCode: dbRider.riderCode || 'RIDER',
+        actorName: dbRider.name,
+        permissions: resolvePermissions('RIDER', dbRider.permissionsJson),
+        assignedStore: dbRider.assignedStore || 'LAPIEZ_GARHWA',
+      };
+    }
+    return null;
+  };
+
+  if (prefersRider) {
+    const riderActor = await resolveRiderActor();
+    if (riderActor) return riderActor;
+    return null;
+  }
+
   // 1. Admin session
   if (hasAdminSession(req)) {
     return {
@@ -215,35 +256,7 @@ export async function resolveAuthenticatedActor(req: Request): Promise<Authentic
   }
 
   // 3. Rider session
-  const riderSess = requireRiderSession(req);
-  if (riderSess.authorized && riderSess.riderId) {
-    const dbRider = await prisma.rider.findUnique({
-      where: { id: riderSess.riderId },
-      select: {
-        id: true,
-        riderCode: true,
-        name: true,
-        isBlocked: true,
-        approvalStatus: true,
-        permissionsJson: true,
-        assignedStore: true,
-      },
-    });
-    if (!dbRider || dbRider.isBlocked || dbRider.approvalStatus !== 'APPROVED') {
-      return null;
-    }
-    return {
-      role: 'RIDER',
-      rawRole: 'RIDER',
-      actorId: dbRider.id,
-      actorCode: dbRider.riderCode || 'RIDER',
-      actorName: dbRider.name,
-      permissions: resolvePermissions('RIDER', dbRider.permissionsJson),
-      assignedStore: dbRider.assignedStore || 'LAPIEZ_GARHWA',
-    };
-  }
-
-  return null;
+  return resolveRiderActor();
 }
 
 export async function requireRoleAccess(
