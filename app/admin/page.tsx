@@ -33,6 +33,7 @@ import MyBillBookCockpit from '../../components/admin/MyBillBookCockpit';
 import StaffManager from '../../components/admin/StaffManager';
 import { RolesPermissionsManager, AdminFinanceConsole } from '../../components/admin/RolesPermissionsManager';
 import { SecurityManager } from '../../components/admin/SecurityManager';
+import { VisitorInsightsPanel } from '../../components/admin/VisitorInsightsPanel';
 import { DeliveryManager } from '../../components/admin/DeliveryManager';
 import { ProductShippingSection, ProductShippingState, DEFAULT_PRODUCT_SHIPPING } from '../../components/admin/ProductShippingSection';
 import { FleetOpsConsole } from '../../components/admin/FleetOpsConsole';
@@ -162,7 +163,8 @@ export default function AdminPage() {
     | 'fleetops'
     | 'roles'
     | 'finance'
-    | 'stores';
+    | 'stores'
+    | 'visitors';
 
   const [staffSubTab, setStaffSubTab] = useState<'ROSTER' | 'ATTENDANCE' | 'SALARY'>('ROSTER');
   const [riderSubTab, setRiderSubTab] = useState<'all' | 'tracking' | 'payouts' | 'pending'>('all');
@@ -177,7 +179,7 @@ export default function AdminPage() {
       if (tabParam === 'payouts') {
         return 'riders';
       }
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'fleetops', 'roles', 'finance', 'stores'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'fleetops', 'roles', 'finance', 'stores', 'visitors'].includes(tabParam)) {
         return tabParam as AdminTab;
       }
     }
@@ -4362,6 +4364,17 @@ export default function AdminPage() {
                       <span>Quotes & Leads</span>
                     </div>
                   </button>
+
+                  <button
+                    onClick={() => { setActiveTab('visitors'); setIsMobileMenuOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'visitors' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'
+                      }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Globe className="w-4 h-4 text-slate-500" />
+                      <span>Live Visitors</span>
+                    </div>
+                  </button>
                 </div>
               </div>
 
@@ -4741,6 +4754,20 @@ export default function AdminPage() {
                   {!isWpSidebarCollapsed && <span>Quotes & Leads</span>}
                 </div>
               </button>
+
+              <button
+                onClick={() => setActiveTab('visitors')}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'visitors'
+                  ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                title="Live Website Visitors, Locations & Drop-offs"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Globe className="w-4 h-4 flex-shrink-0 text-slate-500" />
+                  {!isWpSidebarCollapsed && <span>Live Visitors</span>}
+                </div>
+              </button>
             </div>
 
             {/* PRODUCTS & CATALOG */}
@@ -5004,7 +5031,7 @@ export default function AdminPage() {
               <ChevronRight className="w-3 h-3 text-slate-400" />
               <span className="text-slate-500 font-medium">
                 {['inventory', 'trash', 'categories', 'brands', 'coupons', 'scraper'].includes(activeTab) && 'Store & Catalog'}
-                {['orders', 'billing', 'mybillbook', 'bank', 'leads'].includes(activeTab) && 'Sales & Operations'}
+                {['orders', 'billing', 'mybillbook', 'bank', 'leads', 'visitors'].includes(activeTab) && 'Sales & Operations'}
                 {['homepage', 'banners', 'header_footer', 'theme', 'pages', 'blogs', 'media'].includes(activeTab) && 'Appearance & CMS'}
                 {['delivery', 'security', 'settings', 'tools', 'warranty', 'staff', 'riders', 'roles', 'finance', 'dashboard'].includes(activeTab) && 'Management'}
               </span>
@@ -5022,6 +5049,7 @@ export default function AdminPage() {
                 {activeTab === 'billing' && 'GST Invoices'}
                 {activeTab === 'coupons' && 'Coupons'}
                 {activeTab === 'leads' && 'Quotes & Leads'}
+                {activeTab === 'visitors' && 'Live Visitors'}
                 {activeTab === 'homepage' && 'Homepage Builder'}
                 {activeTab === 'banners' && 'Hero Banners'}
                 {activeTab === 'pages' && 'CMS Pages'}
@@ -5063,6 +5091,7 @@ export default function AdminPage() {
                   {activeTab === 'bank' && 'Bank Details & Settlement'}
                   {activeTab === 'coupons' && `Coupons & Discounts (${coupons.length})`}
                   {activeTab === 'leads' && `Customer Quotes & Inquiries (${leads.length})`}
+                  {activeTab === 'visitors' && 'Live Visitor Activity & Drop-off Tracking'}
                   {activeTab === 'homepage' && 'Homepage Builder & Layout Sections'}
                   {activeTab === 'banners' && 'Hero Carousel Banners'}
                   {activeTab === 'header_footer' && 'Header, Top Announcement & Footer CMS'}
@@ -12096,6 +12125,17 @@ export default function AdminPage() {
     <div className="space-y-6">
       <SectionErrorBoundary title="Security & Approved Devices">
         <SecurityManager />
+      </SectionErrorBoundary>
+    </div>
+  )
+}
+
+{/* Live Website Visitors & Drop-off Insights Tab */ }
+{
+  activeTab === 'visitors' && (
+    <div className="space-y-6">
+      <SectionErrorBoundary title="Live Visitor Insights">
+        <VisitorInsightsPanel />
       </SectionErrorBoundary>
     </div>
   )

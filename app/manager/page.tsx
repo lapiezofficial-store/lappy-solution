@@ -33,11 +33,13 @@ import {
   ShieldCheck,
   FileText,
   MessageSquare,
+  Globe,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import StaffAttendanceRegister from '@/components/admin/StaffAttendanceRegister';
 import RidersManager from '@/components/admin/RidersManager';
 import WarrantyManager from '@/components/admin/WarrantyManager';
+import { VisitorInsightsPanel } from '@/components/admin/VisitorInsightsPanel';
 import { BRAND_ASSETS } from '@/data/storeData';
 import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 
@@ -53,6 +55,7 @@ type ManagerPageId =
   | 'warranty'
   | 'blogs'
   | 'leads'
+  | 'visitors'
   | 'collections'
   | 'expenses'
   | 'attendance'
@@ -75,6 +78,7 @@ const NAV_ITEMS: Array<{
   { id: 'warranty', label: 'Warranty', icon: ShieldCheck },
   { id: 'blogs', label: 'Blogs', icon: FileText },
   { id: 'leads', label: 'Leads', icon: MessageSquare },
+  { id: 'visitors', label: 'Visitors', icon: Globe },
   { id: 'collections', label: 'Collections', icon: Wallet },
   { id: 'expenses', label: 'Expenses', icon: Receipt },
   { id: 'attendance', label: 'Attendance', icon: Calendar },
@@ -1830,6 +1834,13 @@ export default function ManagerDashboardPage() {
                   ));
                 })()}
               </div>
+            </div>
+          )}
+
+          {/* 6E. LIVE VISITORS */}
+          {page === 'visitors' && (
+            <div className="space-y-4">
+              <VisitorInsightsPanel />
             </div>
           )}
 
