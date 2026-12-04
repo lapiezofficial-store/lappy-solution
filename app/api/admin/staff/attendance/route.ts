@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasStaffOrAdminSession, hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { saveVaultEntries } from '@/lib/credentialVault';
+import { writeAuditLog } from '@/lib/rbac';
+import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -15,11 +19,10 @@ export interface AttendanceRecord {
   checkInTime?: string; // e.g. "09:30 AM"
   checkOutTime?: string; // e.g. "07:30 PM"
   notes?: string;
-  markedBy?: string; // "ADMIN" | "SELF"
+  markedBy?: string; // "ADMIN" | "MANAGER" | "SELF"
   updatedAt: string;
 }
 
-// Helper to get persistent attendance store
 async function getStoredAttendance(): Promise<Record<string, AttendanceRecord>> {
   try {
     const record = await prisma.customPage.findUnique({
@@ -35,7 +38,6 @@ async function getStoredAttendance(): Promise<Record<string, AttendanceRecord>> 
   return {};
 }
 
-// Helper to save persistent attendance store
 async function saveStoredAttendance(data: Record<string, AttendanceRecord>) {
   await prisma.customPage.upsert({
     where: { slug: '_system_staff_attendance' },
@@ -60,16 +62,23 @@ function getSafeDateParam(raw: string | null): string {
   return todayStr;
 }
 
-// GET: Fetch attendance for a date, month, or staff
+// GET: Fetch attendance (Admin & Manager see full roster; Staff sees own records only)
 export async function GET(request: NextRequest) {
   try {
+    const opsSess = hasManagerOrAdminSession(request);
+    const staffSess = opsSess.authorized ? opsSess : hasStaffOrAdminSession(request);
+    if (!staffSess.authorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const dateParam = getSafeDateParam(searchParams.get('date'));
     const rawMonth = searchParams.get('month');
     const monthParam = rawMonth && /^\d{4}-\d{2}$/.test(rawMonth.trim()) ? rawMonth.trim() : null;
-    const staffIdParam = searchParams.get('staffId');
+    const staffIdParam = opsSess.authorized ? searchParams.get('staffId') : (staffSess.staffId || '__NONE__');
 
     const allStaff = await prisma.staffUser.findMany({
+      ...(opsSess.authorized ? {} : { where: { id: staffSess.staffId || '__NONE__' } }),
       orderBy: { createdAt: 'asc' },
       select: {
         id: true,
@@ -84,7 +93,6 @@ export async function GET(request: NextRequest) {
     const store = await getStoredAttendance();
     const records = Object.values(store).filter((r) => r && typeof r.date === 'string');
 
-    // Filter records
     let filtered = records;
     if (monthParam) {
       filtered = filtered.filter((r) => r.date.startsWith(monthParam));
@@ -98,7 +106,6 @@ export async function GET(request: NextRequest) {
 
     filtered = [...filtered].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-    // Compute today's sheet for all active staff
     const knownStaffIds = new Set(allStaff.map((s) => s.id));
     const todaySheet = allStaff.map((s) => {
       const key = `${s.id}_${dateParam}`;
@@ -119,23 +126,24 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    // Include desk / virtual PIN check-ins recorded on this date so counter staff appear in history & sheet
-    for (const r of records) {
-      if (r.date === dateParam && !knownStaffIds.has(r.staffId)) {
-        todaySheet.push({
-          staffId: r.staffId,
-          staffCode: r.staffCode || 'PIN-DESK',
-          staffName: r.staffName || 'Counter Staff',
-          role: 'COUNTER',
-          phone: '',
-          isBlocked: false,
-          date: dateParam,
-          status: r.status || 'PRESENT',
-          checkInTime: r.checkInTime || null,
-          checkOutTime: r.checkOutTime || null,
-          notes: r.notes || '',
-          markedBy: r.markedBy || null,
-        });
+    if (opsSess.authorized) {
+      for (const r of records) {
+        if (r.date === dateParam && !knownStaffIds.has(r.staffId)) {
+          todaySheet.push({
+            staffId: r.staffId,
+            staffCode: r.staffCode || 'PIN-DESK',
+            staffName: r.staffName || 'Counter Staff',
+            role: 'COUNTER',
+            phone: '',
+            isBlocked: false,
+            date: dateParam,
+            status: r.status || 'PRESENT',
+            checkInTime: r.checkInTime || null,
+            checkOutTime: r.checkOutTime || null,
+            notes: r.notes || '',
+            markedBy: r.markedBy || null,
+          });
+        }
       }
     }
 
@@ -158,7 +166,7 @@ export async function GET(request: NextRequest) {
       todaySheet,
       history: filtered,
       records: filtered,
-      attendance: store,
+      attendance: opsSess.authorized ? store : {},
     });
   } catch (error: any) {
     console.error('Error fetching attendance:', error);
@@ -170,7 +178,12 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => ({}));
-    const session = hasStaffOrAdminSession(request);
+    const opsSess = hasManagerOrAdminSession(request);
+    const session = opsSess.authorized ? opsSess : hasStaffOrAdminSession(request);
+    if (!session.authorized) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const {
       staffId: rawStaffId,
       staffCode: bodyStaffCode,
@@ -183,6 +196,10 @@ export async function POST(request: NextRequest) {
       markedBy,
       adminKey,
     } = body;
+
+    if (!opsSess.authorized && rawStaffId && rawStaffId !== 'current' && session.staffId && rawStaffId !== session.staffId) {
+      return NextResponse.json({ error: 'Staff members can only update their own attendance.' }, { status: 403 });
+    }
 
     const targetDate = getSafeDateParam(typeof date === 'string' ? date : null);
 
@@ -203,7 +220,6 @@ export async function POST(request: NextRequest) {
       session.staffName ||
       '';
 
-    // Resolve registered DB staff by id, staffCode, or name
     let staff: { id: string; staffCode: string; name: string } | null = null;
     if (candidateId) {
       staff = await prisma.staffUser.findUnique({
@@ -224,7 +240,6 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Fallback for PIN-DESK / authenticated desk staff without individual DB StaffUser row
     let resolvedStaff: { id: string; staffCode: string; name: string } | null = staff;
     if (!resolvedStaff && (session.authorized || candidateCode || candidateName)) {
       const safeName = candidateName || 'Counter Staff';
@@ -260,7 +275,7 @@ export async function POST(request: NextRequest) {
       checkInTime: checkInTime || (status === 'PRESENT' || status === 'HALF_DAY' ? nowTime : undefined),
       checkOutTime: checkOutTime || store[key]?.checkOutTime,
       notes: notes || '',
-      markedBy: markedBy || (adminKey ? 'ADMIN' : 'STAFF'),
+      markedBy: markedBy || (opsSess.authorized || adminKey ? (opsSess.role === 'MANAGER' ? 'MANAGER' : 'ADMIN') : 'SELF'),
       updatedAt: new Date().toISOString(),
     };
 
@@ -275,5 +290,148 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error('Error marking attendance:', error);
     return NextResponse.json({ error: 'Failed to mark attendance: ' + error.message }, { status: 500 });
+  }
+}
+
+// PUT: Add Staff Member in Attendance Register (Admin + Manager ONLY)
+export async function PUT(request: NextRequest) {
+  if (!isSameOriginRequest(request)) return csrfForbiddenResponse();
+  const opsSess = hasManagerOrAdminSession(request);
+  if (!opsSess.authorized) {
+    return NextResponse.json({ error: 'Only Admin or Manager can add staff in Attendance.' }, { status: 403 });
+  }
+
+  try {
+    const body = await request.json().catch(() => null);
+    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const password = typeof body?.password === 'string' ? body.password.trim() : '';
+    const requestedRole = typeof body?.role === 'string' && ['COUNTER', 'TECHNICIAN', 'MANAGER'].includes(body.role.toUpperCase())
+      ? body.role.toUpperCase()
+      : 'COUNTER';
+
+    if (opsSess.role !== 'ADMIN' && requestedRole === 'MANAGER') {
+      return NextResponse.json({ error: 'Only Admin can create Manager accounts.' }, { status: 403 });
+    }
+    if (!name || name.length < 2) {
+      return NextResponse.json({ error: 'Staff member name (at least 2 characters) is required.' }, { status: 400 });
+    }
+    if (!password || password.length < 4 || password.length > 64) {
+      return NextResponse.json({ error: 'Initial password must be between 4 and 64 characters.' }, { status: 400 });
+    }
+
+    const digitsOnly = rawPhone.replace(/\D/g, '').slice(-10);
+    let cleanPhone = digitsOnly.length === 10 ? digitsOnly : '';
+    if (cleanPhone) {
+      const existsPhone = await prisma.staffUser.findUnique({ where: { phone: cleanPhone } });
+      if (existsPhone) {
+        return NextResponse.json({ error: `Staff member with phone ${cleanPhone} already exists.` }, { status: 409 });
+      }
+    } else {
+      cleanPhone = `98${Math.floor(10000000 + Math.random() * 90000000)}`;
+      while (await prisma.staffUser.findUnique({ where: { phone: cleanPhone } })) {
+        cleanPhone = `98${Math.floor(10000000 + Math.random() * 90000000)}`;
+      }
+    }
+
+    const allStaff = await prisma.staffUser.findMany({ select: { staffCode: true } });
+    const existingCodes = new Set(allStaff.map((s) => s.staffCode?.trim().toUpperCase()).filter(Boolean));
+    let maxNum = 0;
+    for (const c of existingCodes) {
+      const m = c?.match(/LAP-STF-(\d+)/i);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    }
+    let suffix = maxNum + 1;
+    let staffCode = `LAP-STF-${String(suffix).padStart(3, '0')}`;
+    while (existingCodes.has(staffCode)) {
+      suffix += 1;
+      staffCode = `LAP-STF-${String(suffix).padStart(3, '0')}`;
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const created = await prisma.staffUser.create({
+      data: {
+        staffCode,
+        name,
+        phone: cleanPhone,
+        password: hashedPassword,
+        role: requestedRole,
+        canHandleOrders: false,
+        canHandleWarranty: false,
+      },
+      select: { id: true, staffCode: true, name: true, phone: true, role: true },
+    });
+
+    await saveVaultEntries({ staffPasswords: { [created.id]: password } }).catch(() => {});
+    await writeAuditLog({
+      actorRole: opsSess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: opsSess.staffId || 'ADMIN',
+      actorName: opsSess.staffName || 'Manager',
+      action: 'ADD_STAFF_ATTENDANCE_MEMBER',
+      entityType: 'STAFF',
+      entityId: created.staffCode,
+      details: { name: created.name, role: created.role },
+    });
+
+    return NextResponse.json({ success: true, staff: created, message: `${created.name} (${created.staffCode}) added!` });
+  } catch (error: any) {
+    console.error('Error adding staff in attendance:', error);
+    return NextResponse.json({ error: error?.message || 'Failed to add staff member.' }, { status: 500 });
+  }
+}
+
+// DELETE: Remove Staff Member from Attendance & Roster (Admin + Manager ONLY)
+export async function DELETE(request: NextRequest) {
+  if (!isSameOriginRequest(request)) return csrfForbiddenResponse();
+  const opsSess = hasManagerOrAdminSession(request);
+  if (!opsSess.authorized) {
+    return NextResponse.json({ error: 'Only Admin or Manager can remove staff from Attendance.' }, { status: 403 });
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const staffId = (searchParams.get('staffId') || '').trim();
+    if (!staffId) {
+      return NextResponse.json({ error: 'staffId is required.' }, { status: 400 });
+    }
+
+    const existing = await prisma.staffUser.findUnique({
+      where: { id: staffId },
+      select: { id: true, staffCode: true, name: true, role: true },
+    });
+
+    if (existing) {
+      if (existing.role === 'MANAGER' && opsSess.role !== 'ADMIN') {
+        return NextResponse.json({ error: 'Only Admin can remove a Manager account.' }, { status: 403 });
+      }
+      await prisma.staffUser.delete({ where: { id: existing.id } });
+    }
+
+    const store = await getStoredAttendance();
+    let changed = false;
+    for (const k of Object.keys(store)) {
+      if (k.startsWith(`${staffId}_`) || store[k]?.staffId === staffId) {
+        delete store[k];
+        changed = true;
+      }
+    }
+    if (changed) {
+      await saveStoredAttendance(store);
+    }
+
+    await writeAuditLog({
+      actorRole: opsSess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: opsSess.staffId || 'ADMIN',
+      actorName: opsSess.staffName || 'Manager',
+      action: 'REMOVE_STAFF_ATTENDANCE_MEMBER',
+      entityType: 'STAFF',
+      entityId: existing?.staffCode || staffId,
+      details: { name: existing?.name || staffId },
+    });
+
+    return NextResponse.json({ success: true, message: 'Staff member removed from attendance.' });
+  } catch (error: any) {
+    console.error('Error removing staff from attendance:', error);
+    return NextResponse.json({ error: error?.message || 'Failed to remove staff member.' }, { status: 500 });
   }
 }

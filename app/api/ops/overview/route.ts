@@ -114,41 +114,14 @@ export async function GET(req: NextRequest) {
     }
 
     if (actor.role === 'STAFF') {
-      const [orders, packingRecords, tasks, returnsList] = await Promise.all([
-        prisma.order.findMany({
-          where: {
-            OR: [
-              { assignedStaffId: actor.actorId },
-              { orderStatus: { in: ['Pending', 'Confirmed', 'Assigned to Staff', 'Picking', 'Packing', 'Packed', 'Ready for Pickup', 'Ready'] } },
-            ],
-            orderStatus: { not: 'Cancelled' },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 60,
-        }),
-        prisma.packingRecord.findMany({
-          orderBy: { updatedAt: 'desc' },
-          take: 60,
-        }),
-        prisma.staffTask.findMany({
-          where: {
-            OR: [{ assignedToId: actor.actorId }, { assignedToId: null }],
-          },
-          orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
-          take: 50,
-        }),
-        prisma.returnRequest.findMany({
-          orderBy: { createdAt: 'desc' },
-          take: 30,
-        }),
-      ]);
+      const tasks = await prisma.staffTask.findMany({
+        where: {
+          assignedToId: actor.actorId,
+        },
+        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+        take: 50,
+      });
 
-      const toPack = orders.filter((o) =>
-        ['Pending', 'Confirmed', 'Assigned to Staff', 'Picking', 'Packing'].includes(o.orderStatus)
-      );
-      const packed = orders.filter((o) =>
-        ['Packed', 'Ready for Pickup', 'Ready'].includes(o.orderStatus)
-      );
       const pendingTasks = tasks.filter((t) => t.status !== 'COMPLETED');
 
       return NextResponse.json({
@@ -156,16 +129,16 @@ export async function GET(req: NextRequest) {
         role: actor.role,
         permissions: actor.permissions,
         metrics: {
-          assignedOrders: orders.length,
-          toPack: toPack.length,
-          packed: packed.length,
+          assignedOrders: 0,
+          toPack: 0,
+          packed: 0,
           pendingTasks: pendingTasks.length,
         },
-        packingQueue: toPack.slice(0, 10),
-        orders,
-        packingRecords,
+        packingQueue: [],
+        orders: [],
+        packingRecords: [],
         tasks,
-        returnsCount: returnsList.filter((r) => r.status === 'REQUESTED').length,
+        returnsCount: 0,
       });
     }
 

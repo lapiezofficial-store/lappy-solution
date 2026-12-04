@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 // GET: Fetch real-time activities for a rider or for all riders (Staff/Admin View)
@@ -11,7 +11,7 @@ export async function GET(req: Request) {
     const orderId = searchParams.get('orderId');
     const limit = Math.min(Number(searchParams.get('limit')) || 40, 100);
 
-    if (!hasStaffOrAdminSession(req).authorized) {
+    if (!hasManagerOrAdminSession(req).authorized) {
       const riderAuth = requireRiderSession(req);
       if (!riderAuth.authorized || (riderId && riderAuth.riderId !== riderId)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'riderId, activityType and title are required' }, { status: 400 });
     }
 
-    if (!hasStaffOrAdminSession(req).authorized) {
+    if (!hasManagerOrAdminSession(req).authorized) {
       const riderAuth = requireRiderSession(req);
       if (!riderAuth.authorized || riderAuth.riderId !== riderId) {
         return NextResponse.json({ error: 'Unauthorized rider access' }, { status: 401 });

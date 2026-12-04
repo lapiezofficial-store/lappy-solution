@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import { hasManagerOrAdminSession, hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { saveVaultEntries } from '@/lib/credentialVault';
+import { writeAuditLog } from '@/lib/rbac';
 
 // PATCH: Update rider status (Approve/Reject, Block/Unblock, Online/Offline, Edit Details)
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -23,22 +24,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     } = body;
 
     const riderAllowedKeys = ['bankAccountNo', 'bankIfsc', 'bankUpi', 'isOnline'];
-    const staffAllowedKeys = ['approvalStatus', 'rejectionReason', 'isOnline'];
     const bodyKeys = Object.keys(body || {});
     const nonSelfKeys = bodyKeys.filter((k) => !riderAllowedKeys.includes(k));
-    const nonStaffKeys = bodyKeys.filter((k) => !staffAllowedKeys.includes(k));
-    const isManagerOrAdmin = hasManagerOrAdminSession(req).authorized;
-    if (!isManagerOrAdmin) {
-      const staffAuth = hasStaffOrAdminSession(req);
-      if (staffAuth.authorized && nonStaffKeys.length === 0) {
-        // Showroom counter staff can approve/reject pending riders or toggle online status
-      } else if (nonSelfKeys.length > 0) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-      } else {
-        const riderAuth = requireRiderSession(req);
-        if (!riderAuth.authorized || riderAuth.riderId !== id) {
-          return NextResponse.json({ error: 'Unauthorized rider session' }, { status: 401 });
-        }
+    const managerSess = hasManagerOrAdminSession(req);
+    if (!managerSess.authorized) {
+      if (nonSelfKeys.length > 0) {
+        return NextResponse.json({ error: 'Unauthorized: Manager or Admin access required' }, { status: 403 });
+      }
+      const riderAuth = requireRiderSession(req);
+      if (!riderAuth.authorized || riderAuth.riderId !== id) {
+        return NextResponse.json({ error: 'Unauthorized rider session' }, { status: 401 });
       }
     }
 
@@ -77,6 +72,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     if (password && password.trim().length > 0) {
       await saveVaultEntries({ riderPasswords: { [updated.id]: password.trim() } }).catch(() => {});
+    }
+
+    if (managerSess.authorized) {
+      await writeAuditLog({
+        actorRole: managerSess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+        actorId: managerSess.staffId || 'ADMIN',
+        actorName: managerSess.staffName || 'Manager',
+        action: 'UPDATE_RIDER',
+        entityType: 'RIDER',
+        entityId: updated.riderCode || updated.id,
+        details: { approvalStatus, isBlocked },
+      });
     }
 
     const { password: _, ...sanitized } = updated;

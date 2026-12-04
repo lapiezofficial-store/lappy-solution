@@ -11,6 +11,7 @@ import {
   writeAuditLog,
 } from '@/lib/rbac';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
+import { saveVaultEntries } from '@/lib/credentialVault';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -134,6 +135,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (password.length < 4) {
+      return NextResponse.json(
+        { error: 'Password must be at least 4 characters long.' },
+        { status: 400 }
+      );
+    }
+
     const hashedPassword = await bcrypt.hash(password, 10);
     const joiningDate = body.joiningDate
       ? String(body.joiningDate).trim()
@@ -154,31 +162,67 @@ export async function POST(req: NextRequest) {
         : '{}';
 
     if (accountType === 'RIDER') {
-      const existing = await prisma.rider.findUnique({ where: { phone: rawPhone } });
+      const existing = await prisma.rider.findFirst({
+        where: {
+          OR: [
+            { phone: rawPhone },
+            { phone: `0${rawPhone}` },
+            { phone: `+91${rawPhone}` },
+            { phone: `91${rawPhone}` },
+          ],
+        },
+      });
       if (existing) {
         return NextResponse.json({ error: 'A rider already exists with this phone number.' }, { status: 409 });
       }
-      const count = await prisma.rider.count();
-      const riderCode = `LAP-RD-${String(count + 1).padStart(3, '0')}`;
-      const rider = await prisma.rider.create({
-        data: {
-          riderCode,
-          name,
-          phone: rawPhone,
-          email,
-          password: hashedPassword,
-          vehicleType: String(body.vehicleType || 'BIKE').toUpperCase(),
-          vehicleNumber: body.vehicleNumber ? String(body.vehicleNumber).trim().toUpperCase() : null,
-          assignedVehicleId: body.assignedVehicleId ? String(body.assignedVehicleId) : null,
-          approvalStatus: 'APPROVED',
-          salaryModel,
-          monthlySalary,
-          commissionPerOrder: perDeliveryIncentive || 25,
-          joiningDate,
-          assignedStore,
-          permissionsJson,
-        },
-      });
+      const existingRiders = await prisma.rider.findMany({ select: { riderCode: true } });
+      const usedCodes = new Set(existingRiders.map((r) => (r.riderCode || '').trim().toUpperCase()).filter(Boolean));
+      let nextNum = 1;
+      for (const code of usedCodes) {
+        const m = code.match(/LAP-RD-(\d+)/i);
+        if (m) nextNum = Math.max(nextNum, parseInt(m[1], 10) + 1);
+      }
+      let riderCode = `LAP-RD-${String(nextNum).padStart(3, '0')}`;
+      while (usedCodes.has(riderCode)) {
+        nextNum++;
+        riderCode = `LAP-RD-${String(nextNum).padStart(3, '0')}`;
+      }
+
+      let rider: any = null;
+      for (let attempt = 0; attempt < 7; attempt++) {
+        try {
+          rider = await prisma.rider.create({
+            data: {
+              riderCode,
+              name,
+              phone: rawPhone,
+              email,
+              password: hashedPassword,
+              vehicleType: String(body.vehicleType || 'BIKE').toUpperCase(),
+              vehicleNumber: body.vehicleNumber ? String(body.vehicleNumber).trim().toUpperCase() : null,
+              assignedVehicleId: body.assignedVehicleId ? String(body.assignedVehicleId) : null,
+              approvalStatus: 'APPROVED',
+              salaryModel,
+              monthlySalary,
+              commissionPerOrder: perDeliveryIncentive || 25,
+              joiningDate,
+              assignedStore,
+              permissionsJson,
+            },
+          });
+          break;
+        } catch (err: any) {
+          if (err?.code === 'P2002') {
+            riderCode = `LAP-RD-${Math.floor(100 + Math.random() * 900)}`;
+            continue;
+          }
+          throw err;
+        }
+      }
+      if (!rider) {
+        return NextResponse.json({ error: 'Could not generate unique Rider ID. Please try again.' }, { status: 409 });
+      }
+      await saveVaultEntries({ riderPasswords: { [rider.id]: password } }).catch(() => {});
       await writeAuditLog({
         actorRole: 'ADMIN',
         actorId: auth.actor.actorId,
@@ -186,49 +230,85 @@ export async function POST(req: NextRequest) {
         action: 'CREATE_RIDER_ACCOUNT',
         entityType: 'RIDER',
         entityId: rider.riderCode || rider.id,
-      });
+      }).catch(() => {});
       return NextResponse.json({ success: true, rider });
     }
 
-    const existingStaff = await prisma.staffUser.findUnique({ where: { phone: rawPhone } });
+    const existingStaff = await prisma.staffUser.findFirst({
+      where: {
+        OR: [
+          { phone: rawPhone },
+          { phone: `0${rawPhone}` },
+          { phone: `+91${rawPhone}` },
+          { phone: `91${rawPhone}` },
+        ],
+      },
+    });
     if (existingStaff) {
       return NextResponse.json({ error: 'An employee already exists with this phone number.' }, { status: 409 });
     }
 
     const role = accountType === 'MANAGER' ? 'MANAGER' : 'COUNTER';
-    const count = await prisma.staffUser.count();
     const prefix = role === 'MANAGER' ? 'LAP-MGR' : 'LAP-STF';
-    const staffCode = `${prefix}-${String(count + 1).padStart(3, '0')}`;
+    const existingStaffRows = await prisma.staffUser.findMany({ select: { staffCode: true } });
+    const usedStaffCodes = new Set(existingStaffRows.map((s) => (s.staffCode || '').trim().toUpperCase()).filter(Boolean));
+    let nextStaffNum = 1;
+    for (const code of usedStaffCodes) {
+      const m = code.match(/(\d+)$/);
+      if (m) nextStaffNum = Math.max(nextStaffNum, parseInt(m[1], 10) + 1);
+    }
+    let staffCode = `${prefix}-${String(nextStaffNum).padStart(3, '0')}`;
+    while (usedStaffCodes.has(staffCode)) {
+      nextStaffNum++;
+      staffCode = `${prefix}-${String(nextStaffNum).padStart(3, '0')}`;
+    }
 
-    const staff = await prisma.staffUser.create({
-      data: {
-        staffCode,
-        name,
-        phone: rawPhone,
-        email,
-        password: hashedPassword,
-        role,
-        canHandleOrders: body.canHandleOrders !== false,
-        canHandleWarranty: body.canHandleWarranty !== false,
-        permissionsJson,
-        assignedStore,
-        joiningDate,
-        salaryModel,
-        monthlySalary: monthlySalary || (role === 'MANAGER' ? 22000 : 12000),
-        perDeliveryIncentive,
-        isActive: true,
-      },
-      select: {
-        id: true,
-        staffCode: true,
-        name: true,
-        phone: true,
-        email: true,
-        role: true,
-        salaryModel: true,
-        monthlySalary: true,
-      },
-    });
+    let staff: any = null;
+    for (let attempt = 0; attempt < 7; attempt++) {
+      try {
+        staff = await prisma.staffUser.create({
+          data: {
+            staffCode,
+            name,
+            phone: rawPhone,
+            email,
+            password: hashedPassword,
+            role,
+            canHandleOrders: body.canHandleOrders !== false,
+            canHandleWarranty: body.canHandleWarranty !== false,
+            permissionsJson,
+            assignedStore,
+            joiningDate,
+            salaryModel,
+            monthlySalary: monthlySalary || (role === 'MANAGER' ? 22000 : 12000),
+            perDeliveryIncentive,
+            isActive: true,
+          },
+          select: {
+            id: true,
+            staffCode: true,
+            name: true,
+            phone: true,
+            email: true,
+            role: true,
+            salaryModel: true,
+            monthlySalary: true,
+          },
+        });
+        break;
+      } catch (err: any) {
+        if (err?.code === 'P2002') {
+          staffCode = `${prefix}-${Math.floor(100 + Math.random() * 900)}`;
+          continue;
+        }
+        throw err;
+      }
+    }
+    if (!staff) {
+      return NextResponse.json({ error: 'Could not generate unique Staff ID. Please try again.' }, { status: 409 });
+    }
+
+    await saveVaultEntries({ staffPasswords: { [staff.id]: password } }).catch(() => {});
 
     await writeAuditLog({
       actorRole: 'ADMIN',
@@ -238,7 +318,7 @@ export async function POST(req: NextRequest) {
       entityType: 'STAFF',
       entityId: staff.staffCode,
       details: { role },
-    });
+    }).catch(() => {});
 
     return NextResponse.json({ success: true, staff });
   } catch (err: unknown) {
@@ -281,10 +361,14 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'Employee id is required.' }, { status: 400 });
     }
 
-    const passwordUpdate =
+    if (typeof body.newPassword === 'string' && body.newPassword.trim().length > 0 && body.newPassword.trim().length < 4) {
+      return NextResponse.json({ error: 'New password must be at least 4 characters long.' }, { status: 400 });
+    }
+    const rawNewPassword =
       typeof body.newPassword === 'string' && body.newPassword.trim().length >= 4
-        ? await bcrypt.hash(body.newPassword.trim(), 10)
-        : undefined;
+        ? body.newPassword.trim()
+        : null;
+    const passwordUpdate = rawNewPassword ? await bcrypt.hash(rawNewPassword, 10) : undefined;
 
     if (entityType === 'RIDER') {
       const data: Record<string, unknown> = {};
@@ -304,6 +388,9 @@ export async function PATCH(req: NextRequest) {
       if (passwordUpdate) data.password = passwordUpdate;
 
       const updated = await prisma.rider.update({ where: { id }, data });
+      if (rawNewPassword) {
+        await saveVaultEntries({ riderPasswords: { [updated.id]: rawNewPassword } }).catch(() => {});
+      }
       await writeAuditLog({
         actorRole: 'ADMIN',
         actorId: auth.actor.actorId,
@@ -354,6 +441,9 @@ export async function PATCH(req: NextRequest) {
         perDeliveryIncentive: true,
       },
     });
+    if (rawNewPassword) {
+      await saveVaultEntries({ staffPasswords: { [updated.id]: rawNewPassword } }).catch(() => {});
+    }
 
     await writeAuditLog({
       actorRole: 'ADMIN',

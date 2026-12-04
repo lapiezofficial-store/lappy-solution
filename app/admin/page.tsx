@@ -24,7 +24,7 @@ import { encodeBannerConfig, decodeBannerConfig } from '../../data/banners';
 import { Product } from '../../data/products';
 import { isProductInCategory, isProductInSubcategory } from '../../lib/categoryMatcher';
 import scrapedBrandProductsData from '../../data/scrapedBrandProducts.json';
-import { adminFetch, setAdminToken, removeAdminToken } from '../../lib/adminApi';
+import { adminFetch, setAdminToken, removeAdminToken, broadcastCmsUpdate } from '../../lib/adminApi';
 import { optimizeImageForUpload } from '../../lib/imageOptimizer';
 import RidersManager from '../../components/admin/RidersManager';
 import OrderRiderAssignModal from '../../components/admin/OrderRiderAssignModal';
@@ -865,6 +865,20 @@ export default function AdminPage() {
     } catch { }
   };
 
+  const clearAllAdminNotifications = async () => {
+    try {
+      setAdminNotifications([]);
+      setUnreadAdminNotifCount(0);
+      const res = await adminFetch('/api/notifications?recipient=ADMIN', {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        showToast('Notifications cleared.');
+        broadcastCmsUpdate('notifications');
+      }
+    } catch { }
+  };
+
   // Sync known orders on orders change and trigger audio on new orders
   useEffect(() => {
     if (orders && orders.length > 0) {
@@ -953,6 +967,7 @@ export default function AdminPage() {
   const [manualQty, setManualQty] = useState<number | string>(1);
   const [manualPrice, setManualPrice] = useState<number | string>(0);
   const [manualDiscount, setManualDiscount] = useState<number | string>(0);
+  const [manualShipping, setManualShipping] = useState<number | string>(0);
   const [manualGstRate, setManualGstRate] = useState<number | string>(18);
   const [manualSerialNumber, setManualSerialNumber] = useState('');
   const [isBatchInvoiceModalOpen, setIsBatchInvoiceModalOpen] = useState(false);
@@ -3727,12 +3742,20 @@ export default function AdminPage() {
                     </span>
                   </div>
                   {adminNotifications.length > 0 && (
-                    <button
-                      onClick={() => markAllAdminNotificationsAsRead()}
-                      className="text-[10.5px] text-[#1A56DB] hover:underline cursor-pointer"
-                    >
-                      Mark all read
-                    </button>
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        onClick={() => markAllAdminNotificationsAsRead()}
+                        className="text-[10.5px] text-[#1A56DB] hover:underline cursor-pointer"
+                      >
+                        Mark all read
+                      </button>
+                      <button
+                        onClick={() => clearAllAdminNotifications()}
+                        className="text-[10.5px] text-rose-600 font-semibold hover:underline cursor-pointer"
+                      >
+                        Clear Notifications
+                      </button>
+                    </div>
                   )}
                 </div>
 
@@ -4006,7 +4029,7 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-3">
                       <ShieldCheck className="w-4 h-4 text-slate-500" />
-                      <span>Security & Devices</span>
+                      <span>Credentials &amp; Security</span>
                     </div>
                   </button>
 
@@ -4401,7 +4424,7 @@ export default function AdminPage() {
               >
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 flex-shrink-0 text-slate-500" />
-                  {!isWpSidebarCollapsed && <span>Security & Devices</span>}
+                  {!isWpSidebarCollapsed && <span>Credentials &amp; Security</span>}
                 </div>
               </button>
             </div>
@@ -5028,7 +5051,7 @@ export default function AdminPage() {
                   {activeTab === 'riders' && 'Delivery Riders'}
                   {activeTab === 'delivery' && 'Delivery Settings'}
                   {activeTab === 'fleetops' && 'Delivery Dispatch'}
-                  {activeTab === 'security' && 'Security & Approved Devices'}
+                  {activeTab === 'security' && 'Credentials Vault & Device Security (Admin Only)'}
                   {activeTab === 'inventory' && `All Products (${products.length} SKUs)`}
                   {activeTab === 'trash' && `Recycle Bin (${trashProducts.length} Items)`}
                   {activeTab === 'categories' && `Categories & Subcategories (${categories.length})`}
@@ -5968,6 +5991,7 @@ export default function AdminPage() {
                               <th className="py-3 px-3">Items</th>
                               <th className="py-3 px-3 text-right">Taxable</th>
                               <th className="py-3 px-3 text-right">GST (18%)</th>
+                              <th className="py-3 px-3 text-right">Delivery</th>
                               <th className="py-3 px-4 text-right">Grand Total</th>
                               <th className="py-3 px-3 text-center">Payment</th>
                               <th className="py-3 px-4 text-right">Actions</th>
@@ -6022,6 +6046,9 @@ export default function AdminPage() {
                                   </td>
                                   <td className="py-3.5 px-3 text-right font-mono text-emerald-700">
                                     ₹{inv.totalTax?.toLocaleString('en-IN') || '—'}
+                                  </td>
+                                  <td className="py-3.5 px-3 text-right font-mono text-gray-700">
+                                    {Number(inv.shipping || 0) > 0 ? `₹${Number(inv.shipping).toLocaleString('en-IN')}` : 'FREE'}
                                   </td>
                                   <td className="py-3.5 px-4 text-right font-mono font-extrabold text-gray-900 text-sm">
                                     ₹{inv.grandTotal?.toLocaleString('en-IN')}
@@ -6223,7 +6250,7 @@ export default function AdminPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                         <div>
                           <label className="block text-xs font-bold text-gray-700 mb-1">Quantity</label>
                           <input
@@ -6256,6 +6283,18 @@ export default function AdminPage() {
                             value={manualDiscount}
                             onChange={(e) => setManualDiscount(e.target.value)}
                             onBlur={() => { if (manualDiscount === '') setManualDiscount(0); }}
+                            className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#1A56DB]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-gray-700 mb-1">Delivery Charge (₹)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={manualShipping}
+                            onChange={(e) => setManualShipping(e.target.value)}
+                            onBlur={() => { if (manualShipping === '') setManualShipping(0); }}
                             className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#1A56DB]"
                           />
                         </div>
@@ -6297,9 +6336,11 @@ export default function AdminPage() {
                       const numQty = Number(manualQty) || 0;
                       const numPrice = Number(manualPrice) || 0;
                       const numDiscount = Number(manualDiscount) || 0;
+                      const numShipping = Math.max(0, Number(manualShipping) || 0);
                       const numGst = Number(manualGstRate) || 0;
                       const gross = numPrice * numQty;
                       const net = Math.max(0, gross - numDiscount);
+                      const finalAmount = net + numShipping;
                       const mult = 1 + numGst / 100;
                       const taxable = Math.round((net / mult) * 100) / 100;
                       const tax = Math.round((net - taxable) * 100) / 100;
@@ -6330,10 +6371,16 @@ export default function AdminPage() {
                             <span>SGST ({numGst / 2}%):</span>
                             <span className="font-mono">₹{sgst.toLocaleString('en-IN')}</span>
                           </div>
+                          <div className="flex justify-between text-gray-700">
+                            <span>Delivery / Shipping:</span>
+                            <span className={numShipping > 0 ? "font-mono font-bold text-gray-900" : "font-semibold text-emerald-700"}>
+                              {numShipping > 0 ? `₹${numShipping.toLocaleString('en-IN')}` : 'FREE'}
+                            </span>
+                          </div>
                           <div className="flex justify-between items-center border-t-2 border-gray-800 pt-2 text-sm font-black text-gray-900">
                             <span>Invoice Total Amount:</span>
                             <span className="text-[#1A56DB] font-mono text-base font-black">
-                              ₹{net.toLocaleString('en-IN')}
+                              ₹{finalAmount.toLocaleString('en-IN')}
                             </span>
                           </div>
                         </div>
@@ -6378,6 +6425,7 @@ export default function AdminPage() {
                           const numQty = Math.max(1, Number(manualQty) || 1);
                           const numPrice = Number(manualPrice) || 0;
                           const numDiscount = Number(manualDiscount) || 0;
+                          const numShipping = Math.max(0, Number(manualShipping) || 0);
                           const numGst = Number(manualGstRate) || 18;
 
                           if (!manualCustomerName || !manualProductName || numPrice <= 0) {
@@ -6387,6 +6435,7 @@ export default function AdminPage() {
 
                           const gross = numPrice * numQty;
                           const net = Math.max(0, gross - numDiscount);
+                          const finalAmount = net + numShipping;
                           const mult = 1 + numGst / 100;
                           const taxable = Math.round((net / mult) * 100) / 100;
                           const tax = Math.round((net - taxable) * 100) / 100;
@@ -6434,7 +6483,8 @@ export default function AdminPage() {
                             cgstTotal: cgst,
                             sgstTotal: sgst,
                             totalTax: tax,
-                            grandTotal: net
+                            shipping: numShipping,
+                            grandTotal: finalAmount
                           });
 
                           // Reset form
@@ -6446,6 +6496,7 @@ export default function AdminPage() {
                           setManualSerialNumber('');
                           setManualPrice(0);
                           setManualDiscount(0);
+                          setManualShipping(0);
                           setBillingSubTab('invoices');
 
                           // Open newly created invoice in new window

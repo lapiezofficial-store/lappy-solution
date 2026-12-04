@@ -316,10 +316,11 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
   ];
 
   const sampleSubtotal = sampleItems.reduce((acc, it) => acc + (it.qty * (it.rate - it.discount)), 0);
+  const sampleShipping = 40;
   const sampleTaxable = sampleSubtotal / 1.18;
   const sampleCgst = (sampleSubtotal - sampleTaxable) / 2;
   const sampleSgst = sampleCgst;
-  const sampleGrandTotal = sampleSubtotal;
+  const sampleGrandTotal = sampleSubtotal + sampleShipping;
 
   // =========================================================================
   // SECTION 4: PRINT SETTINGS (THERMAL & BARCODE)
@@ -625,6 +626,10 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
             <div style="display: flex; justify-content: space-between; padding: 3px 0; color: #475569;">
               <span>SGST (9%):</span>
               <span style="font-family: monospace;">₹${sampleSgst.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; padding: 3px 0; color: #475569;">
+              <span>Delivery / Shipping:</span>
+              <span style="font-family: monospace;">₹${sampleShipping.toLocaleString('en-IN')}</span>
             </div>
             <div style="display: flex; justify-content: space-between; padding: 6px 0; font-size: 12px; font-weight: 900; color: #0f172a; border-top: 1.5px solid ${thm.border}; margin-top: 4px;">
               <span>GRAND TOTAL:</span>
@@ -1748,6 +1753,10 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
                         <div className="flex justify-between text-gray-600">
                           <span>SGST (9%):</span>
                           <span className="font-mono font-semibold">₹{Math.round(sampleSgst).toLocaleString('en-IN')}</span>
+                        </div>
+                        <div className="flex justify-between text-gray-600">
+                          <span>Delivery / Shipping:</span>
+                          <span className="font-mono font-semibold">₹{sampleShipping.toLocaleString('en-IN')}</span>
                         </div>
                         <div
                           className="flex justify-between items-center pt-2 border-t-2 font-black text-xs"

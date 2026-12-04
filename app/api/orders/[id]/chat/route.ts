@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export async function GET(
@@ -82,10 +82,10 @@ export async function POST(
       return NextResponse.json({ error: 'Message cannot be empty' }, { status: 400 });
     }
 
-    if (senderType === 'ADMIN' && !hasStaffOrAdminSession(req).authorized) {
+    if (senderType === 'ADMIN' && !hasManagerOrAdminSession(req).authorized) {
       return NextResponse.json({ error: 'Unauthorized admin chat sender' }, { status: 401 });
     }
-    if (senderType === 'RIDER' && !hasStaffOrAdminSession(req).authorized) {
+    if (senderType === 'RIDER' && !hasManagerOrAdminSession(req).authorized) {
       const riderAuth = requireRiderSession(req);
       if (!riderAuth.authorized) {
         return NextResponse.json({ error: 'Unauthorized rider chat sender' }, { status: 401 });

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
-  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER', 'STAFF']);
+  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER']);
   if (!auth.ok) return auth.response;
 
   try {
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!isSameOriginRequest(req)) return csrfForbiddenResponse();
 
-  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER', 'STAFF']);
+  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER']);
   if (!auth.ok) return auth.response;
 
   try {
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   if (!isSameOriginRequest(req)) return csrfForbiddenResponse();
 
-  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER', 'STAFF']);
+  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER']);
   if (!auth.ok) return auth.response;
 
   try {

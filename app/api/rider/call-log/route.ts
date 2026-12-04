@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 // GET: Fetch call logs for a rider or order
@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     const riderId = searchParams.get('riderId');
     const orderId = searchParams.get('orderId');
 
-    if (!hasStaffOrAdminSession(req).authorized) {
+    if (!hasManagerOrAdminSession(req).authorized) {
       const riderAuth = requireRiderSession(req);
       if (!riderAuth.authorized || (riderId && riderAuth.riderId !== riderId)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -57,7 +57,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'riderId and customerPhone are required' }, { status: 400 });
     }
 
-    if (!hasStaffOrAdminSession(req).authorized) {
+    if (!hasManagerOrAdminSession(req).authorized) {
       const riderAuth = requireRiderSession(req);
       if (!riderAuth.authorized || riderAuth.riderId !== riderId) {
         return NextResponse.json({ error: 'Unauthorized rider access' }, { status: 401 });

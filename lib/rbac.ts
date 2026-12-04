@@ -86,24 +86,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<AppRole, PermissionMap> = {
   },
   STAFF: {
     ...ALL_FALSE,
-    view_all_orders: false,
-    add_products: false,
-    edit_product_price: false,
-    update_stock: true,
-    confirm_orders: false,
-    pack_orders: true,
-    assign_riders: false,
-    update_delivery: false,
-    change_delivery_rates: false,
-    collect_cod: false,
-    approve_refunds: false,
-    view_sales_reports: false,
-    manage_staff: false,
-    manage_riders: false,
-    manage_salaries: false,
-    payment_settings: false,
-    role_permissions: false,
-    system_settings: false,
   },
   RIDER: {
     ...ALL_FALSE,
@@ -137,8 +119,9 @@ export function resolvePermissions(
 ): PermissionMap {
   const base = { ...ROLE_DEFAULT_PERMISSIONS[role] };
   if (role === 'ADMIN') return base;
+  if (role === 'STAFF') return { ...ALL_FALSE };
 
-  if (legacy && role === 'STAFF' && legacy.canHandleOrders === false) {
+  if (legacy && role === 'MANAGER' && legacy.canHandleOrders === false) {
     base.pack_orders = false;
   }
 

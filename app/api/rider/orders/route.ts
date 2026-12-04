@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: 'Rider ID required' }, { status: 400 });
     }
 
-    const staffOrAdmin = hasStaffOrAdminSession(req).authorized;
+    const staffOrAdmin = hasManagerOrAdminSession(req).authorized;
     if (!staffOrAdmin) {
       const riderAuth = requireRiderSession(req);
       if (!riderAuth.authorized || riderAuth.riderId !== riderId) {

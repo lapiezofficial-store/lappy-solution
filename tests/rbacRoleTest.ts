@@ -17,7 +17,7 @@ assert.equal(normalizeRole('TECHNICIAN'), 'STAFF');
 assert.equal(normalizeRole('RIDER'), 'RIDER');
 console.log('PASS: 1. Role normalization');
 
-// 2. Hard escalation guard prevents non-admin from granting payment/role/system settings
+// 2. Hard escalation guard: Staff gets ZERO management/CRUD permissions, Manager gets ops only
 const staffEscalated = resolvePermissions(
   'STAFF',
   JSON.stringify({
@@ -25,13 +25,19 @@ const staffEscalated = resolvePermissions(
     role_permissions: true,
     system_settings: true,
     add_products: true,
+    pack_orders: true,
+    view_all_orders: true,
+    update_stock: true,
   })
 );
 assert.equal(staffEscalated.payment_settings, false);
 assert.equal(staffEscalated.role_permissions, false);
 assert.equal(staffEscalated.system_settings, false);
-assert.equal(staffEscalated.add_products, true);
-assert.equal(staffEscalated.pack_orders, true);
+assert.equal(staffEscalated.add_products, false);
+assert.equal(staffEscalated.pack_orders, false);
+assert.equal(staffEscalated.view_all_orders, false);
+assert.equal(staffEscalated.update_stock, false);
+assert.equal(staffEscalated.assign_riders, false);
 
 const mgrEscalated = resolvePermissions(
   'MANAGER',
@@ -41,7 +47,9 @@ assert.equal(mgrEscalated.role_permissions, false);
 assert.equal(mgrEscalated.system_settings, false);
 assert.equal(mgrEscalated.approve_refunds, false);
 assert.equal(mgrEscalated.assign_riders, true);
-console.log('PASS: 2. Privilege escalation guard and custom per-user permission overrides');
+assert.equal(mgrEscalated.add_products, true);
+assert.equal(mgrEscalated.pack_orders, true);
+console.log('PASS: 2. Strict Staff lockdown & Manager operational permissions verified');
 
 // 3. Vehicle suitability validation blocks undersized vehicle, never rejects by distance
 const bike = {

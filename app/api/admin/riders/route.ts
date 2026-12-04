@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
-import { hasStaffOrAdminSession, hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { saveVaultEntries } from '@/lib/credentialVault';
 
-// GET: Fetch all riders + real order/COD stats + undispatched queue (Staff / Manager / Admin only)
+// GET: Fetch all riders + real order/COD stats + undispatched queue (Manager / Admin only)
 export async function GET(req: Request) {
-  if (!hasStaffOrAdminSession(req).authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!hasManagerOrAdminSession(req).authorized) {
+    return NextResponse.json({ error: 'Unauthorized: Manager or Admin access required' }, { status: 403 });
   }
   try {
     const { searchParams } = new URL(req.url);

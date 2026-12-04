@@ -2,14 +2,14 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
 import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!isSameOriginRequest(req)) {
     return csrfForbiddenResponse();
   }
-  const staffAuth = hasStaffOrAdminSession(req);
+  const staffAuth = hasManagerOrAdminSession(req);
   const riderAuth = staffAuth.authorized ? { authorized: false as const, riderId: undefined } : requireRiderSession(req);
   if (!staffAuth.authorized && !riderAuth.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

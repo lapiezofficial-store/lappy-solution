@@ -385,28 +385,35 @@ export default function RiderMobileDashboardPage() {
   const currentMeta = currentOrder ? parseBreakdown(currentOrder) : null;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 pb-20 max-w-md mx-auto border-x border-slate-200/70">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 pb-24 max-w-md mx-auto border-x border-slate-200/80 shadow-xs">
       {/* Header */}
-      <header className="bg-white border-b border-slate-200 px-4 py-3.5 sticky top-0 z-20 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <h1 className="text-lg font-bold text-slate-900">My Deliveries</h1>
+      <header className="bg-white/95 backdrop-blur-xs border-b border-slate-200 px-4 py-3 sticky top-0 z-20 flex items-center justify-between">
+        <div className="min-w-0">
+          <h1 className="text-base font-bold text-slate-900 leading-tight truncate">
+            {rider?.name ? `${rider.name}` : 'Rider App'}
+          </h1>
+          <span className="text-[11px] font-medium text-slate-500">
+            {rider?.riderCode || 'DELIVERY'} • {rider?.vehicleType || 'Bike'}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleToggleDuty}
-            className={`px-3 py-1 rounded-full text-xs font-semibold cursor-pointer ${
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
               rider?.isOnline
                 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                 : 'bg-slate-100 text-slate-600 border border-slate-200'
             }`}
           >
-            {rider?.isOnline ? 'On duty' : 'Off duty'}
+            <span className={`w-2 h-2 rounded-full ${rider?.isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+            <span>{rider?.isOnline ? 'On duty' : 'Off duty'}</span>
           </button>
           <button
             type="button"
             onClick={() => loadData()}
-            className="p-1.5 rounded-full hover:bg-slate-100 text-slate-600 cursor-pointer"
+            className="p-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 cursor-pointer"
+            title="Refresh"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
@@ -414,31 +421,40 @@ export default function RiderMobileDashboardPage() {
       </header>
 
       {toastMsg && (
-        <div className="mx-4 mt-3 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-medium text-center">
+        <div className="mx-4 mt-3 px-3.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-medium text-center shadow-sm">
           {toastMsg}
         </div>
       )}
 
       {/* Body */}
       <main className="p-4 space-y-4">
-        {/* Top 3 Stat Tiles */}
-        <div className="grid grid-cols-3 gap-2.5">
-          <div className="bg-white border border-slate-200 rounded-2xl p-3">
-            <span className="text-[11px] text-slate-500 block">Pending</span>
-            <strong className="text-lg font-bold text-slate-900">
+        {/* Top 4 Compact KPI Tiles */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+            <span className="text-[11px] font-medium text-slate-500 block">Pending Deliveries</span>
+            <strong className="text-xl font-bold text-slate-900 mt-0.5 block">
               {String(metrics.pendingDeliveries || 0).padStart(2, '0')}
             </strong>
           </div>
-          <div className="bg-white border border-slate-200 rounded-2xl p-3">
-            <span className="text-[11px] text-slate-500 block">Delivered</span>
-            <strong className="text-lg font-bold text-slate-900">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+            <span className="text-[11px] font-medium text-slate-500 block">Delivered Today</span>
+            <strong className="text-xl font-bold text-emerald-700 mt-0.5 block">
               {String(metrics.deliveredToday || 0).padStart(2, '0')}
             </strong>
           </div>
-          <div className="bg-white border border-slate-200 rounded-2xl p-3">
-            <span className="text-[11px] text-slate-500 block">COD</span>
-            <strong className="text-lg font-bold text-slate-900">
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+            <span className="text-[11px] font-medium text-slate-500 block">COD to Submit</span>
+            <strong className="text-lg font-bold text-slate-900 mt-0.5 block">
               ₹{Number(metrics.codToSubmit || 0).toLocaleString('en-IN')}
+            </strong>
+          </div>
+          <div
+            onClick={() => setTab('collections')}
+            className="bg-blue-50/70 border border-blue-200 rounded-2xl p-3.5 shadow-2xs cursor-pointer"
+          >
+            <span className="text-[11px] font-semibold text-[#2563EB] block">Available Payout</span>
+            <strong className="text-lg font-bold text-[#1E3A8A] mt-0.5 block">
+              ₹{Number(metrics.walletBalance || 0).toLocaleString('en-IN')}
             </strong>
           </div>
         </div>
@@ -756,14 +772,36 @@ export default function RiderMobileDashboardPage() {
           );
         })()}
 
-        {/* 4. COLLECTIONS & SETTLEMENT */}
+        {/* 4. PAYOUT & COD SETTLEMENT */}
         {tab === 'collections' && (
           <div className="space-y-4">
+            <div className="bg-gradient-to-br from-[#1E3A8A] to-[#2563EB] text-white rounded-2xl p-5 space-y-3 shadow-sm">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] font-medium text-blue-100 uppercase tracking-wider block">
+                    Total Payout Balance
+                  </span>
+                  <strong className="text-3xl font-bold mt-1 block">
+                    ₹{Number(metrics.walletBalance || 0).toLocaleString('en-IN')}
+                  </strong>
+                </div>
+                <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center">
+                  <Wallet className="w-5 h-5 text-white" />
+                </div>
+              </div>
+              <div className="pt-2.5 border-t border-white/15 flex items-center justify-between text-xs text-blue-100">
+                <span>Payout Mode: {rider?.salaryModel || 'Per Delivery'}</span>
+                <span className="font-semibold text-white">
+                  {rider?.commissionPerOrder ? `₹${rider.commissionPerOrder} / delivery` : 'Active'}
+                </span>
+              </div>
+            </div>
+
             <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <span className="text-xs text-slate-500 block">Cash in hand to submit</span>
-                  <strong className="text-2xl font-bold text-slate-900">
+                  <span className="text-xs text-slate-500 block">COD Cash to Submit</span>
+                  <strong className="text-xl font-bold text-slate-900">
                     ₹{Number(metrics.codToSubmit || 0).toLocaleString('en-IN')}
                   </strong>
                 </div>
@@ -771,16 +809,10 @@ export default function RiderMobileDashboardPage() {
                   type="button"
                   disabled={submittingCod || Number(metrics.codToSubmit || 0) <= 0}
                   onClick={handleSubmitCod}
-                  className="h-10 px-4 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer disabled:opacity-40"
+                  className="h-10 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer disabled:opacity-40"
                 >
                   Submit COD
                 </button>
-              </div>
-              <div className="pt-2 border-t border-slate-100 flex justify-between text-xs text-slate-600">
-                <span>Your Delivery Earnings</span>
-                <strong className="text-emerald-700">
-                  ₹{Number(metrics.walletBalance || 0).toLocaleString('en-IN')}
-                </strong>
               </div>
             </div>
 
@@ -838,7 +870,7 @@ export default function RiderMobileDashboardPage() {
           </div>
         )}
 
-        {/* 6. PROFILE, EARNINGS & ATTENDANCE */}
+        {/* 6. PROFILE, PAYOUT & ATTENDANCE */}
         {tab === 'profile' && (
           <div className="space-y-4 text-xs">
             <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
@@ -850,11 +882,11 @@ export default function RiderMobileDashboardPage() {
                 Vehicle: {rider?.vehicleType} {rider?.vehicleNumber ? `• ${rider.vehicleNumber}` : ''}
               </p>
               <div className="pt-2 border-t border-slate-100 flex justify-between">
-                <span className="text-slate-500">Salary / Incentive Model</span>
+                <span className="text-slate-500">Payout Model</span>
                 <strong className="text-slate-900">{rider?.salaryModel || 'PER_DELIVERY'}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Earnings Balance</span>
+                <span className="text-slate-500">Payout Balance</span>
                 <strong className="text-emerald-700">₹{Number(rider?.walletBalance || 0).toLocaleString('en-IN')}</strong>
               </div>
             </div>
@@ -906,12 +938,12 @@ export default function RiderMobileDashboardPage() {
       </main>
 
       {/* Bottom Fixed Mobile Navigation */}
-      <nav className="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-5 z-30">
+      <nav className="fixed bottom-0 inset-x-0 max-w-md mx-auto bg-white/95 backdrop-blur-xs border-t border-slate-200 px-2 py-2 grid grid-cols-5 z-30 shadow-xs">
         {(
           [
             { id: 'home', label: 'Home', icon: Home },
             { id: 'orders', label: 'Orders', icon: Package },
-            { id: 'collections', label: 'Wallet', icon: Wallet },
+            { id: 'collections', label: 'Payout', icon: Wallet },
             { id: 'history', label: 'History', icon: History },
             { id: 'profile', label: 'Profile', icon: User },
           ] as const

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasStaffOrAdminSession, hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -80,7 +80,7 @@ async function saveStoredSalaryData(data: SalaryStore) {
 
 // GET: Fetch staff salaries, payment history, and current balances
 export async function GET(request: NextRequest) {
-  if (!hasStaffOrAdminSession(request).authorized) {
+  if (!hasManagerOrAdminSession(request).authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {

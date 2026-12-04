@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Calendar, CheckCircle2, XCircle, Clock, AlertCircle,
-  RefreshCw, Check, Sparkles, UserCheck, ShieldCheck, FileText, ChevronLeft, ChevronRight
+  RefreshCw, UserCheck, FileText, ChevronLeft, ChevronRight, UserPlus, Trash2, X
 } from 'lucide-react';
 
 interface AttendanceSheetItem {
@@ -46,6 +46,9 @@ export default function StaffAttendanceRegister() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PRESENT' | 'ABSENT' | 'HALF_DAY' | 'LEAVE' | 'NOT_MARKED'>('ALL');
+  const [showAddStaffModal, setShowAddStaffModal] = useState(false);
+  const [addingStaff, setAddingStaff] = useState(false);
+  const [newStaffForm, setNewStaffForm] = useState({ name: '', phone: '', password: '', role: 'COUNTER' });
 
   const fetchAttendance = useCallback(async (dateStr?: string) => {
     const rawTarget = dateStr || selectedDate;
@@ -167,6 +170,62 @@ export default function StaffAttendanceRegister() {
     }
   };
 
+  const handleAddStaffMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStaffForm.name.trim() || !newStaffForm.password.trim()) {
+      setErrorMsg('Staff name and initial password (min 4 chars) are required.');
+      return;
+    }
+    try {
+      setAddingStaff(true);
+      setErrorMsg(null);
+      const res = await fetch('/api/admin/staff/attendance', {
+        method: 'PUT',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify(newStaffForm),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        setShowAddStaffModal(false);
+        setNewStaffForm({ name: '', phone: '', password: '', role: 'COUNTER' });
+        await fetchAttendance(selectedDate);
+      } else {
+        setErrorMsg(data?.error || 'Could not add staff member.');
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error adding staff.');
+    } finally {
+      setAddingStaff(false);
+    }
+  };
+
+  const handleRemoveStaffMember = async (item: AttendanceSheetItem) => {
+    if (!confirm(`Remove ${item.staffName} (${item.staffCode}) from Attendance & Staff roster?`)) return;
+    try {
+      setUpdatingStaffId(item.staffId);
+      setErrorMsg(null);
+      const res = await fetch(`/api/admin/staff/attendance?staffId=${encodeURIComponent(item.staffId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        await fetchAttendance(selectedDate);
+      } else {
+        setErrorMsg(data?.error || 'Could not remove staff member.');
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Network error removing staff.');
+    } finally {
+      setUpdatingStaffId(null);
+    }
+  };
+
   const changeDateByDays = (days: number) => {
     const base = /^\d{4}-\d{2}-\d{2}$/.test(selectedDate)
       ? new Date(`${selectedDate}T00:00:00Z`)
@@ -276,8 +335,99 @@ export default function StaffAttendanceRegister() {
             <UserCheck className="w-3.5 h-3.5" />
             <span>Mark All Present</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAddStaffModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-all cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Add Staff</span>
+          </button>
         </div>
       </div>
+
+      {showAddStaffModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAddStaffMember}
+            className="bg-white border border-slate-200 rounded-2xl w-full max-w-md p-5 space-y-3.5 shadow-xl text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <strong className="text-sm text-slate-900 font-bold">Add Staff to Attendance</strong>
+              <button
+                type="button"
+                onClick={() => setShowAddStaffModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Full Name *</label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Amit Kumar"
+                value={newStaffForm.name}
+                onChange={(e) => setNewStaffForm((p) => ({ ...p, name: e.target.value }))}
+                className="w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 focus:outline-none focus:border-slate-900"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Phone (optional)</label>
+                <input
+                  type="text"
+                  placeholder="10-digit phone"
+                  value={newStaffForm.phone}
+                  onChange={(e) => setNewStaffForm((p) => ({ ...p, phone: e.target.value }))}
+                  className="w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 focus:outline-none focus:border-slate-900"
+                />
+              </div>
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Designation</label>
+                <select
+                  value={newStaffForm.role}
+                  onChange={(e) => setNewStaffForm((p) => ({ ...p, role: e.target.value }))}
+                  className="w-full h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200"
+                >
+                  <option value="COUNTER">Counter Staff</option>
+                  <option value="TECHNICIAN">Technician</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Login Password *</label>
+              <input
+                type="text"
+                required
+                minLength={4}
+                placeholder="Min 4 characters"
+                value={newStaffForm.password}
+                onChange={(e) => setNewStaffForm((p) => ({ ...p, password: e.target.value }))}
+                className="w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 focus:outline-none focus:border-slate-900"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAddStaffModal(false)}
+                className="h-9 px-4 rounded-lg bg-slate-100 text-slate-700 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={addingStaff}
+                className="h-9 px-4 rounded-lg bg-[#1A56DB] hover:bg-[#1545B0] text-white font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {addingStaff ? 'Adding...' : 'Add Staff'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Attendance Metrics Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -371,6 +521,7 @@ export default function StaffAttendanceRegister() {
                   <th className="py-3 px-4">Check-In Time</th>
                   <th className="py-3 px-4 text-center">Mark Attendance</th>
                   <th className="py-3 px-4">Notes</th>
+                  <th className="py-3 px-4 text-right">Remove</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -479,6 +630,20 @@ export default function StaffAttendanceRegister() {
 
                       <td className="py-3 px-4 text-slate-500 text-[11px]">
                         {item.notes || '—'}
+                      </td>
+
+                      <td className="py-3 px-4 text-right">
+                        {item.role !== 'MANAGER' && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveStaffMember(item)}
+                            disabled={isUpdating}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer disabled:opacity-40"
+                            title="Remove Staff from Attendance"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   );

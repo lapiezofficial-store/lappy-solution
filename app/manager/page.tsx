@@ -28,9 +28,16 @@ import {
   EyeOff,
   Lock,
   RefreshCw,
+  Trash2,
+  Edit2,
+  ShieldCheck,
+  FileText,
+  MessageSquare,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import StaffAttendanceRegister from '@/components/admin/StaffAttendanceRegister';
+import RidersManager from '@/components/admin/RidersManager';
+import WarrantyManager from '@/components/admin/WarrantyManager';
 import { BRAND_ASSETS } from '@/data/storeData';
 import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 
@@ -43,6 +50,9 @@ type ManagerPageId =
   | 'riders'
   | 'deliveries'
   | 'returns'
+  | 'warranty'
+  | 'blogs'
+  | 'leads'
   | 'collections'
   | 'expenses'
   | 'attendance'
@@ -62,6 +72,9 @@ const NAV_ITEMS: Array<{
   { id: 'riders', label: 'Riders', icon: Bike },
   { id: 'deliveries', label: 'Deliveries', icon: Truck },
   { id: 'returns', label: 'Returns', icon: RotateCcw },
+  { id: 'warranty', label: 'Warranty', icon: ShieldCheck },
+  { id: 'blogs', label: 'Blogs', icon: FileText },
+  { id: 'leads', label: 'Leads', icon: MessageSquare },
   { id: 'collections', label: 'Collections', icon: Wallet },
   { id: 'expenses', label: 'Expenses', icon: Receipt },
   { id: 'attendance', label: 'Attendance', icon: Calendar },
@@ -104,11 +117,38 @@ export default function ManagerDashboardPage() {
   const [reportPeriod, setReportPeriod] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [reportData, setReportData] = useState<any>(null);
 
+  // Notifications (shared operational feed with Admin)
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
+
+  // Blogs & Leads State
+  const [blogsList, setBlogsList] = useState<any[]>([]);
+  const [blogFormOpen, setBlogFormOpen] = useState(false);
+  const [editingBlogId, setEditingBlogId] = useState<string | null>(null);
+  const [blogSaving, setBlogSaving] = useState(false);
+  const [blogForm, setBlogForm] = useState({
+    title: '',
+    category: 'Hardware Guide',
+    excerpt: '',
+    content: '',
+    coverImage: 'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=1000',
+    author: 'Lapiez Team',
+    readTime: '4 min read',
+    tags: '',
+    status: 'published',
+  });
+  const [leadsList, setLeadsList] = useState<any[]>([]);
+  const [leadFilter, setLeadFilter] = useState<'ALL' | 'NEW' | 'CONTACTED' | 'CLOSED'>('ALL');
+  const [leadSearch, setLeadSearch] = useState('');
+
   // Interactive controls
   const [orderFilter, setOrderFilter] = useState('ALL');
   const [orderSearch, setOrderSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
   const [inventorySearch, setInventorySearch] = useState('');
+  const [inventoryCategoryFilter, setInventoryCategoryFilter] = useState('ALL');
+  const [inventoryStatusFilter, setInventoryStatusFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK'>('ALL');
   const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
   const [selectedDeliveryOrderId, setSelectedDeliveryOrderId] = useState<string | null>(null);
   const [allowSpecialVehicle, setAllowSpecialVehicle] = useState(false);
@@ -164,7 +204,7 @@ export default function ManagerDashboardPage() {
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [ovRes, ordRes, stfRes, tskRes, ridRes, delRes, retRes, codRes, expRes, lvRes] =
+      const [ovRes, ordRes, stfRes, tskRes, ridRes, delRes, retRes, codRes, expRes, lvRes, ntfRes, blgRes, ldsRes] =
         await Promise.allSettled([
           fetch('/api/ops/overview', { cache: 'no-store' }),
           fetch('/api/cms/orders', { cache: 'no-store' }),
@@ -176,6 +216,9 @@ export default function ManagerDashboardPage() {
           fetch('/api/ops/cod', { cache: 'no-store' }),
           fetch('/api/ops/expenses', { cache: 'no-store' }),
           fetch('/api/ops/leaves', { cache: 'no-store' }),
+          fetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
+          fetch('/api/cms/blogs', { cache: 'no-store' }),
+          fetch('/api/leads', { cache: 'no-store' }),
         ]);
 
       if (ovRes.status === 'fulfilled' && ovRes.value.ok) setOverview(await ovRes.value.json());
@@ -217,6 +260,19 @@ export default function ManagerDashboardPage() {
       if (lvRes.status === 'fulfilled' && lvRes.value.ok) {
         const d = await lvRes.value.json();
         setLeaves(Array.isArray(d.leaves) ? d.leaves : []);
+      }
+      if (ntfRes.status === 'fulfilled' && ntfRes.value.ok) {
+        const d = await ntfRes.value.json();
+        setNotifications(Array.isArray(d.notifications) ? d.notifications : []);
+        setUnreadNotifCount(Number(d.unreadCount || 0));
+      }
+      if (blgRes.status === 'fulfilled' && blgRes.value.ok) {
+        const d = await blgRes.value.json();
+        setBlogsList(Array.isArray(d.blogs) ? d.blogs : []);
+      }
+      if (ldsRes.status === 'fulfilled' && ldsRes.value.ok) {
+        const d = await ldsRes.value.json();
+        setLeadsList(Array.isArray(d.leads) ? d.leads : []);
       }
     } finally {
       setLoading(false);
@@ -525,6 +581,103 @@ export default function ManagerDashboardPage() {
     }
   };
 
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      const res = await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ action: 'mark_all_read', recipient: 'ADMIN' }),
+      });
+      if (res.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+        setUnreadNotifCount(0);
+        broadcastCmsUpdate('notifications');
+      }
+    } catch {}
+  };
+
+  const handleClearAllNotifications = async () => {
+    try {
+      const res = await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ action: 'clear_all', recipient: 'ADMIN' }),
+      });
+      if (res.ok) {
+        setNotifications([]);
+        setUnreadNotifCount(0);
+        showToast('Notifications cleared.');
+        broadcastCmsUpdate('notifications');
+      }
+    } catch {
+      showToast('Failed to clear notifications.');
+    }
+  };
+
+  const handleSaveBlog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!blogForm.title.trim()) return;
+    setBlogSaving(true);
+    try {
+      const method = editingBlogId ? 'PUT' : 'POST';
+      const payload = editingBlogId ? { id: editingBlogId, ...blogForm } : blogForm;
+      const res = await fetch('/api/cms/blogs', {
+        method,
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok && d.success) {
+        showToast(editingBlogId ? 'Blog post updated.' : 'Blog post published.');
+        setBlogFormOpen(false);
+        setEditingBlogId(null);
+        setBlogForm({
+          title: '',
+          category: 'Hardware Guide',
+          excerpt: '',
+          content: '',
+          coverImage: 'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=1000',
+          author: actorName || 'Lapiez Team',
+          readTime: '4 min read',
+          tags: '',
+          status: 'published',
+        });
+        loadData(true);
+      } else {
+        showToast(d.error || 'Failed to save blog.');
+      }
+    } finally {
+      setBlogSaving(false);
+    }
+  };
+
+  const handleDeleteBlog = async (id: string) => {
+    if (!confirm('Delete this blog post permanently?')) return;
+    const res = await fetch(`/api/cms/blogs?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (res.ok) {
+      showToast('Blog post deleted.');
+      loadData(true);
+    } else {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || 'Failed to delete blog.');
+    }
+  };
+
+  const handleUpdateLeadStatus = async (id: string, status: 'NEW' | 'CONTACTED' | 'CLOSED') => {
+    const res = await fetch('/api/leads', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+      body: JSON.stringify({ id, status }),
+    });
+    if (res.ok) {
+      showToast(`Lead marked as ${status}.`);
+      setLeadsList((prev) => prev.map((l) => (l.id === id ? { ...l, status } : l)));
+    } else {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || 'Failed to update lead.');
+    }
+  };
+
   const metrics = overview?.metrics || {};
   const activity = Array.isArray(overview?.orderActivity) ? overview.orderActivity : [];
   const maxBar = Math.max(1, ...activity.map((a: any) => Number(a.count || 0)));
@@ -662,17 +815,89 @@ export default function ManagerDashboardPage() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
-            <button
-              type="button"
-              onClick={() => setPage('orders')}
-              className="relative p-2 rounded-full hover:bg-slate-100 text-slate-600 cursor-pointer"
-              title="Pending Orders"
-            >
-              <Bell className="w-4 h-4" />
-              {Number(metrics.pendingOrders || 0) > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#2563EB]" />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifDropdownOpen((v) => !v)}
+                className="relative p-2 rounded-full hover:bg-slate-100 text-slate-600 cursor-pointer"
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadNotifCount > 0 ? (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center">
+                    {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                  </span>
+                ) : Number(metrics.pendingOrders || 0) > 0 ? (
+                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#2563EB]" />
+                ) : null}
+              </button>
+
+              {notifDropdownOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden z-50 text-xs">
+                  <div className="bg-slate-50 px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900">
+                      Notifications {unreadNotifCount > 0 ? `(${unreadNotifCount})` : ''}
+                    </span>
+                    {notifications.length > 0 && (
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={handleMarkAllNotificationsRead}
+                          className="text-[11px] text-[#2563EB] font-medium hover:underline cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleClearAllNotifications}
+                          className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer"
+                        >
+                          Clear Notifications
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    {notifications.length === 0 ? (
+                      <div className="p-6 text-center text-slate-400">
+                        <Bell className="w-5 h-5 mx-auto mb-1 opacity-50" />
+                        <p className="font-medium text-slate-500">No active notifications</p>
+                      </div>
+                    ) : (
+                      notifications.map((n: any) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setNotifDropdownOpen(false);
+                            const titleLower = String(n.title || '').toLowerCase();
+                            if (titleLower.includes('rider')) setPage('riders');
+                            else if (titleLower.includes('warranty')) setPage('warranty');
+                            else setPage('orders');
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 hover:bg-slate-50 cursor-pointer flex items-start gap-2.5 ${
+                            !n.read ? 'bg-blue-50/40' : ''
+                          }`}
+                        >
+                          <span
+                            className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                              !n.read ? 'bg-[#2563EB]' : 'bg-slate-300'
+                            }`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-semibold text-slate-900 truncate">{n.title}</p>
+                            <p className="text-slate-600 line-clamp-2 mt-0.5">{n.message}</p>
+                            <span className="text-[10px] text-slate-400 mt-0.5 block">
+                              {n.createdAt ? new Date(n.createdAt).toLocaleString('en-IN') : ''}
+                            </span>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
             <button
               type="button"
               onClick={() => setPage('profile')}
@@ -1085,16 +1310,23 @@ export default function ManagerDashboardPage() {
                   .filter((p) =>
                     !productSearch.trim() ||
                     p.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-                    p.brand.toLowerCase().includes(productSearch.toLowerCase())
+                    p.brand.toLowerCase().includes(productSearch.toLowerCase()) ||
+                    String(p.sku || '').toLowerCase().includes(productSearch.toLowerCase())
                   )
-                  .slice(0, 60)
                   .map((p) => (
                     <div key={p.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <strong className="text-slate-900 block truncate">{p.name}</strong>
-                        <span className="text-slate-500">
-                          {p.brand} • ₹{Number(p.price).toLocaleString('en-IN')} • Stock: {p.stockQuantity ?? 0}
-                        </span>
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={p.image || BRAND_ASSETS.LOGO_ICON_URL}
+                          alt={p.name}
+                          className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-slate-50 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <strong className="text-slate-900 block truncate">{p.name}</strong>
+                          <span className="text-slate-500">
+                            {p.brand} • {p.category} • SKU: {p.sku} • ₹{Number(p.price).toLocaleString('en-IN')} • Stock: {p.stockQuantity ?? 0}
+                          </span>
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -1114,41 +1346,95 @@ export default function ManagerDashboardPage() {
           {/* 4. INVENTORY */}
           {page === 'inventory' && (
             <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h1 className="text-xl font-bold text-slate-900">Inventory</h1>
-                <input
-                  type="text"
-                  value={inventorySearch}
-                  onChange={(e) => setInventorySearch(e.target.value)}
-                  placeholder="Search SKU or name..."
-                  className="h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs"
-                />
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900">Inventory ({products.length})</h1>
+                  <p className="text-xs text-slate-500">Search, filter by category/status, and edit live stock across all products.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    type="text"
+                    value={inventorySearch}
+                    onChange={(e) => setInventorySearch(e.target.value)}
+                    placeholder="Search name, brand or SKU..."
+                    className="h-9 px-3 rounded-xl bg-white border border-slate-200 min-w-[200px]"
+                  />
+                  <select
+                    value={inventoryCategoryFilter}
+                    onChange={(e) => setInventoryCategoryFilter(e.target.value)}
+                    className="h-9 px-2.5 rounded-xl bg-white border border-slate-200 font-medium"
+                  >
+                    <option value="ALL">All Categories</option>
+                    {Array.from(new Set(products.map((p) => p.category).filter(Boolean))).sort().map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={inventoryStatusFilter}
+                    onChange={(e) => setInventoryStatusFilter(e.target.value as any)}
+                    className="h-9 px-2.5 rounded-xl bg-white border border-slate-200 font-medium"
+                  >
+                    <option value="ALL">All Status</option>
+                    <option value="IN_STOCK">In Stock</option>
+                    <option value="LOW_STOCK">Low Stock (&le;3)</option>
+                    <option value="OUT_OF_STOCK">Out of Stock</option>
+                  </select>
+                </div>
               </div>
 
               <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-                {products
-                  .filter((p) =>
-                    !inventorySearch.trim() ||
-                    p.name.toLowerCase().includes(inventorySearch.toLowerCase()) ||
-                    String(p.sku || '').toLowerCase().includes(inventorySearch.toLowerCase())
-                  )
-                  .slice(0, 60)
-                  .map((p) => {
+                {(() => {
+                  const invItems = products.filter((p) => {
                     const qty = Number(p.stockQuantity ?? 0);
+                    if (inventoryCategoryFilter !== 'ALL' && p.category !== inventoryCategoryFilter) return false;
+                    if (inventoryStatusFilter === 'IN_STOCK' && (!p.inStock || qty <= 0)) return false;
+                    if (inventoryStatusFilter === 'LOW_STOCK' && !(qty > 0 && qty <= 3)) return false;
+                    if (inventoryStatusFilter === 'OUT_OF_STOCK' && p.inStock && qty > 0) return false;
+                    if (inventorySearch.trim()) {
+                      const q = inventorySearch.toLowerCase();
+                      return (
+                        p.name.toLowerCase().includes(q) ||
+                        String(p.sku || '').toLowerCase().includes(q) ||
+                        String(p.brand || '').toLowerCase().includes(q)
+                      );
+                    }
+                    return true;
+                  });
+                  if (invItems.length === 0) {
+                    return <div className="p-8 text-center text-xs text-slate-400">No matching products found.</div>;
+                  }
+                  return invItems.map((p) => {
+                    const qty = Number(p.stockQuantity ?? 0);
+                    const statusBadge =
+                      !p.inStock || qty <= 0
+                        ? { label: 'Out of Stock', cls: 'bg-rose-50 text-rose-700 border-rose-200' }
+                        : qty <= 3
+                        ? { label: 'Low Stock', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+                        : { label: 'In Stock', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
                     return (
-                      <div key={p.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <strong className="text-slate-900 truncate">{p.name}</strong>
-                            {qty <= 3 && (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
-                                Low Stock
+                      <div key={p.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <img
+                            src={p.image || BRAND_ASSETS.LOGO_ICON_URL}
+                            alt={p.name}
+                            className="w-12 h-12 rounded-xl object-cover border border-slate-200 bg-slate-50 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <strong className="text-slate-900 truncate max-w-md">{p.name}</strong>
+                              <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${statusBadge.cls}`}>
+                                {statusBadge.label}
                               </span>
-                            )}
+                            </div>
+                            <span className="text-slate-500 block mt-0.5">
+                              SKU: {p.sku} • {p.category} • <strong className="text-slate-800">₹{Number(p.price).toLocaleString('en-IN')}</strong>
+                            </span>
                           </div>
-                          <span className="text-slate-500">SKU: {p.sku}</span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
+                          <label className="text-[11px] text-slate-500 font-medium">Stock:</label>
                           <input
                             type="number"
                             min="0"
@@ -1159,14 +1445,15 @@ export default function ManagerDashboardPage() {
                           <button
                             type="button"
                             onClick={() => handleUpdateStock(p)}
-                            className="h-8 px-3 rounded-lg bg-[#2563EB] text-white font-semibold cursor-pointer"
+                            className="h-8 px-3 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold cursor-pointer"
                           >
-                            Update
+                            Save
                           </button>
                         </div>
                       </div>
                     );
-                  })}
+                  });
+                })()}
               </div>
             </div>
           )}
@@ -1275,57 +1562,273 @@ export default function ManagerDashboardPage() {
           {/* 6. RIDERS */}
           {page === 'riders' && (
             <div className="space-y-4">
-              <h1 className="text-xl font-bold text-slate-900">Riders</h1>
+              <RidersManager />
+            </div>
+          )}
+
+          {/* 6B. WARRANTY CLAIMS */}
+          {page === 'warranty' && (
+            <div className="space-y-4">
+              <WarrantyManager staffName={actorName} />
+            </div>
+          )}
+
+          {/* 6C. BLOGS */}
+          {page === 'blogs' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900">Blog Posts</h1>
+                  <p className="text-xs text-slate-500">Create, edit, publish, and remove articles on the storefront.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingBlogId(null);
+                    setBlogForm({
+                      title: '',
+                      category: 'Hardware Guide',
+                      excerpt: '',
+                      content: '',
+                      coverImage: 'https://images.unsplash.com/photo-1588872657578-7efd1f1555ed?w=1000',
+                      author: actorName || 'Lapiez Team',
+                      readTime: '4 min read',
+                      tags: '',
+                      status: 'published',
+                    });
+                    setBlogFormOpen((v) => !v);
+                  }}
+                  className="h-9 px-3.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{blogFormOpen ? 'Close Form' : 'New Post'}</span>
+                </button>
+              </div>
+
+              {blogFormOpen && (
+                <form onSubmit={handleSaveBlog} className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Blog Title *"
+                      value={blogForm.title}
+                      onChange={(e) => setBlogForm({ ...blogForm, title: e.target.value })}
+                      className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Category (e.g. Hardware Guide)"
+                      value={blogForm.category}
+                      onChange={(e) => setBlogForm({ ...blogForm, category: e.target.value })}
+                      className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Cover Image URL"
+                      value={blogForm.coverImage}
+                      onChange={(e) => setBlogForm({ ...blogForm, coverImage: e.target.value })}
+                      className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                    />
+                    <select
+                      value={blogForm.status}
+                      onChange={(e) => setBlogForm({ ...blogForm, status: e.target.value })}
+                      className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                    >
+                      <option value="published">Published</option>
+                      <option value="draft">Draft</option>
+                    </select>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Short Summary / Excerpt"
+                    value={blogForm.excerpt}
+                    onChange={(e) => setBlogForm({ ...blogForm, excerpt: e.target.value })}
+                    className="w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                  />
+                  <textarea
+                    rows={5}
+                    placeholder="Full article content..."
+                    value={blogForm.content}
+                    onChange={(e) => setBlogForm({ ...blogForm, content: e.target.value })}
+                    className="w-full p-3 rounded-lg bg-slate-50 border border-slate-200"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBlogFormOpen(false);
+                        setEditingBlogId(null);
+                      }}
+                      className="h-9 px-3.5 rounded-lg border border-slate-200 text-slate-700 font-medium cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={blogSaving}
+                      className="h-9 px-4 rounded-lg bg-[#2563EB] text-white font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {blogSaving ? 'Saving...' : editingBlogId ? 'Update Post' : 'Publish Post'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
               <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-                {riders.length === 0 ? (
-                  <p className="p-8 text-center text-xs text-slate-400">No riders yet</p>
+                {blogsList.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-slate-400">No blog posts yet.</div>
                 ) : (
-                  riders.map((r) => (
-                    <div key={r.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <strong className="text-slate-900">{r.name}</strong>
-                          <span className="text-slate-500">{r.riderCode || ''}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                              r.isOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {r.isOnline ? 'On duty' : 'Off duty'}
+                  blogsList.map((b: any) => (
+                    <div key={b.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <img
+                          src={b.coverImage || BRAND_ASSETS.LOGO_ICON_URL}
+                          alt={b.title}
+                          className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <strong className="text-slate-900 truncate">{b.title}</strong>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                b.status === 'published' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {b.status}
+                            </span>
+                          </div>
+                          <span className="text-slate-500 block mt-0.5 truncate">
+                            {b.category} • {b.author || 'Lapiez Team'} • /{b.slug}
                           </span>
                         </div>
-                        <span className="text-slate-500">
-                          {r.vehicleType} {r.vehicleNumber ? `• ${r.vehicleNumber}` : ''} • {r.phone}
-                        </span>
                       </div>
-
-                      <div className="flex items-center gap-2">
-                        {r.approvalStatus === 'PENDING' ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleRiderApproval(r.id, 'APPROVED')}
-                              className="h-8 px-3 rounded-lg bg-[#2563EB] text-white font-semibold cursor-pointer"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRiderApproval(r.id, 'REJECTED')}
-                              className="h-8 px-3 rounded-lg bg-rose-50 text-rose-700 font-medium cursor-pointer"
-                            >
-                              Reject
-                            </button>
-                          </>
-                        ) : (
-                          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-medium">
-                            {r.approvalStatus}
-                          </span>
-                        )}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingBlogId(b.id);
+                            setBlogForm({
+                              title: b.title || '',
+                              category: b.category || 'Hardware Guide',
+                              excerpt: b.excerpt || '',
+                              content: b.content || '',
+                              coverImage: b.coverImage || '',
+                              author: b.author || 'Lapiez Team',
+                              readTime: b.readTime || '4 min read',
+                              tags: b.tags || '',
+                              status: b.status || 'published',
+                            });
+                            setBlogFormOpen(true);
+                          }}
+                          className="h-8 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBlog(b.id)}
+                          className="h-8 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-medium inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
                   ))
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* 6D. LEADS */}
+          {page === 'leads' && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900">Generated Leads ({leadsList.length})</h1>
+                  <p className="text-xs text-slate-500">Customer inquiries submitted from storefront forms.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <input
+                    type="text"
+                    value={leadSearch}
+                    onChange={(e) => setLeadSearch(e.target.value)}
+                    placeholder="Search name, phone, interest..."
+                    className="h-9 px-3 rounded-xl bg-white border border-slate-200"
+                  />
+                  <select
+                    value={leadFilter}
+                    onChange={(e) => setLeadFilter(e.target.value as any)}
+                    className="h-9 px-2.5 rounded-xl bg-white border border-slate-200 font-medium"
+                  >
+                    <option value="ALL">All Status</option>
+                    <option value="NEW">New</option>
+                    <option value="CONTACTED">Contacted</option>
+                    <option value="CLOSED">Closed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                {(() => {
+                  const filteredLeads = leadsList.filter((l: any) => {
+                    if (leadFilter !== 'ALL' && l.status !== leadFilter) return false;
+                    if (leadSearch.trim()) {
+                      const q = leadSearch.toLowerCase();
+                      return (
+                        String(l.name || '').toLowerCase().includes(q) ||
+                        String(l.phone || '').includes(q) ||
+                        String(l.interest || '').toLowerCase().includes(q) ||
+                        String(l.notes || '').toLowerCase().includes(q)
+                      );
+                    }
+                    return true;
+                  });
+                  if (filteredLeads.length === 0) {
+                    return <div className="p-8 text-center text-xs text-slate-400">No leads match this filter.</div>;
+                  }
+                  return filteredLeads.map((l: any) => (
+                    <div key={l.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                      <div className="space-y-0.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <strong className="text-slate-900">{l.name}</strong>
+                          <span className="font-mono text-slate-600">{l.phone}</span>
+                          {l.email && <span className="text-slate-500">• {l.email}</span>}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                              l.status === 'NEW'
+                                ? 'bg-blue-50 text-blue-700'
+                                : l.status === 'CONTACTED'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {l.status}
+                          </span>
+                        </div>
+                        <p className="text-slate-700 font-medium">
+                          {l.interest || 'General Inquiry'} {l.source ? `(${l.source})` : ''}
+                        </p>
+                        {l.notes && <p className="text-slate-500">{l.notes}</p>}
+                        <span className="text-[10px] text-slate-400 block">
+                          {l.createdAt ? new Date(l.createdAt).toLocaleString('en-IN') : ''}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          value={l.status}
+                          onChange={(e) => handleUpdateLeadStatus(l.id, e.target.value as any)}
+                          className="h-8 px-2.5 rounded-lg bg-slate-50 border border-slate-200 font-semibold"
+                        >
+                          <option value="NEW">New</option>
+                          <option value="CONTACTED">Contacted</option>
+                          <option value="CLOSED">Closed</option>
+                        </select>
+                      </div>
+                    </div>
+                  ));
+                })()}
               </div>
             </div>
           )}

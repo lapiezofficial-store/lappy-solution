@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { uploadToCloudinary } from '@/lib/cloudinary';
+import { writeAuditLog } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -62,10 +63,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: true, claims });
     }
 
-    // 3. Admin & Staff full management list
-    const auth = hasStaffOrAdminSession(request);
+    // 3. Admin & Manager full management list
+    const auth = hasManagerOrAdminSession(request);
     if (!auth.authorized) {
-      return NextResponse.json({ error: 'Unauthorized to view warranty claims list' }, { status: 401 });
+      return NextResponse.json({ error: 'Unauthorized: Manager or Admin access required' }, { status: 403 });
     }
 
     const whereClause: any = {};
@@ -163,9 +164,9 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    const auth = hasStaffOrAdminSession(request);
+    const auth = hasManagerOrAdminSession(request);
     const isAdminOrStaff = auth.authorized;
-    const staffName = body.staffName?.trim() || (isAdminOrStaff ? (auth.staffName || 'Admin Desk') : 'Customer Online');
+    const staffName = body.staffName?.trim() || (isAdminOrStaff ? (auth.staffName || 'Manager Desk') : 'Customer Online');
     const verificationStatus = isAdminOrStaff ? 'VERIFIED' : 'PENDING_VERIFICATION';
 
     // Upload bill document & device photo if base64
@@ -231,9 +232,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PUT(request: NextRequest) {
-  const auth = hasStaffOrAdminSession(request);
+  const auth = hasManagerOrAdminSession(request);
   if (!auth.authorized) {
-    return NextResponse.json({ error: 'Unauthorized to update warranty claims' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized: Manager or Admin access required' }, { status: 403 });
   }
 
   try {
@@ -281,6 +282,16 @@ export async function PUT(request: NextRequest) {
       data: dataToUpdate,
     });
 
+    await writeAuditLog({
+      actorRole: auth.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: auth.staffId || 'ADMIN',
+      actorName: auth.staffName || 'Manager',
+      action: 'UPDATE_WARRANTY_CLAIM',
+      entityType: 'WARRANTY',
+      entityId: updated.claimId,
+      details: { status: updated.status, verificationStatus: updated.verificationStatus },
+    });
+
     return NextResponse.json({
       success: true,
       claim: updated,
@@ -293,24 +304,27 @@ export async function PUT(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  if (!hasAdminSession(request)) {
-    return NextResponse.json({ error: 'Only Super Admin can delete warranty claims' }, { status: 403 });
+  const auth = hasManagerOrAdminSession(request);
+  if (!auth.authorized && !hasAdminSession(request)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get('id');
+  if (!id) {
+    return NextResponse.json({ error: 'Warranty claim ID is required.' }, { status: 400 });
+  }
   try {
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-    if (!id) {
-      return NextResponse.json({ error: 'Claim ID is required' }, { status: 400 });
-    }
-
-    await prisma.warrantyClaim.delete({
-      where: { id },
-    });
-
+    await prisma.warrantyClaim.delete({ where: { id } });
+    await writeAuditLog({
+      actorRole: auth.role || 'ADMIN',
+      actorId: auth.staffId || 'ADMIN',
+      actorName: auth.staffName || 'Admin',
+      action: 'DELETE_WARRANTY_CLAIM',
+      entityType: 'WarrantyClaim',
+      entityId: id,
+    }).catch(() => {});
     return NextResponse.json({ success: true, message: 'Warranty claim deleted' });
-  } catch (error) {
-    console.error('Error deleting warranty claim:', error);
-    return NextResponse.json({ error: 'Failed to delete warranty claim' }, { status: 500 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Failed to delete warranty claim.' }, { status: 500 });
   }
 }

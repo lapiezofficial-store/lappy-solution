@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasAdminSession } from '@/lib/adminAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { writeAuditLog } from '@/lib/rbac';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -41,14 +42,18 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const sess = hasManagerOrAdminSession(request);
+  if (!sess.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const body = await request.json();
+    if (!body?.title || !String(body.title).trim()) {
+      return NextResponse.json({ error: 'Blog title is required.' }, { status: 400 });
+    }
     const slug = body.slug || body.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
     const blog = await prisma.blogPost.create({
       data: {
-        title: body.title,
+        title: String(body.title).trim(),
         slug,
         excerpt: body.excerpt || '',
         content: body.content || '',
@@ -61,6 +66,16 @@ export async function POST(request: Request) {
       },
     });
 
+    await writeAuditLog({
+      actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: sess.staffId || 'ADMIN',
+      actorName: sess.staffName || 'Manager',
+      action: 'CREATE_BLOG',
+      entityType: 'BLOG',
+      entityId: blog.id,
+      details: { title: blog.title, slug: blog.slug },
+    });
+
     return NextResponse.json({ success: true, blog });
   } catch (error: any) {
     console.error('Error creating blog post:', error);
@@ -69,7 +84,8 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const sess = hasManagerOrAdminSession(request);
+  if (!sess.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const body = await request.json();
     const { id, slug, title, excerpt, content, coverImage, category, author, readTime, tags, status } = body;
@@ -91,6 +107,16 @@ export async function PUT(request: Request) {
       },
     });
 
+    await writeAuditLog({
+      actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: sess.staffId || 'ADMIN',
+      actorName: sess.staffName || 'Manager',
+      action: 'UPDATE_BLOG',
+      entityType: 'BLOG',
+      entityId: blog.id,
+      details: { title: blog.title },
+    });
+
     return NextResponse.json({ success: true, blog });
   } catch (error: any) {
     console.error('Error updating blog post:', error);
@@ -99,7 +125,8 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!hasAdminSession(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const sess = hasManagerOrAdminSession(request);
+  if (!sess.authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -112,6 +139,15 @@ export async function DELETE(request: Request) {
     const whereClause = id ? { id } : { slug: slug! };
     await prisma.blogPost.delete({
       where: whereClause,
+    });
+
+    await writeAuditLog({
+      actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: sess.staffId || 'ADMIN',
+      actorName: sess.staffName || 'Manager',
+      action: 'DELETE_BLOG',
+      entityType: 'BLOG',
+      entityId: String(id || slug),
     });
 
     return NextResponse.json({ success: true });

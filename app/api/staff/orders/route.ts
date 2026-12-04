@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 
@@ -38,9 +38,9 @@ function parseOrder(order: any) {
 }
 
 export async function GET(request: NextRequest) {
-  const session = hasStaffOrAdminSession(request);
+  const session = hasManagerOrAdminSession(request);
   if (!session.authorized) {
-    return NextResponse.json({ error: 'Unauthorized staff access' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized: Manager or Admin access required' }, { status: 403 });
   }
 
   try {
@@ -131,10 +131,10 @@ export async function PUT(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
     return csrfForbiddenResponse();
   }
-  const session = hasStaffOrAdminSession(request);
+  const session = hasManagerOrAdminSession(request);
   const riderSession = session.authorized ? { authorized: false as const, riderId: undefined } : requireRiderSession(request);
   if (!session.authorized && !riderSession.authorized) {
-    return NextResponse.json({ error: 'Unauthorized staff access' }, { status: 401 });
+    return NextResponse.json({ error: 'Unauthorized: Manager or Admin access required' }, { status: 403 });
   }
 
   try {

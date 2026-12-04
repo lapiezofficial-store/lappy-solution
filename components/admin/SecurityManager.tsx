@@ -20,6 +20,8 @@ import {
   Bike,
   Search,
   Save,
+  Copy,
+  UserPlus,
 } from 'lucide-react';
 import { adminFetch } from '@/lib/adminApi';
 
@@ -96,13 +98,19 @@ export const SecurityManager: React.FC = () => {
   const [draftOwnerCoPin, setDraftOwnerCoPin] = useState<string>('');
   const [savingTargetKey, setSavingTargetKey] = useState<string | null>(null);
   const [vaultBanner, setVaultBanner] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [showCreateCredential, setShowCreateCredential] = useState<boolean>(false);
+  const [creatingAccount, setCreatingAccount] = useState<boolean>(false);
+  const [newAccRole, setNewAccRole] = useState<'MANAGER' | 'STAFF' | 'RIDER'>('STAFF');
+  const [newAccName, setNewAccName] = useState<string>('');
+  const [newAccPhone, setNewAccPhone] = useState<string>('');
+  const [newAccPassword, setNewAccPassword] = useState<string>('');
 
   const fetchVault = async () => {
     setIsVaultLoading(true);
     try {
       const res = await adminFetch('/api/admin/credentials');
-      if (res.ok) {
-        const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
         setVault({
           adminPassword: data.adminPassword ?? null,
           staffPin: data.staffPin || '',
@@ -111,12 +119,63 @@ export const SecurityManager: React.FC = () => {
           staffAccounts: data.staffAccounts || [],
           riderAccounts: data.riderAccounts || [],
         });
+      } else {
+        setVaultBanner({ type: 'err', text: data.error || 'Failed to load Admin Credentials Vault.' });
       }
     } catch (err) {
       console.error('Error loading credential vault:', err);
+      setVaultBanner({ type: 'err', text: 'Network error while loading credentials vault.' });
     } finally {
       setIsVaultLoading(false);
     }
+  };
+
+  const handleCreateAccountWithPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAccName.trim() || !newAccPhone.trim() || newAccPassword.trim().length < 4) {
+      setVaultBanner({ type: 'err', text: 'Enter full name, 10-digit phone number, and password (min 4 chars).' });
+      return;
+    }
+    setCreatingAccount(true);
+    setVaultBanner(null);
+    try {
+      const res = await adminFetch('/api/ops/permissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accountType: newAccRole,
+          name: newAccName.trim(),
+          phone: newAccPhone.trim(),
+          password: newAccPassword.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        const createdId = data.staff?.staffCode || data.rider?.riderCode || newAccPhone.trim();
+        setVaultBanner({
+          type: 'ok',
+          text: `Credentials created! User ID: ${createdId} | Password: ${newAccPassword.trim()}`,
+        });
+        setNewAccName('');
+        setNewAccPhone('');
+        setNewAccPassword('');
+        setShowCreateCredential(false);
+        await fetchVault();
+      } else {
+        setVaultBanner({ type: 'err', text: data.error || 'Password & user creation failed.' });
+      }
+    } catch {
+      setVaultBanner({ type: 'err', text: 'Network error while creating user credentials.' });
+    } finally {
+      setCreatingAccount(false);
+    }
+  };
+
+  const copyCredPair = (idLabel: string, passValue: string | null) => {
+    const text = `Login ID: ${idLabel}\nPassword: ${passValue || '(Not saved yet — reset below)'}`;
+    navigator.clipboard?.writeText(text).then(() => {
+      setVaultBanner({ type: 'ok', text: `Copied credentials for ${idLabel}` });
+    }).catch(() => {});
   };
 
   const toggleReveal = (key: string) => {
@@ -572,16 +631,71 @@ export const SecurityManager: React.FC = () => {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={fetchVault}
-            disabled={isVaultLoading}
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A56DB] hover:text-[#1E40AF] bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg cursor-pointer self-start sm:self-auto"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isVaultLoading ? 'animate-spin' : ''}`} />
-            <span>Refresh Vault</span>
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => setShowCreateCredential((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#1A56DB] hover:bg-[#1E40AF] px-3 py-1.5 rounded-lg cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>{showCreateCredential ? 'Close Form' : '+ Create ID & Password'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={fetchVault}
+              disabled={isVaultLoading}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1A56DB] hover:text-[#1E40AF] bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isVaultLoading ? 'animate-spin' : ''}`} />
+              <span>Refresh Vault</span>
+            </button>
+          </div>
         </div>
+
+        {showCreateCredential && (
+          <form onSubmit={handleCreateAccountWithPassword} className="p-4 rounded-xl bg-blue-50/50 border border-blue-200 grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
+            <select
+              value={newAccRole}
+              onChange={(e) => setNewAccRole(e.target.value as 'MANAGER' | 'STAFF' | 'RIDER')}
+              className="h-9 px-2.5 rounded-lg bg-white border border-slate-200 font-semibold"
+            >
+              <option value="MANAGER">Manager</option>
+              <option value="STAFF">Staff (Counter)</option>
+              <option value="RIDER">Delivery Rider</option>
+            </select>
+            <input
+              type="text"
+              required
+              placeholder="Full Name"
+              value={newAccName}
+              onChange={(e) => setNewAccName(e.target.value)}
+              className="h-9 px-3 rounded-lg bg-white border border-slate-200"
+            />
+            <input
+              type="text"
+              required
+              placeholder="10-digit Phone"
+              value={newAccPhone}
+              onChange={(e) => setNewAccPhone(e.target.value)}
+              className="h-9 px-3 rounded-lg bg-white border border-slate-200 font-mono"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Password (min 4 chars)"
+              value={newAccPassword}
+              onChange={(e) => setNewAccPassword(e.target.value)}
+              className="h-9 px-3 rounded-lg bg-white border border-slate-200 font-mono"
+            />
+            <button
+              type="submit"
+              disabled={creatingAccount}
+              className="h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer disabled:opacity-50"
+            >
+              {creatingAccount ? 'Creating...' : 'Create User'}
+            </button>
+          </form>
+        )}
 
         {vaultBanner && (
           <div
@@ -808,14 +922,24 @@ export const SecurityManager: React.FC = () => {
                             {s.staffCode} • {s.phone}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleReveal(rowKey)}
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
-                          title={isRevealed ? 'Hide Password' : 'Show Saved Password'}
-                        >
-                          {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => copyCredPair(`${s.staffCode} / ${s.phone}`, s.savedPassword)}
+                            className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
+                            title="Copy User ID & Password"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleReveal(rowKey)}
+                            className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
+                            title={isRevealed ? 'Hide Password' : 'Show Saved Password'}
+                          >
+                            {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
                       </div>
 
                       <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono font-bold text-slate-800 flex items-center justify-between">
@@ -904,14 +1028,24 @@ export const SecurityManager: React.FC = () => {
                             {r.riderCode} • {r.phone} • {r.city}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleReveal(rowKey)}
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
-                          title={isRevealed ? 'Hide Password' : 'Show Saved Password'}
-                        >
-                          {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => copyCredPair(`${r.riderCode || r.phone} / ${r.phone}`, r.savedPassword)}
+                            className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
+                            title="Copy Rider ID & Password"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleReveal(rowKey)}
+                            className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-slate-900 cursor-pointer flex-shrink-0"
+                            title={isRevealed ? 'Hide Password' : 'Show Saved Password'}
+                          >
+                            {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
                       </div>
 
                       <div className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-mono font-bold text-slate-800 flex items-center justify-between">

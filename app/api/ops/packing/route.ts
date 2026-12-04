@@ -9,12 +9,8 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(req: NextRequest) {
-  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER', 'STAFF']);
+  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER']);
   if (!auth.ok) return auth.response;
-
-  if (auth.actor.role === 'STAFF' && !auth.actor.permissions.pack_orders) {
-    return NextResponse.json({ error: 'Permission denied for packing.' }, { status: 403 });
-  }
 
   try {
     const { searchParams } = new URL(req.url);
@@ -119,7 +115,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   if (!isSameOriginRequest(req)) return csrfForbiddenResponse();
 
-  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER', 'STAFF'], 'pack_orders');
+  const auth = await requireRoleAccess(req, ['ADMIN', 'MANAGER'], 'pack_orders');
   if (!auth.ok) return auth.response;
 
   try {

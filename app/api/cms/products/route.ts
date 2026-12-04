@@ -172,7 +172,7 @@ export function formatProductPayload(p: any, rich?: any) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER', 'STAFF'], 'add_products');
+  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER'], 'add_products');
   if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
@@ -348,7 +348,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER', 'STAFF']);
+  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER']);
   if (!auth.ok) return auth.response;
   try {
     const body = await request.json();

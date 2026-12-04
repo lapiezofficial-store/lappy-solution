@@ -11,6 +11,7 @@ import {
 } from '@/lib/adminAuth';
 import { MAX_PASSWORD_LENGTH, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { loadCredentialVault, saveVaultEntries } from '@/lib/credentialVault';
+import { writeAuditLog } from '@/lib/rbac';
 import { updateOwnerPinsInStore, syncDevicesFromDb } from '@/lib/deviceSecurity';
 
 export const dynamic = 'force-dynamic';
@@ -111,7 +112,15 @@ export async function POST(request: NextRequest) {
         create: { id: 'default', adminPassword: hashed },
       });
       setRuntimeAdminPassword(hashed);
-      await saveVaultEntries({ adminPassword: newPassword });
+      await saveVaultEntries({ adminPassword: newPassword }).catch((e) => console.warn('Vault write warning:', e));
+      await writeAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'ADMIN',
+        actorName: 'Super Admin',
+        action: 'UPDATE_ADMIN_PASSWORD',
+        entityType: 'CREDENTIALS',
+        entityId: 'ADMIN',
+      }).catch(() => {});
 
       const sessionToken = createAdminSession();
       const response = NextResponse.json({
@@ -131,7 +140,15 @@ export async function POST(request: NextRequest) {
         update: { staffPin: newPassword },
         create: { id: 'default', staffPin: newPassword },
       });
-      await saveVaultEntries({ staffPin: newPassword });
+      await saveVaultEntries({ staffPin: newPassword }).catch((e) => console.warn('Vault write warning:', e));
+      await writeAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'ADMIN',
+        actorName: 'Super Admin',
+        action: 'UPDATE_STAFF_PIN',
+        entityType: 'CREDENTIALS',
+        entityId: 'STAFF_PIN',
+      }).catch(() => {});
       return NextResponse.json({ success: true, message: 'Counter Staff PIN updated!' });
     }
 
@@ -148,7 +165,15 @@ export async function POST(request: NextRequest) {
       await saveVaultEntries({
         ...(ownerMasterPin ? { ownerMasterPin } : {}),
         ...(ownerCoPin ? { ownerCoPin } : {}),
-      });
+      }).catch((e) => console.warn('Vault write warning:', e));
+      await writeAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'ADMIN',
+        actorName: 'Super Admin',
+        action: 'UPDATE_OWNER_PINS',
+        entityType: 'CREDENTIALS',
+        entityId: 'OWNER_PINS',
+      }).catch(() => {});
       return NextResponse.json({ success: true, message: 'Owner 2FA PINs updated!' });
     }
 
@@ -162,10 +187,20 @@ export async function POST(request: NextRequest) {
         data: { password: hashed },
         select: { id: true, name: true, staffCode: true },
       });
-      await saveVaultEntries({ staffPasswords: { [updated.id]: newPassword } });
+      await saveVaultEntries({ staffPasswords: { [updated.id]: newPassword } }).catch((e) =>
+        console.warn('Vault write warning:', e)
+      );
+      await writeAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'ADMIN',
+        actorName: 'Super Admin',
+        action: 'RESET_STAFF_PASSWORD',
+        entityType: 'STAFF',
+        entityId: updated.staffCode,
+      }).catch(() => {});
       return NextResponse.json({
         success: true,
-        message: `${updated.name} (${updated.staffCode}) password changed!`,
+        message: `${updated.name} (${updated.staffCode}) password updated!`,
       });
     }
 
@@ -179,16 +214,29 @@ export async function POST(request: NextRequest) {
         data: { password: hashed },
         select: { id: true, name: true, riderCode: true },
       });
-      await saveVaultEntries({ riderPasswords: { [updated.id]: newPassword } });
+      await saveVaultEntries({ riderPasswords: { [updated.id]: newPassword } }).catch((e) =>
+        console.warn('Vault write warning:', e)
+      );
+      await writeAuditLog({
+        actorRole: 'ADMIN',
+        actorId: 'ADMIN',
+        actorName: 'Super Admin',
+        action: 'RESET_RIDER_PASSWORD',
+        entityType: 'RIDER',
+        entityId: updated.riderCode || updated.id,
+      }).catch(() => {});
       return NextResponse.json({
         success: true,
-        message: `Rider ${updated.name} (${updated.riderCode}) password changed!`,
+        message: `Rider ${updated.name} (${updated.riderCode}) password updated!`,
       });
     }
 
     return NextResponse.json({ error: 'Invalid credential targetType.' }, { status: 400 });
-  } catch (err) {
+  } catch (err: any) {
     console.error('Error updating credential:', err);
-    return NextResponse.json({ error: 'Failed to update password.' }, { status: 500 });
+    if (err?.code === 'P2025') {
+      return NextResponse.json({ error: 'User account not found.' }, { status: 404 });
+    }
+    return NextResponse.json({ error: err?.message || 'Failed to update password.' }, { status: 500 });
   }
 }

@@ -175,7 +175,7 @@ export default function RiderPortalPage() {
           <div className="bg-white border border-gray-200 rounded-3xl p-6 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Unpaid Earnings</span>
+                <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">Payout Balance</span>
                 <span className="p-2 bg-emerald-50 text-emerald-600 rounded-2xl">
                   <Wallet className="w-5 h-5" />
                 </span>
@@ -241,7 +241,7 @@ export default function RiderPortalPage() {
             </div>
             <div>
               <h3 className="font-extrabold text-lg text-gray-900">Payment & Bank Details</h3>
-              <p className="text-xs text-gray-500">Update your UPI or Bank Account details to receive earnings payouts</p>
+              <p className="text-xs text-gray-500">Update your UPI or Bank Account details to receive delivery payouts</p>
             </div>
           </div>
 
