@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import {
   appendFleetEvent,
   haversineKm,
@@ -126,23 +126,30 @@ export async function POST(req: NextRequest) {
       note: selectionReason,
     });
 
-    await triggerPusherEvent('riders-channel', 'order-assigned', {
-      orderId: updatedOrder.orderId,
-      riderId: selectedRider.id,
-      riderName: selectedRider.name,
-      customerName: updatedOrder.customerName,
-      address: updatedOrder.address,
-      totalAmount: updatedOrder.totalAmount,
-    }).catch(() => {});
-
-    await notifyCustomerOnOrderUpdate({
-      orderId: updatedOrder.orderId,
-      customerName: updatedOrder.customerName,
-      phone: updatedOrder.phone,
-      customerEmail: updatedOrder.customerEmail,
-      orderStatus: updatedOrder.orderStatus,
-      riderName: selectedRider.name,
-    }).catch(() => {});
+    await Promise.allSettled([
+      triggerPusherEvent('riders-channel', 'order-assigned', {
+        orderId: updatedOrder.orderId,
+        riderId: selectedRider.id,
+        riderName: selectedRider.name,
+        customerName: updatedOrder.customerName,
+        address: updatedOrder.address,
+        totalAmount: updatedOrder.totalAmount,
+      }),
+      broadcastOrderLifecycleEvent('order-updated', {
+        orderId: updatedOrder.orderId,
+        riderId: selectedRider.id,
+        riderName: selectedRider.name,
+        orderStatus: updatedOrder.orderStatus,
+      }),
+      notifyCustomerOnOrderUpdate({
+        orderId: updatedOrder.orderId,
+        customerName: updatedOrder.customerName,
+        phone: updatedOrder.phone,
+        customerEmail: updatedOrder.customerEmail,
+        orderStatus: updatedOrder.orderStatus,
+        riderName: selectedRider.name,
+      }, 'RIDER'),
+    ]);
 
     return NextResponse.json({
       success: true,

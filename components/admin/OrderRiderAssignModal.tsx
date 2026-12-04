@@ -6,6 +6,7 @@ import {
   Send, X, AlertCircle, ShieldCheck, Navigation, ChevronRight,
   Search, MessageSquare, ExternalLink, Sparkles
 } from 'lucide-react';
+import { opsFetch } from '@/lib/adminApi';
 
 interface ActiveOrder {
   orderId: string;
@@ -64,8 +65,8 @@ export default function OrderRiderAssignModal({
   const [isAssigning, setIsAssigning] = useState(false);
 
   useEffect(() => {
-    fetch('/api/admin/riders')
-      .then((res) => res.json())
+    opsFetch('/api/admin/riders', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (Array.isArray(data)) {
           // Filter only approved and non-blocked riders
@@ -84,15 +85,13 @@ export default function OrderRiderAssignModal({
 
     try {
       setIsAssigning(true);
-      const res = await fetch(`/api/admin/orders/${orderId}/assign`, {
+      const res = await opsFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/assign`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ riderId: selectedRiderId, orderStatus: 'Out For Delivery' }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        alert(data.message || 'Order has been dispatched to rider.');
         onSuccess(data.order, data.rider);
         onClose();
       } else {
@@ -110,15 +109,13 @@ export default function OrderRiderAssignModal({
 
     try {
       setIsAssigning(true);
-      const res = await fetch(`/api/admin/orders/${orderId}/assign`, {
+      const res = await opsFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/assign`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ riderId: null, orderStatus: 'Ready' }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        alert('Rider unassigned successfully. Order returned to open pool.');
         onSuccess(data.order, null);
         onClose();
       } else {

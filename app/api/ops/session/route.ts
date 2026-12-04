@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
         const token = createStaffSession(staffCheck.staff.name, {
           staffId: staffCheck.staff.id,
           staffCode: staffCheck.staff.staffCode,
-          role: staffCheck.staff.role,
+          role,
           canHandleOrders: staffCheck.staff.canHandleOrders,
           canHandleWarranty: staffCheck.staff.canHandleWarranty,
         });

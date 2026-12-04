@@ -53,7 +53,7 @@ import OrderRiderAssignModal from '@/components/admin/OrderRiderAssignModal';
 import OrderChatModal from '@/components/OrderChatModal';
 import { VisitorInsightsPanel } from '@/components/admin/VisitorInsightsPanel';
 import { BRAND_ASSETS } from '@/data/storeData';
-import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
+import { opsFetch, setOpsToken, removeOpsToken, subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 import { supabase } from '@/lib/supabase';
 import { playOrderAlertSound, triggerDesktopNotification } from '@/lib/soundAlert';
 
@@ -203,10 +203,13 @@ export default function ManagerDashboardPage() {
     heightCm: '10',
   });
 
+  const selectedDeliveryOrderRef = useRef<string | null>(null);
+  selectedDeliveryOrderRef.current = selectedDeliveryOrderId;
+
   const loadSession = useCallback(async () => {
     setCheckingAuth(true);
     try {
-      const res = await fetch('/api/ops/session', { cache: 'no-store' });
+      const res = await opsFetch('/api/ops/session', { cache: 'no-store' });
       if (res.ok) {
         const d = await res.json();
         if (d.authenticated && (d.role === 'MANAGER' || d.role === 'ADMIN')) {
@@ -231,25 +234,36 @@ export default function ManagerDashboardPage() {
     try {
       const [ovRes, ordRes, stfRes, tskRes, ridRes, delRes, retRes, codRes, expRes, lvRes, ntfRes, blgRes, ldsRes] =
         await Promise.allSettled([
-          fetch('/api/ops/overview', { cache: 'no-store' }),
-          fetch('/api/cms/orders', { cache: 'no-store' }),
-          fetch('/api/admin/staff', { cache: 'no-store' }),
-          fetch('/api/ops/tasks', { cache: 'no-store' }),
-          fetch('/api/admin/riders?includeQueue=true', { cache: 'no-store' }),
-          fetch('/api/ops/deliveries', { cache: 'no-store' }),
-          fetch('/api/ops/returns', { cache: 'no-store' }),
-          fetch('/api/ops/cod', { cache: 'no-store' }),
-          fetch('/api/ops/expenses', { cache: 'no-store' }),
-          fetch('/api/ops/leaves', { cache: 'no-store' }),
-          fetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
-          fetch('/api/cms/blogs', { cache: 'no-store' }),
-          fetch('/api/leads', { cache: 'no-store' }),
+          opsFetch('/api/ops/overview', { cache: 'no-store' }),
+          opsFetch('/api/cms/orders', { cache: 'no-store' }),
+          opsFetch('/api/admin/staff', { cache: 'no-store' }),
+          opsFetch('/api/ops/tasks', { cache: 'no-store' }),
+          opsFetch('/api/admin/riders?includeQueue=true', { cache: 'no-store' }),
+          opsFetch('/api/ops/deliveries', { cache: 'no-store' }),
+          opsFetch('/api/ops/returns', { cache: 'no-store' }),
+          opsFetch('/api/ops/cod', { cache: 'no-store' }),
+          opsFetch('/api/ops/expenses', { cache: 'no-store' }),
+          opsFetch('/api/ops/leaves', { cache: 'no-store' }),
+          opsFetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
+          opsFetch('/api/cms/blogs', { cache: 'no-store' }),
+          opsFetch('/api/leads', { cache: 'no-store' }),
         ]);
 
-      if (ovRes.status === 'fulfilled' && ovRes.value.ok) setOverview(await ovRes.value.json());
+      let fallbackRecentOrders: any[] = [];
+      if (ovRes.status === 'fulfilled' && ovRes.value.ok) {
+        const ovData = await ovRes.value.json();
+        setOverview(ovData);
+        if (Array.isArray(ovData?.recentOrders)) {
+          fallbackRecentOrders = ovData.recentOrders;
+        }
+      }
       if (ordRes.status === 'fulfilled' && ordRes.value.ok) {
         const d = await ordRes.value.json();
-        setOrders(Array.isArray(d.orders) ? d.orders : []);
+        if (Array.isArray(d.orders)) {
+          setOrders(d.orders);
+        }
+      } else if (fallbackRecentOrders.length > 0) {
+        setOrders((curr) => (curr.length === 0 ? fallbackRecentOrders : curr));
       }
       if (stfRes.status === 'fulfilled' && stfRes.value.ok) {
         const d = await stfRes.value.json();
@@ -267,7 +281,7 @@ export default function ManagerDashboardPage() {
         const d = await delRes.value.json();
         const list = Array.isArray(d.assignments) ? d.assignments : [];
         setDeliveryAssignments(list);
-        if (!selectedDeliveryOrderId && list.length > 0) {
+        if (!selectedDeliveryOrderRef.current && list.length > 0) {
           setSelectedDeliveryOrderId(list[0].orderId);
         }
       }
@@ -315,20 +329,22 @@ export default function ManagerDashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedDeliveryOrderId]);
+  }, [isSoundAlertEnabled, showToast]);
 
   const refreshLiveOpsFeed = useCallback(async () => {
     try {
       const [ovRes, ordRes, delRes, ntfRes] = await Promise.allSettled([
-        fetch('/api/ops/overview', { cache: 'no-store' }),
-        fetch('/api/cms/orders', { cache: 'no-store' }),
-        fetch('/api/ops/deliveries', { cache: 'no-store' }),
-        fetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
+        opsFetch('/api/ops/overview', { cache: 'no-store' }),
+        opsFetch('/api/cms/orders', { cache: 'no-store' }),
+        opsFetch('/api/ops/deliveries', { cache: 'no-store' }),
+        opsFetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
       ]);
       if (ovRes.status === 'fulfilled' && ovRes.value.ok) setOverview(await ovRes.value.json());
       if (ordRes.status === 'fulfilled' && ordRes.value.ok) {
         const d = await ordRes.value.json();
-        setOrders(Array.isArray(d.orders) ? d.orders : []);
+        if (Array.isArray(d.orders)) {
+          setOrders(d.orders);
+        }
       }
       if (delRes.status === 'fulfilled' && delRes.value.ok) {
         const d = await delRes.value.json();
@@ -357,7 +373,7 @@ export default function ManagerDashboardPage() {
 
   const loadReports = useCallback(async (period: 'daily' | 'weekly' | 'monthly') => {
     try {
-      const res = await fetch(`/api/ops/reports?period=${period}`, { cache: 'no-store' });
+      const res = await opsFetch(`/api/ops/reports?period=${period}`, { cache: 'no-store' });
       if (res.ok) setReportData(await res.json());
     } catch {}
   }, []);
@@ -433,9 +449,8 @@ export default function ManagerDashboardPage() {
     setLoggingIn(true);
     setLoginErr('');
     try {
-      const res = await fetch('/api/ops/session', {
+      const res = await opsFetch('/api/ops/session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({ identifier: identifier.trim(), password }),
       });
       const d = await res.json();
@@ -448,6 +463,7 @@ export default function ManagerDashboardPage() {
           window.location.href = '/rider';
           return;
         }
+        if (d.token) setOpsToken(d.token);
         await loadSession();
       } else {
         setLoginErr(d.error || 'Invalid credentials.');
@@ -460,7 +476,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleLogout = async () => {
-    await fetch('/api/ops/session', { method: 'DELETE' });
+    await opsFetch('/api/ops/session', { method: 'DELETE' });
+    removeOpsToken();
     setAuthenticated(false);
     setPassword('');
   };
@@ -468,9 +485,8 @@ export default function ManagerDashboardPage() {
   const handleOrderStatus = async (orderId: string, orderStatus: string) => {
     const prevOrders = orders;
     setOrders((curr) => curr.map((o) => (o.orderId === orderId ? { ...o, orderStatus } : o)));
-    const res = await fetch('/api/cms/orders', {
+    const res = await opsFetch('/api/cms/orders', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ orderId, orderStatus }),
     });
     const d = await res.json().catch(() => ({}));
@@ -507,9 +523,8 @@ export default function ManagerDashboardPage() {
       )
     );
 
-    const res = await fetch('/api/cms/orders', {
+    const res = await opsFetch('/api/cms/orders', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({
         orderId,
         paymentStatus,
@@ -541,9 +556,8 @@ export default function ManagerDashboardPage() {
     const nextSn = prompt(`Enter Serial Number(s) for ${targetItem.name}:`, currentSn);
     if (nextSn === null) return;
     items[itemIdx] = { ...targetItem, serialNumber: nextSn.trim().toUpperCase() || undefined };
-    const res = await fetch('/api/cms/orders', {
+    const res = await opsFetch('/api/cms/orders', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ orderId: ord.orderId, items }),
     });
     if (res.ok) {
@@ -569,9 +583,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleAssignStaff = async (orderId: string, staffId: string) => {
-    const res = await fetch('/api/ops/deliveries', {
+    const res = await opsFetch('/api/ops/deliveries', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ action: 'confirm_and_assign_staff', orderId, staffId }),
     });
     if (res.ok) {
@@ -585,9 +598,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleAssignRider = async (orderId: string, riderId: string) => {
-    const res = await fetch('/api/ops/deliveries', {
+    const res = await opsFetch('/api/ops/deliveries', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({
         action: 'assign_rider',
         orderId,
@@ -609,9 +621,8 @@ export default function ManagerDashboardPage() {
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
-    const res = await fetch('/api/ops/tasks', {
+    const res = await opsFetch('/api/ops/tasks', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({
         title: taskTitle.trim(),
         assignedToId: taskStaffId || null,
@@ -630,9 +641,8 @@ export default function ManagerDashboardPage() {
   const handleUpdateStock = async (product: any) => {
     const qty = Number(stockDrafts[product.id] ?? product.stockQuantity ?? 0);
     if (isNaN(qty) || qty < 0) return;
-    const res = await fetch('/api/cms/products', {
+    const res = await opsFetch('/api/cms/products', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ id: product.id, stockQuantity: qty, inStock: qty > 0 }),
     });
     if (res.ok) {
@@ -646,9 +656,8 @@ export default function ManagerDashboardPage() {
 
   const handleToggleProductAvail = async (product: any) => {
     const nextInStock = !product.inStock;
-    const res = await fetch('/api/cms/products', {
+    const res = await opsFetch('/api/cms/products', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ id: product.id, inStock: nextInStock, stockQuantity: nextInStock ? Math.max(1, Number(product.stockQuantity) || 10) : 0 }),
     });
     if (res.ok) {
@@ -659,9 +668,8 @@ export default function ManagerDashboardPage() {
 
   const handleCreateProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch('/api/cms/products', {
+    const res = await opsFetch('/api/cms/products', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({
         ...newProd,
         price: Number(newProd.price) || 0,
@@ -699,9 +707,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleReturnAction = async (id: string, action: 'approve' | 'reject' | 'exchange') => {
-    const res = await fetch('/api/ops/returns', {
+    const res = await opsFetch('/api/ops/returns', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ id, action }),
     });
     if (res.ok) {
@@ -714,9 +721,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleConfirmSettlement = async (settlementId: string) => {
-    const res = await fetch('/api/ops/cod', {
+    const res = await opsFetch('/api/ops/cod', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ settlementId }),
     });
     if (res.ok) {
@@ -729,9 +735,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleReconcileSingleCollection = async (collectionId: string) => {
-    const res = await fetch('/api/ops/cod', {
+    const res = await opsFetch('/api/ops/cod', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ collectionId }),
     });
     if (res.ok) {
@@ -743,9 +748,8 @@ export default function ManagerDashboardPage() {
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!expTitle.trim() || !expAmount) return;
-    const res = await fetch('/api/ops/expenses', {
+    const res = await opsFetch('/api/ops/expenses', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({
         title: expTitle.trim(),
         category: expCategory,
@@ -762,9 +766,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleRiderApproval = async (riderId: string, approvalStatus: 'APPROVED' | 'REJECTED') => {
-    const res = await fetch(`/api/admin/riders/${encodeURIComponent(riderId)}`, {
+    const res = await opsFetch(`/api/admin/riders/${encodeURIComponent(riderId)}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ approvalStatus }),
     });
     if (res.ok) {
@@ -774,9 +777,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleLeaveAction = async (id: string, status: 'APPROVED' | 'REJECTED') => {
-    const res = await fetch('/api/ops/leaves', {
+    const res = await opsFetch('/api/ops/leaves', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ id, status }),
     });
     if (res.ok) {
@@ -787,9 +789,8 @@ export default function ManagerDashboardPage() {
 
   const handleMarkAllNotificationsRead = async () => {
     try {
-      const res = await fetch('/api/notifications', {
+      const res = await opsFetch('/api/notifications', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({ action: 'mark_all_read', recipient: 'ADMIN' }),
       });
       if (res.ok) {
@@ -802,9 +803,8 @@ export default function ManagerDashboardPage() {
 
   const handleClearAllNotifications = async () => {
     try {
-      const res = await fetch('/api/notifications', {
+      const res = await opsFetch('/api/notifications', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify({ action: 'clear_all', recipient: 'ADMIN' }),
       });
       if (res.ok) {
@@ -825,9 +825,8 @@ export default function ManagerDashboardPage() {
     try {
       const method = editingBlogId ? 'PUT' : 'POST';
       const payload = editingBlogId ? { id: editingBlogId, ...blogForm } : blogForm;
-      const res = await fetch('/api/cms/blogs', {
+      const res = await opsFetch('/api/cms/blogs', {
         method,
-        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: JSON.stringify(payload),
       });
       const d = await res.json().catch(() => ({}));
@@ -857,7 +856,7 @@ export default function ManagerDashboardPage() {
 
   const handleDeleteBlog = async (id: string) => {
     if (!confirm('Delete this blog post permanently?')) return;
-    const res = await fetch(`/api/cms/blogs?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const res = await opsFetch(`/api/cms/blogs?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
     if (res.ok) {
       showToast('Blog post deleted.');
       loadData(true);
@@ -868,9 +867,8 @@ export default function ManagerDashboardPage() {
   };
 
   const handleUpdateLeadStatus = async (id: string, status: 'NEW' | 'CONTACTED' | 'CLOSED') => {
-    const res = await fetch('/api/leads', {
+    const res = await opsFetch('/api/leads', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ id, status }),
     });
     if (res.ok) {
@@ -1094,9 +1092,8 @@ export default function ManagerDashboardPage() {
                           type="button"
                           onClick={() => {
                             setNotifDropdownOpen(false);
-                            fetch('/api/notifications', {
+                            opsFetch('/api/notifications', {
                               method: 'PATCH',
-                              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                               body: JSON.stringify({ id: n.id }),
                             }).catch(() => {});
                             setNotifications((prev) =>
@@ -1361,7 +1358,10 @@ export default function ManagerDashboardPage() {
                     <option value="Confirmed">Confirmed</option>
                     <option value="Assigned to Staff">Assigned to Staff</option>
                     <option value="Packing">Packing</option>
+                    <option value="Packed">Packed</option>
+                    <option value="Ready">Ready</option>
                     <option value="Ready for Pickup">Ready for Pickup</option>
+                    <option value="Shipped">Dispatched</option>
                     <option value="Out For Delivery">Out For Delivery</option>
                     <option value="Delivered">Delivered</option>
                   </select>
@@ -1379,7 +1379,9 @@ export default function ManagerDashboardPage() {
                       (ord.paymentMethod || '').toLowerCase().includes('pickup') ||
                       (ord.paymentMethod || '').toLowerCase().includes('counter');
                     const isPendingPay =
-                      ord.paymentStatus === 'Verification Pending' || ord.paymentStatus === 'Pending Payment';
+                      ord.paymentStatus === 'Verification Pending' ||
+                      ord.paymentStatus === 'Pending Payment' ||
+                      ord.paymentStatus === 'Pending';
                     const isOrderApproved =
                       ord.paymentStatus === 'Paid' ||
                       ord.orderStatus === 'Delivered' ||
@@ -1569,6 +1571,28 @@ export default function ManagerDashboardPage() {
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 <span>Approve Payment (Paid)</span>
+                              </button>
+                            )}
+
+                            {!isPickupOrder && !['Shipped', 'Out For Delivery', 'Out for Delivery', 'Rider Assigned', 'Picked Up', 'Delivered', 'Cancelled'].includes(ord.orderStatus) && (
+                              <button
+                                type="button"
+                                onClick={() => handleOrderStatus(ord.orderId, 'Shipped')}
+                                className="w-full h-8.5 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <Truck className="w-3.5 h-3.5" />
+                                <span>Dispatch Order</span>
+                              </button>
+                            )}
+
+                            {!isPickupOrder && ['Shipped', 'Out For Delivery', 'Out for Delivery', 'Rider Assigned', 'Picked Up'].includes(ord.orderStatus) && (
+                              <button
+                                type="button"
+                                onClick={() => handleOrderStatus(ord.orderId, 'Delivered')}
+                                className="w-full h-8.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Mark Delivered</span>
                               </button>
                             )}
 

@@ -240,8 +240,9 @@ export function hasStaffOrAdminSession(request: NextRequest | Request): { author
 
 export function hasManagerOrAdminSession(request: NextRequest | Request): { authorized: boolean } & StaffSessionDetails {
   const session = hasStaffOrAdminSession(request);
-  if (session.authorized && (session.role === 'ADMIN' || session.role === 'MANAGER')) {
-    return session;
+  const roleUpper = String(session.role || '').trim().toUpperCase();
+  if (session.authorized && (roleUpper === 'ADMIN' || roleUpper === 'SUPER_ADMIN' || roleUpper === 'MANAGER')) {
+    return { ...session, role: roleUpper === 'MANAGER' ? 'MANAGER' : 'ADMIN' };
   }
   return { authorized: false };
 }

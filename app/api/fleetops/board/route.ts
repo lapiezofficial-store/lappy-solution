@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import {
   getFleetOpsState,
   saveFleetOpsState,
@@ -202,18 +202,23 @@ export async function POST(req: NextRequest) {
         note: `Moved from ${existing.orderStatus} → ${nextStatus} by ${auth.role || 'Admin'}`,
       });
 
-      await triggerPusherEvent('admin-channel', 'fleet-order-updated', {
-        orderId: updated.orderId,
-        orderStatus: nextStatus,
-      }).catch(() => {});
-
-      await notifyCustomerOnOrderUpdate({
-        orderId: updated.orderId,
-        customerName: updated.customerName,
-        phone: updated.phone,
-        customerEmail: updated.customerEmail,
-        orderStatus: nextStatus,
-      }).catch(() => {});
+      await Promise.allSettled([
+        triggerPusherEvent('admin-channel', 'fleet-order-updated', {
+          orderId: updated.orderId,
+          orderStatus: nextStatus,
+        }),
+        broadcastOrderLifecycleEvent('order-updated', {
+          orderId: updated.orderId,
+          orderStatus: nextStatus,
+        }),
+        notifyCustomerOnOrderUpdate({
+          orderId: updated.orderId,
+          customerName: updated.customerName,
+          phone: updated.phone,
+          customerEmail: updated.customerEmail,
+          orderStatus: nextStatus,
+        }),
+      ]);
 
       return NextResponse.json({ success: true, order: updated });
     }

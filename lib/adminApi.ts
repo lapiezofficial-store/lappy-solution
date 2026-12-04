@@ -1,6 +1,7 @@
 // Authenticated API client for CMS operations with multi-tab real-time sync
 
 const ADMIN_TOKEN_KEY = 'ls_admin_token';
+const OPS_TOKEN_KEY = 'ls_ops_token';
 const CMS_SYNC_CHANNEL_NAME = 'lapiez_cms_sync';
 const CMS_LAST_SYNC_KEY = 'ls_last_cms_sync';
 
@@ -25,6 +26,75 @@ export function removeAdminToken(): void {
   try {
     localStorage.removeItem(ADMIN_TOKEN_KEY);
   } catch {}
+}
+
+export function getOpsToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return sessionStorage.getItem(OPS_TOKEN_KEY) || localStorage.getItem(OPS_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setOpsToken(token: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(OPS_TOKEN_KEY, token);
+  } catch {}
+}
+
+export function removeOpsToken(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem(OPS_TOKEN_KEY);
+    localStorage.removeItem(OPS_TOKEN_KEY);
+  } catch {}
+}
+
+/**
+ * Authenticated fetch for shared Admin + Manager UI endpoints (Riders, Dispatch, Orders, Ops).
+ * Sends cookies AND any available Admin or Manager/Staff bearer token.
+ */
+export async function opsFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const adminToken = getAdminToken();
+  const opsToken = getOpsToken();
+  const headers = new Headers(init.headers || {});
+
+  if (!headers.has('Content-Type') && !(init.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  if (!headers.has('X-Requested-With')) {
+    headers.set('X-Requested-With', 'XMLHttpRequest');
+  }
+
+  if (opsToken) {
+    if (!headers.has('x-staff-token')) {
+      headers.set('x-staff-token', opsToken);
+    }
+    if (!headers.has('x-admin-token') && !adminToken) {
+      headers.set('x-admin-token', opsToken);
+    }
+    if (!headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${opsToken}`);
+    }
+  }
+
+  if (adminToken) {
+    if (!headers.has('Authorization')) {
+      headers.set('Authorization', `Bearer ${adminToken}`);
+    }
+    if (!headers.has('x-admin-token')) {
+      headers.set('x-admin-token', adminToken);
+    }
+  }
+
+  return fetch(input, {
+    ...init,
+    headers,
+    credentials: 'include',
+  });
 }
 
 /**

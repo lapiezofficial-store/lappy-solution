@@ -13,6 +13,7 @@ import {
 import { WhatsAppIcon } from '../WhatsAppIcon';
 import RiderActivityModal from './RiderActivityModal';
 import OrderChatModal from '../OrderChatModal';
+import { opsFetch, broadcastCmsUpdate } from '@/lib/adminApi';
 
 interface Rider {
   id: string;
@@ -104,7 +105,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
   const fetchAllPayouts = async () => {
     try {
       setLoadingAllPayouts(true);
-      const res = await fetch('/api/admin/payouts');
+      const res = await opsFetch('/api/admin/payouts');
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) setAllPayouts(data);
@@ -130,7 +131,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
   const fetchRiderPayouts = async (rId: string) => {
     try {
       setLoadingRiderPayouts(true);
-      const res = await fetch(`/api/admin/payouts?riderId=${encodeURIComponent(rId)}`);
+      const res = await opsFetch(`/api/admin/payouts?riderId=${encodeURIComponent(rId)}`);
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) setRiderPayouts(data);
@@ -183,7 +184,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
       } else {
         setIsRefreshing(true);
       }
-      const res = await fetch('/api/admin/riders?includeQueue=true', { cache: 'no-store' });
+      const res = await opsFetch('/api/admin/riders?includeQueue=true', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -232,9 +233,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
 
     try {
       setIsSubmitting(true);
-      const res = await fetch('/api/admin/riders', {
+      const res = await opsFetch('/api/admin/riders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(addForm),
       });
 
@@ -270,9 +270,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
     if (!confirm(`Are you sure you want to approve ${rider.name} (${rider.riderCode || rider.phone})?`)) return;
 
     try {
-      const res = await fetch(`/api/admin/riders/${rider.id}`, {
+      const res = await opsFetch(`/api/admin/riders/${rider.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ approvalStatus: 'APPROVED' }),
       });
 
@@ -293,9 +292,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
     if (reason === null) return;
 
     try {
-      const res = await fetch(`/api/admin/riders/${rider.id}`, {
+      const res = await opsFetch(`/api/admin/riders/${rider.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ approvalStatus: 'REJECTED', rejectionReason: reason }),
       });
 
@@ -322,9 +320,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
     }
 
     try {
-      const res = await fetch(`/api/admin/riders/${rider.id}`, {
+      const res = await opsFetch(`/api/admin/riders/${rider.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isBlocked: !rider.isBlocked, blockReason: reason }),
       });
 
@@ -362,9 +359,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
 
     try {
       setIsSubmitting(true);
-      const res = await fetch(`/api/admin/riders/${selectedRider.id}`, {
+      const res = await opsFetch(`/api/admin/riders/${selectedRider.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editForm),
       });
 
@@ -390,7 +386,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
     }
 
     try {
-      const res = await fetch(`/api/admin/riders/${rider.id}`, {
+      const res = await opsFetch(`/api/admin/riders/${rider.id}`, {
         method: 'DELETE',
       });
 
@@ -416,9 +412,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
 
     try {
       setIsSubmitting(true);
-      const res = await fetch('/api/admin/payouts', {
+      const res = await opsFetch('/api/admin/payouts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           riderId: selectedRider.id,
           amount: Number(payoutAmount),
@@ -453,13 +448,13 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
     }
     try {
       setAssigningOrderId(orderId);
-      const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/assign`, {
+      const res = await opsFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/assign`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ riderId: targetRiderId, orderStatus: 'Out For Delivery' }),
       });
       const data = await res.json();
       if (res.ok) {
+        broadcastCmsUpdate('orders');
         await fetchRiders(false);
       } else {
         alert(data.error || 'Failed to dispatch order');

@@ -1061,7 +1061,7 @@ export default function AdminPage() {
       } else if (orderFilter === 'packed') {
         if (o.orderStatus !== 'Packed') return false;
       } else if (orderFilter === 'shipped') {
-        if (o.orderStatus !== 'Shipped') return false;
+        if (!['Shipped', 'Out For Delivery', 'Out for Delivery', 'Rider Assigned', 'Picked Up'].includes(o.orderStatus)) return false;
       } else if (orderFilter === 'delivered') {
         if (o.orderStatus !== 'Delivered') return false;
       }
@@ -1079,44 +1079,58 @@ export default function AdminPage() {
     });
   }, [orders, orderFilter, orderSearch]);
 
-  // Order Actions (1-click instant verification & bill unlock)
-  const handleVerifyPayment = (orderId: string) => {
+  // Order Actions (1-click instant verification, dispatch & DB persistence)
+  const handleVerifyPayment = async (orderId: string) => {
     const finalApprover = 'Lapiez';
+    const currentOrder = orders.find((o) => o.orderId === orderId);
+    const nextOrderStatus =
+      currentOrder && (!currentOrder.orderStatus || currentOrder.orderStatus === 'Confirmed' || currentOrder.orderStatus === 'Pending')
+        ? 'Packed'
+        : currentOrder?.orderStatus;
 
-    const updated = orders.map(o => {
-      if (o.orderId === orderId) {
-        let updatedAddr = o.address || '';
-        if (updatedAddr.includes('Approved By:')) {
-          updatedAddr = updatedAddr.replace(/Approved By:\s*([^•\n]+)/i, `Approved By: ${finalApprover}`);
-        } else {
-          updatedAddr = `${updatedAddr} • Approved By: ${finalApprover}`;
-        }
-        return {
-          ...o,
-          address: updatedAddr,
+    try {
+      const res = await adminFetch('/api/cms/orders', {
+        method: 'PUT',
+        body: JSON.stringify({
+          orderId,
           paymentStatus: 'Paid',
-          orderStatus: o.orderStatus === 'Confirmed' || o.orderStatus === 'Pending' ? 'Packed' : o.orderStatus,
+          ...(nextOrderStatus ? { orderStatus: nextOrderStatus } : {}),
           approvedBy: finalApprover,
-        };
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Failed to verify payment. Please try again.');
+        return;
       }
-      return o;
-    });
-    updateOrders(updated);
-    showToast(`Payment verified & approved for #${orderId}! Official GST Bill is unlocked.`);
+      await fetchOrders().catch(() => { });
+      broadcastCmsUpdate('orders');
+      showToast(`Payment verified & approved for #${orderId}! Official GST Bill is unlocked.`);
+    } catch {
+      showToast('Network error verifying payment.');
+    }
   };
 
-  const handleUpdateOrderStatus = (orderId: string, newStatus: string) => {
-    const updated = orders.map(o => {
-      if (o.orderId === orderId) {
-        return {
-          ...o,
-          orderStatus: newStatus
-        };
+  const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
+    try {
+      const res = await adminFetch('/api/cms/orders', {
+        method: 'PUT',
+        body: JSON.stringify({
+          orderId,
+          orderStatus: newStatus,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || `Failed to update order #${orderId} to ${newStatus}.`);
+        return;
       }
-      return o;
-    });
-    updateOrders(updated);
-    showToast(`Order ${orderId} marked as ${newStatus}!`);
+      await fetchOrders().catch(() => { });
+      broadcastCmsUpdate('orders');
+      showToast(`Order #${orderId} marked as ${newStatus}!`);
+    } catch {
+      showToast('Network error updating order status.');
+    }
   };
 
   const handlePromptEditSerialNumber = async (order: any, itemIdx: number) => {
@@ -5343,7 +5357,7 @@ export default function AdminPage() {
                 {filteredOrders.length > 0 ? (
                   <div className="space-y-3.5">
                     {filteredOrders.map((order) => {
-                      const isPending = order.paymentStatus === 'Verification Pending' || order.paymentStatus === 'Pending';
+                      const isPending = order.paymentStatus === 'Verification Pending' || order.paymentStatus === 'Pending' || order.paymentStatus === 'Pending Payment';
                       const isPaid = order.paymentStatus === 'Paid';
                       const isPickupOrder = (order as any).isStorePickup || order.address?.toLowerCase().includes('pickup') || order.paymentMethod?.toLowerCase().includes('pickup');
                       const handedOverBy = (order as any).pickupHandedBy || order.address?.match(/(?:Handed Over By|Sold By):\s*([^•\n]+)/i)?.[1]?.trim() || '';
@@ -5601,7 +5615,7 @@ export default function AdminPage() {
                                       </button>
                                     )}
 
-                                    {order.orderStatus !== 'Shipped' && order.orderStatus !== 'Delivered' && (
+                                    {!['Shipped', 'Out For Delivery', 'Out for Delivery', 'Rider Assigned', 'Picked Up', 'Delivered', 'Cancelled'].includes(order.orderStatus) && (
                                       <button
                                         onClick={() => handleUpdateOrderStatus(order.orderId, 'Shipped')}
                                         className="w-full h-8 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
@@ -5611,7 +5625,7 @@ export default function AdminPage() {
                                       </button>
                                     )}
 
-                                    {order.orderStatus === 'Shipped' && (
+                                    {['Shipped', 'Out For Delivery', 'Out for Delivery', 'Rider Assigned', 'Picked Up'].includes(order.orderStatus) && (
                                       <button
                                         onClick={() => handleUpdateOrderStatus(order.orderId, 'Delivered')}
                                         className="w-full h-8 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
@@ -5759,7 +5773,7 @@ export default function AdminPage() {
                                     </button>
                                   )}
 
-                                  {!isPickupOrder && ['Confirmed', 'Packed'].includes(order.orderStatus) && (
+                                  {!isPickupOrder && ['Pending', 'Confirmed', 'Assigned to Staff', 'Packing', 'Packed', 'Ready'].includes(order.orderStatus) && (
                                     <button
                                       onClick={() => handleUpdateOrderStatus(order.orderId, 'Shipped')}
                                       className="px-2.5 h-8 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
@@ -5770,7 +5784,7 @@ export default function AdminPage() {
                                     </button>
                                   )}
 
-                                  {!isPickupOrder && order.orderStatus === 'Shipped' && (
+                                  {!isPickupOrder && ['Shipped', 'Out For Delivery', 'Out for Delivery', 'Rider Assigned', 'Picked Up'].includes(order.orderStatus) && (
                                     <button
                                       onClick={() => handleUpdateOrderStatus(order.orderId, 'Delivered')}
                                       className="px-2.5 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
@@ -5886,13 +5900,8 @@ export default function AdminPage() {
                     currentRiderId={assigningOrder.riderId}
                     onClose={() => setAssigningOrder(null)}
                     onSuccess={(updatedOrder, assignedRider) => {
-                      updateOrders(
-                        orders.map((o) =>
-                          o.orderId === updatedOrder.orderId
-                            ? { ...o, riderId: updatedOrder.riderId, orderStatus: updatedOrder.orderStatus, rider: assignedRider }
-                            : o
-                        )
-                      );
+                      fetchOrders().catch(() => { });
+                      broadcastCmsUpdate('orders');
                       showToast(
                         assignedRider
                           ? `Order #${updatedOrder.orderId} assigned to ${assignedRider.name}!`
