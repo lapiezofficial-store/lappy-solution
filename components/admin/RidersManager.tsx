@@ -505,69 +505,80 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
   return (
     <div className="space-y-6">
       {/* Top Banner & Fleet Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         {/* Card 1: Total Fleet */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-gray-500 uppercase">Total Fleet</span>
-            <div className="p-2 bg-blue-50 text-blue-600 rounded-xl">
-              <Bike className="w-5 h-5" />
-            </div>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Fleet</span>
+            <Bike className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="text-2xl font-black text-gray-900 mt-2">{riders.length}</div>
-          <span className="text-[11px] text-gray-400 mt-0.5 block">Total delivery partners</span>
+          <div className="text-2xl font-bold text-slate-900 mt-2">{riders.length}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Registered riders</span>
         </div>
 
-        {/* Card 2: Live Tracking & Online */}
+        {/* Card 2: Online Riders */}
         <div
           onClick={() => setFilterTab('tracking')}
-          className={`border rounded-2xl p-4 shadow-xs transition-all cursor-pointer ${filterTab === 'tracking' ? 'ring-2 ring-emerald-500 bg-emerald-50/50' : 'bg-white border-gray-200 hover:border-emerald-300'
-            }`}
+          className={`border rounded-2xl p-4 transition-colors cursor-pointer ${
+            filterTab === 'tracking'
+              ? 'border-[#1A56DB] bg-blue-50/40'
+              : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-emerald-700 uppercase">Live On-Road GPS</span>
-            <div className="p-2 bg-emerald-100 text-emerald-700 rounded-xl">
-              <Radar className="w-5 h-5 text-emerald-600" />
-            </div>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">On Duty</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
           </div>
-          <div className="text-2xl font-black text-emerald-600 mt-2">{onlineCount}</div>
-          <span className="text-[11px] text-emerald-600/80 mt-0.5 block">Live tracked in Garhwa/Palamu</span>
+          <div className="text-2xl font-bold text-slate-900 mt-2">{onlineCount}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Active partners</span>
         </div>
 
         {/* Card 3: Pending Approvals */}
-        <div className={`border rounded-2xl p-4 shadow-xs transition-all ${pendingCount > 0 ? 'bg-amber-50/60 border-amber-300' : 'bg-white border-gray-200'
-          }`}>
+        <div
+          onClick={() => setFilterTab('pending')}
+          className={`border rounded-2xl p-4 transition-colors cursor-pointer ${
+            filterTab === 'pending'
+              ? 'border-[#1A56DB] bg-blue-50/40'
+              : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-amber-700 uppercase">Pending Review</span>
-            <div className="p-2 bg-amber-100 text-amber-700 rounded-xl">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pending Review</span>
+            <AlertTriangle className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="text-2xl font-black text-amber-700 mt-2">{pendingCount}</div>
-          <span className="text-[11px] text-amber-600 mt-0.5 block">Awaiting admin approve</span>
+          <div className="text-2xl font-bold text-slate-900 mt-2">{pendingCount}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Awaiting approval</span>
         </div>
 
-        {/* Card 4: Unpaid Earnings */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
+        {/* Card 4: Pending Payouts */}
+        <div
+          onClick={() => {
+            setFilterTab('payouts');
+            fetchAllPayouts();
+          }}
+          className={`border rounded-2xl p-4 transition-colors cursor-pointer ${
+            filterTab === 'payouts'
+              ? 'border-[#1A56DB] bg-blue-50/40'
+              : 'bg-white border-slate-200 hover:border-slate-300'
+          }`}
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-gray-500 uppercase">Pending Payouts</span>
-            <div className="p-2 bg-purple-50 text-purple-600 rounded-xl">
-              <Wallet className="w-5 h-5" />
-            </div>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Pending Payouts</span>
+            <Wallet className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="text-2xl font-black text-purple-700 mt-2">₹{totalBalanceDue.toLocaleString('en-IN')}</div>
-          <span className="text-[11px] text-gray-400 mt-0.5 block">Unsettled wallet balance</span>
+          <div className="text-2xl font-bold text-slate-900 mt-2">₹{totalBalanceDue.toLocaleString('en-IN')}</div>
+          <span className="text-[11px] text-slate-400 mt-0.5 block">Unsettled balance</span>
         </div>
 
-        {/* Card 5: Action Button + Rider App Links */}
-        <div className="bg-gradient-to-br from-[#2271b1] to-[#135e96] rounded-2xl p-4 shadow-sm text-white flex flex-col justify-between gap-2">
+        {/* Card 5: Add Rider */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col justify-between gap-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="font-extrabold text-sm text-white">Rider App &amp; ID</h4>
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Rider App</span>
             <div className="flex items-center gap-1">
               <a
                 href="/rider/login"
                 target="_blank"
-                className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white"
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600"
                 title="Open Rider App"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -575,7 +586,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
               <a
                 href="/downloads/lapiez-rider.apk"
                 download="Lapiez-Rider-App.apk"
-                className="p-1.5 rounded-lg bg-emerald-500/30 hover:bg-emerald-500/50 text-emerald-100"
+                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600"
                 title="Download Rider Android APK"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -584,7 +595,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
           </div>
           <button
             onClick={() => setShowAddModal(true)}
-            className="bg-white text-[#135e96] hover:bg-blue-50 font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+            className="w-full bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-semibold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add New Rider</span>
@@ -594,15 +605,15 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
 
       {/* LIVE DISPATCH QUEUE: Orders waiting for Rider assignment */}
       {undispatchedOrders.length > 0 && (
-        <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-amber-700" />
-              <h4 className="text-xs sm:text-sm font-black text-amber-950">
+              <Truck className="w-4 h-4 text-[#1A56DB]" />
+              <h4 className="text-xs sm:text-sm font-bold text-slate-900">
                 Pending Delivery Dispatch ({undispatchedOrders.length})
               </h4>
             </div>
-            <span className="text-[11px] font-semibold text-amber-800">
+            <span className="text-[11px] font-medium text-slate-500">
               Select Rider &rarr; Dispatch
             </span>
           </div>
@@ -611,22 +622,22 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
             {undispatchedOrders.slice(0, 6).map((ord) => {
               const eligibleRiders = riders.filter((r) => r.approvalStatus === 'APPROVED' && !r.isBlocked);
               return (
-                <div key={ord.id} className="bg-white border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+                <div key={ord.id} className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-black text-blue-700">#{ord.orderId}</span>
-                      <span className="text-xs font-extrabold text-emerald-700">₹{ord.totalAmount.toLocaleString('en-IN')}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-bold">{ord.orderStatus}</span>
+                      <span className="font-mono text-xs font-bold text-[#1A56DB]">#{ord.orderId}</span>
+                      <span className="text-xs font-bold text-slate-900">₹{ord.totalAmount.toLocaleString('en-IN')}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600 font-semibold">{ord.orderStatus}</span>
                     </div>
-                    <div className="text-xs font-bold text-gray-900 truncate mt-0.5">{ord.customerName}</div>
-                    <div className="text-[11px] text-gray-500 truncate">{ord.address}</div>
+                    <div className="text-xs font-semibold text-slate-900 truncate mt-0.5">{ord.customerName}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{ord.address}</div>
                   </div>
 
                   <div className="flex items-center gap-1.5 flex-shrink-0">
                     <select
                       value={quickAssignSelection[ord.orderId] || ''}
                       onChange={(e) => setQuickAssignSelection((prev) => ({ ...prev, [ord.orderId]: e.target.value }))}
-                      className="h-8 px-2 rounded-lg border border-gray-200 bg-gray-50 text-xs font-semibold text-gray-800 max-w-[140px]"
+                      className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-800 max-w-[140px]"
                     >
                       <option value="">Select Rider...</option>
                       {eligibleRiders.map((r) => (
@@ -639,7 +650,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                       type="button"
                       disabled={assigningOrderId === ord.orderId || !quickAssignSelection[ord.orderId]}
                       onClick={() => handleQuickDispatch(ord.orderId)}
-                      className="h-8 px-3 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                      className="h-8 px-3 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                     >
                       {assigningOrderId === ord.orderId ? '...' : 'Dispatch'}
                     </button>
@@ -652,59 +663,63 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
       )}
 
       {/* Control Bar & Filter Tabs */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row gap-3 items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col md:flex-row gap-3 items-center justify-between">
         {/* Search */}
         <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by Rider ID, Name, Phone, Area..."
-            className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#2271b1]"
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-[#1A56DB]"
           />
         </div>
 
         {/* Status Filter Tabs */}
         <div className="flex items-center gap-2 w-full md:w-auto justify-between md:justify-end overflow-x-auto pb-1 md:pb-0">
-          <div className="flex bg-gray-100 p-1 rounded-xl text-xs font-bold shrink-0">
+          <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-semibold shrink-0">
             <button
               onClick={() => setFilterTab('all')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${filterTab === 'all' ? 'bg-white shadow-xs text-gray-900 font-bold' : 'text-gray-500 hover:text-gray-800'
-                }`}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                filterTab === 'all' ? 'bg-white shadow-2xs text-[#1A56DB] font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              All Fleet ({riders.length})
+              All ({riders.length})
             </button>
 
             <button
               onClick={() => setFilterTab('tracking')}
-              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${filterTab === 'tracking' ? 'bg-emerald-600 text-white shadow-xs font-bold' : 'text-emerald-700 hover:text-emerald-800'
-                }`}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                filterTab === 'tracking' ? 'bg-white shadow-2xs text-[#1A56DB] font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
-              <Compass className="w-3.5 h-3.5" />
-              <span>Live GPS Tracking ({onlineCount})</span>
+              On Duty ({onlineCount})
             </button>
 
             <button
               onClick={() => setFilterTab('pending')}
-              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 ${filterTab === 'pending' ? 'bg-amber-500 text-white shadow-xs font-bold' : 'text-amber-700 hover:text-amber-800'
-                }`}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                filterTab === 'pending' ? 'bg-white shadow-2xs text-[#1A56DB] font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               Pending ({pendingCount})
             </button>
 
             <button
               onClick={() => setFilterTab('approved')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${filterTab === 'approved' ? 'bg-white shadow-xs text-emerald-700 font-bold' : 'text-gray-500 hover:text-gray-800'
-                }`}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                filterTab === 'approved' ? 'bg-white shadow-2xs text-[#1A56DB] font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               Approved ({approvedCount})
             </button>
 
             <button
               onClick={() => setFilterTab('blocked')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${filterTab === 'blocked' ? 'bg-white shadow-xs text-red-600 font-bold' : 'text-gray-500 hover:text-gray-800'
-                }`}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                filterTab === 'blocked' ? 'bg-white shadow-2xs text-[#1A56DB] font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               Blocked ({blockedCount})
             </button>
@@ -714,20 +729,21 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                 setFilterTab('payouts');
                 fetchAllPayouts();
               }}
-              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${filterTab === 'payouts' ? 'bg-slate-900 text-white shadow-xs font-bold' : 'text-slate-700 hover:text-slate-900'
-                }`}
+              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
+                filterTab === 'payouts' ? 'bg-white shadow-2xs text-[#1A56DB] font-bold' : 'text-slate-600 hover:text-slate-900'
+              }`}
             >
               <Wallet className="w-3.5 h-3.5" />
-              <span>Payouts &amp; Settlements</span>
+              <span>Payouts</span>
             </button>
           </div>
 
           <button
             onClick={() => fetchRiders(false)}
-            className="p-2 text-gray-500 hover:text-gray-800 bg-gray-50 border border-gray-200 rounded-xl hover:bg-gray-100 shrink-0 cursor-pointer"
-            title="Refresh Fleet List & GPS Locations"
+            className="p-2 text-slate-500 hover:text-slate-800 bg-slate-50 border border-slate-200 rounded-xl hover:bg-slate-100 shrink-0 cursor-pointer"
+            title="Refresh Fleet List"
           >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-[#1A56DB]' : ''}`} />
           </button>
         </div>
       </div>
@@ -1037,49 +1053,43 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                   }`}
               >
                 <div className="space-y-3">
-                  {/* Top Bar: Rider Code + Status Badge (Full width, zero wrapping) */}
-                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-gray-100">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-mono text-xs font-black text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-200 whitespace-nowrap shrink-0 tracking-wide">
+                  {/* Top Bar: Rider Code + Status Badge */}
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-mono text-xs font-bold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0">
                         {rider.riderCode || 'ID: ' + rider.id.slice(-6)}
                       </span>
                       {rider.city && (
-                        <span className="text-[11px] text-gray-500 font-semibold flex items-center gap-1 truncate" title={rider.city}>
-                          <MapPin className="w-3 h-3 text-red-500 shrink-0" />
+                        <span className="text-[11px] text-slate-500 font-medium flex items-center gap-1 truncate" title={rider.city}>
+                          <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                           <span className="truncate">{rider.city}</span>
                         </span>
                       )}
                     </div>
 
-                    {/* Status Badges - Guaranteed whitespace-nowrap */}
                     <div className="shrink-0">
                       {rider.approvalStatus === 'PENDING' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 border border-amber-300 whitespace-nowrap shadow-2xs">
-                          <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                          PENDING APPROVAL
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                          Pending
                         </span>
                       ) : rider.approvalStatus === 'REJECTED' ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-700 border border-rose-300 whitespace-nowrap shadow-2xs">
-                          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                          REJECTED
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+                          Rejected
                         </span>
                       ) : rider.isBlocked ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black bg-red-100 text-red-700 border border-red-300 whitespace-nowrap shadow-2xs">
-                          <span className="w-1.5 h-1.5 rounded-full bg-red-600" />
-                          BLOCKED
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap">
+                          Blocked
                         </span>
                       ) : (
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap shadow-2xs ${rider.isOnline
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                            : 'bg-gray-100 text-gray-600 border border-gray-200'
-                            }`}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+                            rider.isOnline
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          }`}
                         >
-                          <span
-                            className={`w-2 h-2 rounded-full ${rider.isOnline ? 'bg-emerald-500' : 'bg-gray-400'
-                              }`}
-                          />
-                          {rider.isOnline ? 'ONLINE' : 'OFFLINE'}
+                          <span className={`w-1.5 h-1.5 rounded-full ${rider.isOnline ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                          {rider.isOnline ? 'Online' : 'Offline'}
                         </span>
                       )}
                     </div>
@@ -1087,136 +1097,102 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
 
                   {/* Rider Profile: Avatar + Name + Phone */}
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#2271b1] to-[#135e96] text-white flex items-center justify-center font-extrabold text-lg shadow-sm shrink-0">
+                    <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 flex items-center justify-center font-bold text-base shrink-0">
                       {rider.name.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-extrabold text-gray-900 text-base leading-snug truncate" title={rider.name}>
+                      <h3 className="font-bold text-slate-900 text-sm leading-snug truncate" title={rider.name}>
                         {rider.name}
                       </h3>
                       <a
                         href={`tel:${rider.phone}`}
-                        className="inline-flex items-center gap-1.5 text-xs text-gray-500 hover:text-blue-600 font-medium transition-colors mt-0.5"
-                        title="Call rider"
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-[#1A56DB] font-medium transition-colors mt-0.5"
                       >
-                        <Phone className="w-3 h-3 text-gray-400" />
+                        <Phone className="w-3 h-3 text-slate-400" />
                         <span className="font-mono">{rider.phone}</span>
                       </a>
                     </div>
                   </div>
 
-                  {/* Live Location Strip */}
-                  <div className="bg-gray-50/90 p-2.5 rounded-xl border border-gray-100 text-xs space-y-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-1.5 min-w-0">
-                        <MapPin className="w-3.5 h-3.5 text-rose-500 shrink-0 mt-0.5" />
-                        <div className="min-w-0">
-                          <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">CURRENT LOCATION</span>
-                          <span className="font-semibold text-gray-800 leading-snug truncate block" title={rider.lastLocationText || rider.city || 'Garhwa'}>
-                            {rider.lastLocationText || rider.city || 'Garhwa'}
-                          </span>
-                        </div>
-                      </div>
-
+                  {/* Area & Active Strip */}
+                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-slate-700 truncate">
+                        {rider.lastLocationText || rider.city || 'Garhwa'}
+                      </span>
                       <a
                         href={mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="px-2 py-1 bg-white hover:bg-blue-50 text-blue-600 rounded-lg border border-gray-200 text-[11px] font-bold flex items-center gap-1 shrink-0 shadow-2xs hover:border-blue-300 transition-all"
-                        title="Open on Google Maps"
+                        className="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-700 rounded-md border border-slate-200 text-[11px] font-semibold shrink-0"
                       >
-                        <Compass className="w-3 h-3 text-blue-500" />
-                        <span>Maps</span>
+                        Maps
                       </a>
                     </div>
-
-                    <div className="flex items-center justify-between text-[11px] text-gray-500 pt-1 border-t border-gray-200/60">
-                      <span className="text-gray-400 font-medium">Last Active:</span>
-                      <strong className="text-emerald-700 font-mono font-bold text-xs">
-                        {formatTimeAgo(rider.lastActiveAt)}
-                      </strong>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span>Last Active</span>
+                      <span className="font-mono font-semibold text-slate-700">{formatTimeAgo(rider.lastActiveAt)}</span>
                     </div>
                   </div>
 
-                  {/* Uniform Status Strip - Guaranteed equal height on all cards */}
+                  {/* Status Strip */}
                   <div>
                     {rider.approvalStatus === 'PENDING' ? (
-                      <div className="bg-amber-50 border border-amber-200/80 rounded-xl px-2.5 py-1.5 text-[11px] text-amber-800 flex items-center justify-between font-semibold">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          <span className="truncate">Approval Pending - Review Details</span>
-                        </span>
-                        <span className="text-[10px] font-bold bg-amber-200/80 text-amber-900 px-1.5 py-0.5 rounded shrink-0">
-                          NEW
-                        </span>
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-700 font-medium truncate">
+                        Approval pending
                       </div>
                     ) : rider.isBlocked ? (
-                      <div className="bg-red-50 border border-red-200/80 rounded-xl px-2.5 py-1.5 text-[11px] text-red-700 flex items-center gap-1.5 font-semibold">
-                        <Ban className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                        <span className="truncate">Account Suspended / Blocked</span>
+                      <div className="bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5 text-[11px] text-rose-700 font-medium truncate">
+                        Blocked
                       </div>
                     ) : rider.approvalStatus === 'REJECTED' ? (
-                      <div className="bg-rose-50 border border-rose-200/80 rounded-xl px-2.5 py-1.5 text-[11px] text-rose-700 flex items-center gap-1.5 font-semibold">
-                        <UserX className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                        <span className="truncate">Application Rejected</span>
+                      <div className="bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-600 font-medium truncate">
+                        Rejected
                       </div>
                     ) : rider.orders && rider.orders.length > 0 ? (
-                      <div className="bg-blue-50 border border-blue-200/80 rounded-xl px-2.5 py-1.5 text-[11px] text-blue-900 flex items-center justify-between font-semibold">
-                        <span className="flex items-center gap-1.5 truncate">
-                          <Truck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          <span className="truncate">On Delivery #{rider.orders[0].orderId}</span>
-                        </span>
-                        <span className="text-[10px] bg-blue-200/80 text-blue-800 font-bold px-1.5 py-0.5 rounded shrink-0">
-                          {rider.orders[0].orderStatus}
-                        </span>
-                      </div>
-                    ) : rider.isOnline ? (
-                      <div className="bg-emerald-50 border border-emerald-200/80 rounded-xl px-2.5 py-1.5 text-[11px] text-emerald-800 flex items-center gap-1.5 font-semibold">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                        <span className="truncate">Ready & Free for Delivery</span>
+                      <div className="bg-blue-50/70 border border-blue-200 rounded-xl px-2.5 py-1.5 text-[11px] text-[#1A56DB] flex items-center justify-between font-semibold">
+                        <span className="truncate">Active #{rider.orders[0].orderId}</span>
+                        <span className="text-[10px] font-bold shrink-0">{rider.orders[0].orderStatus}</span>
                       </div>
                     ) : (
-                      <div className="bg-gray-50 border border-gray-200/80 rounded-xl px-2.5 py-1.5 text-[11px] text-gray-600 flex items-center gap-1.5 font-medium">
-                        <span className="w-2 h-2 rounded-full bg-gray-400 shrink-0" />
-                        <span className="truncate">Offline / Off Duty</span>
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-[11px] text-slate-600 font-medium truncate">
+                        {rider.isOnline ? 'Available for assignment' : 'Off duty'}
                       </div>
                     )}
                   </div>
 
-                  {/* Details Grid: Wallet, Delivered, COD */}
-                  <div className="grid grid-cols-3 gap-2 bg-gray-50/70 p-2.5 rounded-xl border border-gray-100 text-center">
+                  {/* Details Grid: Payout, Delivered, COD */}
+                  <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 text-center">
                     <div>
-                      <span className="text-[10px] text-gray-400 block font-bold uppercase tracking-wider">WALLET</span>
-                      <span className="text-sm font-black text-emerald-600">
-                        ₹{rider.walletBalance || 0}
-                      </span>
+                      <span className="text-[10px] text-slate-500 block font-semibold uppercase">Payout</span>
+                      <span className="text-sm font-bold text-slate-900">₹{rider.walletBalance || 0}</span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-gray-400 block font-bold uppercase tracking-wider">DELIVERED</span>
-                      <span className="text-xs font-black text-blue-700">
+                      <span className="text-[10px] text-slate-500 block font-semibold uppercase">Delivered</span>
+                      <span className="text-xs font-bold text-slate-900">
                         {rider.deliveredCount ?? rider._count?.orders ?? 0} (₹{rider.commissionPerOrder || 25})
                       </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-gray-400 block font-bold uppercase tracking-wider">COD CASH</span>
-                      <span className="text-xs font-black text-amber-700">
+                      <span className="text-[10px] text-slate-500 block font-semibold uppercase">COD Cash</span>
+                      <span className="text-xs font-bold text-slate-900">
                         ₹{(rider.codCollected || 0).toLocaleString('en-IN')}
                       </span>
                     </div>
                   </div>
 
                   {/* Vehicle & DL info */}
-                  <div className="text-[11px] text-gray-600 space-y-1 bg-white p-2.5 rounded-xl border border-gray-100">
+                  <div className="text-[11px] text-slate-600 space-y-1 bg-white p-2.5 rounded-xl border border-slate-200/80">
                     <div className="flex justify-between items-center">
-                      <span className="text-gray-400 font-medium">Plate:</span>
-                      <span className="font-mono font-bold text-gray-800 text-[11px] truncate max-w-[180px] text-right">
-                        {rider.vehicleNumber || 'No plate'}
+                      <span className="text-slate-400">Plate</span>
+                      <span className="font-mono font-semibold text-slate-800 text-[11px] truncate max-w-[180px]">
+                        {rider.vehicleNumber || '—'}
                       </span>
                     </div>
                     <div className="flex justify-between items-center">
-                      <span className="text-gray-400 font-medium">DL:</span>
-                      <span className="font-mono font-bold text-gray-800 text-[11px] truncate max-w-[180px] text-right" title={rider.dlNumber}>
-                        {rider.dlNumber || 'Not entered'}
+                      <span className="text-slate-400">DL</span>
+                      <span className="font-mono font-semibold text-slate-800 text-[11px] truncate max-w-[180px]" title={rider.dlNumber}>
+                        {rider.dlNumber || '—'}
                       </span>
                     </div>
                   </div>
@@ -1322,8 +1298,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                           fetchRiderPayouts(rider.id);
                           setShowPayoutModal(true);
                         }}
-                        className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2 px-2.5 rounded-xl text-xs flex items-center justify-center gap-1 shadow-xs transition-all whitespace-nowrap"
-                        title="Pay Rider Earnings"
+                        className="flex-1 bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-semibold py-2 px-2.5 rounded-xl text-xs flex items-center justify-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                        title="Pay Rider Payout"
                       >
                         <DollarSign className="w-3.5 h-3.5 shrink-0" />
                         <span>Payout</span>
@@ -1332,17 +1308,17 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                       <button
                         type="button"
                         onClick={() => setActiveRiderForActivity(rider)}
-                        className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0 transition-colors"
-                        title="View Live Activity Timeline & Calls"
+                        className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                        title="Activity Timeline"
                       >
-                        <History className="w-3.5 h-3.5 text-[#1A56DB]" />
+                        <History className="w-3.5 h-3.5" />
                       </button>
 
                       {rider.orders && rider.orders.length > 0 && (
                         <button
                           type="button"
                           onClick={() => setChatOrderId(rider.orders![0].orderId)}
-                          className="p-2 bg-blue-50 hover:bg-blue-100 text-[#1A56DB] rounded-xl text-xs font-bold shrink-0 transition-colors"
+                          className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
                           title="Open Order Chat"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
@@ -1352,7 +1328,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                       <button
                         type="button"
                         onClick={() => handleCopyRiderAccess(rider)}
-                        className="p-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                        className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
                         title="Copy Rider ID & App Link"
                       >
                         {copiedRiderId === rider.id ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
@@ -1362,7 +1338,7 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
                         href={`https://wa.me/91${rider.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Hello ${rider.name}, Lapiez Admin here regarding order delivery dispatch.`)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="p-2 bg-emerald-50 hover:bg-emerald-100 rounded-xl border border-emerald-200 shrink-0 transition-colors flex items-center justify-center"
+                        className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl shrink-0 transition-colors flex items-center justify-center"
                         title="Chat on WhatsApp"
                       >
                         <WhatsAppIcon className="w-4 h-4" />
@@ -1370,18 +1346,19 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
 
                       <button
                         onClick={() => handleOpenEdit(rider)}
-                        className="p-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-bold shrink-0 transition-colors"
-                        title="Edit Rider Details"
+                        className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                        title="Edit Rider"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
 
                       <button
                         onClick={() => handleToggleBlock(rider)}
-                        className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 transition-all whitespace-nowrap ${rider.isBlocked
-                          ? 'bg-blue-100 text-blue-700 hover:bg-blue-200'
-                          : 'bg-red-50 text-red-600 hover:bg-red-100'
-                          }`}
+                        className={`px-3 py-2 rounded-xl text-xs font-semibold shrink-0 transition-colors whitespace-nowrap cursor-pointer ${
+                          rider.isBlocked
+                            ? 'bg-slate-900 text-white hover:bg-slate-800'
+                            : 'bg-slate-100 text-slate-700 hover:bg-rose-50 hover:text-rose-700'
+                        }`}
                         title={rider.isBlocked ? 'Unblock Rider' : 'Block Rider'}
                       >
                         {rider.isBlocked ? 'Unblock' : 'Block'}
@@ -1389,8 +1366,8 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
 
                       <button
                         onClick={() => handleDeleteRider(rider)}
-                        className="p-2 bg-gray-100 hover:bg-rose-100 text-gray-400 hover:text-rose-600 rounded-xl text-xs font-bold shrink-0 transition-colors"
-                        title="Permanently Delete Rider"
+                        className="p-2 bg-slate-100 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                        title="Delete Rider"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

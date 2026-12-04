@@ -46,6 +46,7 @@ export default function InvoicePage() {
   const [isLoadingRemote, setIsLoadingRemote] = useState<boolean>(true);
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [paperSize, setPaperSize] = useState<'AUTO' | 'A4' | 'A5'>('AUTO');
 
   // 1. Asynchronous Client Storage Hydration (Non-blocking runtime strategy)
   useEffect(() => {
@@ -311,11 +312,52 @@ export default function InvoicePage() {
     }
   }, [invoice?.orderId, isApproving, orders, updateOrders, showToast]);
 
+  const applySinglePagePrintFit = useCallback(() => {
+    if (typeof window === 'undefined' || !printAreaRef.current) return;
+    const el = printAreaRef.current;
+    el.style.zoom = '';
+    el.style.transform = '';
+    el.style.transformOrigin = '';
+
+    // Target printable dimensions in CSS px (~96dpi): A5 = 520x745, A4 = 740x1055
+    const targetW = paperSize === 'A5' ? 515 : 735;
+    const targetH = paperSize === 'A5' ? 735 : 1045;
+    const contentW = Math.max(el.scrollWidth || 760, 760);
+    const contentH = Math.max(el.scrollHeight || 900, 1);
+
+    const widthScale = targetW / contentW;
+    const heightScale = targetH / contentH;
+    const scale = Math.min(widthScale, heightScale, paperSize === 'A5' ? 0.67 : 1);
+
+    if (scale < 0.99) {
+      const clamped = Math.max(0.45, Math.round(scale * 1000) / 1000);
+      el.style.zoom = String(clamped);
+    }
+  }, [paperSize]);
+
+  const resetPrintFit = useCallback(() => {
+    if (!printAreaRef.current) return;
+    printAreaRef.current.style.zoom = '';
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('beforeprint', applySinglePagePrintFit);
+    window.addEventListener('afterprint', resetPrintFit);
+    return () => {
+      window.removeEventListener('beforeprint', applySinglePagePrintFit);
+      window.removeEventListener('afterprint', resetPrintFit);
+    };
+  }, [applySinglePagePrintFit, resetPrintFit]);
+
   const handlePrint = useCallback(() => {
     if (typeof window !== 'undefined') {
-      window.print();
+      applySinglePagePrintFit();
+      setTimeout(() => {
+        window.print();
+      }, 40);
     }
-  }, []);
+  }, [applySinglePagePrintFit]);
 
   // 6. Hardened Secure Sharing (Mitigates Reverse Tabnabbing)
   const handleShareInvoice = useCallback(async () => {
@@ -421,7 +463,23 @@ export default function InvoicePage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+            <div className="inline-flex items-center bg-gray-100 rounded-lg p-0.5 text-[11px] font-bold">
+              {(['AUTO', 'A4', 'A5'] as const).map((sz) => (
+                <button
+                  key={sz}
+                  type="button"
+                  onClick={() => setPaperSize(sz)}
+                  className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors ${
+                    paperSize === sz ? 'bg-white text-[#1A56DB] shadow-2xs' : 'text-gray-600 hover:text-gray-900'
+                  }`}
+                  title={sz === 'AUTO' ? 'Auto fit to single page' : `Print size ${sz}`}
+                >
+                  {sz === 'AUTO' ? 'Auto 1-Page' : sz}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={handleShareInvoice}
@@ -500,7 +558,7 @@ export default function InvoicePage() {
       >
         
         {/* HEADER: Business Info & Title */}
-        <div className="flex flex-col sm:flex-row items-start justify-between gap-4 pb-4">
+        <div className="flex flex-col sm:flex-row print:flex-row items-start justify-between gap-4 print:gap-3 pb-4 print:pb-2">
           <div className="space-y-1 max-w-lg">
             <div className="flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-lg border-2 border-gray-900 bg-white text-gray-900 font-extrabold flex items-center justify-center text-sm shadow-xs print:border print:border-black">
@@ -533,7 +591,7 @@ export default function InvoicePage() {
             )}
           </div>
 
-          <div className="sm:text-right space-y-1.5 min-w-[210px]">
+          <div className="sm:text-right print:text-right space-y-1.5 min-w-[210px]">
             <div className="inline-block px-3 py-1 bg-white border border-gray-700 text-gray-900 font-extrabold text-xs tracking-wider uppercase rounded print:border print:border-black">
               TAX INVOICE
             </div>
@@ -582,7 +640,7 @@ export default function InvoicePage() {
         <div className="border-b-2 border-gray-900 mb-3.5"></div>
 
         {/* BUYER & CONSIGNEE DETAILS (BILL TO / SHIP TO) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-3.5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3.5 print:gap-2.5 mb-3.5 print:mb-2 text-xs">
           
           {/* Bill To */}
           <div className="bg-white p-3 rounded-lg border border-gray-300 space-y-1">
@@ -682,8 +740,8 @@ export default function InvoicePage() {
         </div>
 
         {/* ITEMS TABLE (CBIC Rule 46 Compliant) */}
-        <div className="mb-3.5">
-          <div className="overflow-x-auto">
+        <div className="mb-3.5 print:mb-2">
+          <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-transparent text-gray-800 font-extrabold uppercase text-[10px] border-t border-b border-gray-300">
@@ -862,9 +920,9 @@ export default function InvoicePage() {
         </div>
 
         {/* TERMS & SIGNATURE FOOTER (Compact, Fits on 1 Page) */}
-        <div className="invoice-footer-section pt-2 border-t border-gray-300 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end text-[10.5px]">
+        <div className="invoice-footer-section pt-2 border-t border-gray-300 grid grid-cols-1 sm:grid-cols-12 print:grid-cols-12 gap-3 items-end text-[10.5px]">
           
-          <div className="sm:col-span-8 space-y-1 text-gray-600">
+          <div className="sm:col-span-8 print:col-span-8 space-y-1 text-gray-600">
             <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-gray-500 block">
               TERMS & CONDITIONS:
             </span>
@@ -878,7 +936,7 @@ export default function InvoicePage() {
             </p>
           </div>
 
-          <div className="sm:col-span-4 text-center sm:text-right space-y-1 pt-2 sm:pt-0">
+          <div className="sm:col-span-4 print:col-span-4 text-center sm:text-right print:text-right space-y-1 pt-2 sm:pt-0 print:pt-0">
             {invoice.sellerHandedBy && (
               <div className="text-[10px] text-gray-600 pb-0.5 space-y-0.5">
                 <div>Sold / Handed By: <strong className="text-gray-900 font-bold">{invoice.sellerHandedBy}</strong></div>
@@ -912,8 +970,8 @@ export default function InvoicePage() {
       <style jsx global>{`
         @media print {
           @page {
-            size: A4 portrait;
-            margin: 8mm 10mm;
+            size: ${paperSize === 'A5' ? 'A5 portrait' : paperSize === 'A4' ? 'A4 portrait' : 'auto'};
+            margin: ${paperSize === 'A5' ? '4mm 5mm' : '6mm 8mm'};
           }
           html, body {
             background: #ffffff !important;
@@ -921,6 +979,8 @@ export default function InvoicePage() {
             margin: 0 !important;
             padding: 0 !important;
             width: 100% !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           header.print\\:hidden, nav, aside, [role="navigation"], .no-print, .print\\:hidden, #sq-panel-top, .sq-ext {
             display: none !important;
@@ -928,12 +988,16 @@ export default function InvoicePage() {
             height: 0 !important;
           }
           .invoice-container {
-            max-width: 100% !important;
-            width: 100% !important;
-            margin: 0 !important;
+            width: 780px !important;
+            max-width: none !important;
+            margin: 0 auto !important;
             padding: 0 !important;
             border: none !important;
             box-shadow: none !important;
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+          }
+          .invoice-footer-section {
             page-break-inside: avoid !important;
             break-inside: avoid !important;
           }
