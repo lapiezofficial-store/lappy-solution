@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { FleetLiveMap } from '@/components/fleetops/FleetLiveMap';
 import { supabase } from '@/lib/supabase';
+import { getOrderTrackingStage } from '@/lib/orderStatus';
 
 const STAGES = ['Confirmed', 'Packed', 'Ready', 'Out For Delivery', 'Delivered'];
 
@@ -104,10 +105,7 @@ export default function LiveOrderTrackPage() {
     );
   }
 
-  const currentStageIndex = Math.max(
-    0,
-    STAGES.findIndex((s) => s.toLowerCase() === String(tracking?.orderStatus || '').toLowerCase())
-  );
+  const currentStageIndex = getOrderTrackingStage(tracking?.orderStatus);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] py-6 sm:py-10 px-4">

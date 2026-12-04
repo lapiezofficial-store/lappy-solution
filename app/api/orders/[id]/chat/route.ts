@@ -1,187 +1,137 @@
-import { NextResponse } from 'next/server';
+﻿import type { Prisma } from '@prisma/client';
+import { after, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { triggerPusherEvent } from '@/lib/pusher';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
-export async function GET(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+type ChatRole = 'ADMIN' | 'RIDER' | 'CUSTOMER';
+type RouteContext = { params: Promise<{ id: string }> };
+
+function findOrder(id: string) {
+  return prisma.order.findFirst({
+    where: { OR: [{ id }, { orderId: id }] },
+    select: { id: true, orderId: true, riderId: true, customerName: true, rider: { select: { name: true } } },
+  });
+}
+
+function getChatRole(req: Request, role: unknown, riderId: string | null): ChatRole | null {
+  if (role === 'ADMIN') return hasManagerOrAdminSession(req).authorized ? role : null;
+  if (role === 'RIDER') {
+    const session = requireRiderSession(req);
+    return session.authorized && session.riderId === riderId ? role : null;
+  }
+  return role === 'CUSTOMER' ? role : null;
+}
+
+function chatFilter(
+  order: { id: string; orderId: string; riderId: string | null },
+  role: ChatRole,
+): Prisma.OrderChatMessageWhereInput {
+  return {
+    orderId: { in: [order.id, order.orderId] },
+    ...(role === 'CUSTOMER'
+      ? { senderType: { in: ['CUSTOMER', 'RIDER'] } }
+      : role === 'RIDER'
+        ? { OR: [{ senderType: { not: 'ADMIN' } }, { senderType: 'ADMIN', riderId: order.riderId }] }
+        : {}),
+  };
+}
+
+export async function GET(req: Request, { params }: RouteContext) {
   try {
-    const { id } = await context.params;
-    const orderIdParam = decodeURIComponent(id || '').trim();
+    const { id } = await params;
+    const order = await findOrder(id.trim());
+    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
 
-    if (!orderIdParam) {
-      return NextResponse.json({ error: 'Order ID required' }, { status: 400 });
-    }
-
-    // Find order by either cuid id or orderId (e.g. LAP-1234)
-    const order = await prisma.order.findFirst({
-      where: {
-        OR: [
-          { id: orderIdParam },
-          { orderId: orderIdParam },
-        ],
-      },
-      select: {
-        id: true,
-        orderId: true,
-        customerName: true,
-        phone: true,
-        orderStatus: true,
-        riderId: true,
-        rider: {
-          select: {
-            id: true,
-            riderCode: true,
-            name: true,
-            phone: true,
-            vehicleType: true,
-            vehicleNumber: true,
-          },
-        },
-      },
-    });
-
-    const targetOrderIds = order ? [order.id, order.orderId] : [orderIdParam];
+    const role = getChatRole(req, new URL(req.url).searchParams.get('viewer') || 'CUSTOMER', order.riderId);
+    if (!role) return NextResponse.json({ error: 'Chat access denied.' }, { status: 403 });
 
     const messages = await prisma.orderChatMessage.findMany({
-      where: {
-        orderId: { in: targetOrderIds },
-      },
-      orderBy: { createdAt: 'asc' },
+      where: chatFilter(order, role),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 100,
     });
 
-    return NextResponse.json({
-      success: true,
-      order,
-      messages,
-    });
-  } catch (error: any) {
+    return NextResponse.json({ success: true, messages: messages.reverse() });
+  } catch (error) {
     console.error('Fetch order chat error:', error);
-    return NextResponse.json({ error: 'Failed to fetch chat messages' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to load chat messages.' }, { status: 500 });
   }
 }
 
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  if (!isSameOriginRequest(req)) {
-    return csrfForbiddenResponse();
-  }
+export async function POST(req: Request, { params }: RouteContext) {
+  if (!isSameOriginRequest(req)) return csrfForbiddenResponse();
   try {
-    const { id } = await context.params;
-    const orderIdParam = decodeURIComponent(id || '').trim();
-    const body = await req.json();
-    const { senderType, senderName, message, riderId } = body;
+    const { id } = await params;
+    const body = await req.json().catch(() => null);
+    const message = typeof body?.message === 'string' ? body.message.trim() : '';
+    if (!message) return NextResponse.json({ error: 'Message cannot be empty.' }, { status: 400 });
 
-    if (!message || !message.trim()) {
-      return NextResponse.json({ error: 'Message cannot be empty' }, { status: 400 });
+    const order = await findOrder(id.trim());
+    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+
+    const senderType = getChatRole(req, body.senderType, order.riderId);
+    if (!senderType) return NextResponse.json({ error: 'Chat access denied.' }, { status: 403 });
+    if (!order.riderId) {
+      return NextResponse.json({ error: 'Assign a rider to this order before sending a message.' }, { status: 409 });
     }
 
-    if (senderType === 'ADMIN' && !hasManagerOrAdminSession(req).authorized) {
-      return NextResponse.json({ error: 'Unauthorized admin chat sender' }, { status: 401 });
-    }
-    if (senderType === 'RIDER' && !hasManagerOrAdminSession(req).authorized) {
-      const riderAuth = requireRiderSession(req);
-      if (!riderAuth.authorized) {
-        return NextResponse.json({ error: 'Unauthorized rider chat sender' }, { status: 401 });
-      }
+    const senderName = senderType === 'RIDER' ? order.rider?.name || 'Delivery Partner'
+      : senderType === 'ADMIN' ? 'Lapiez Showroom'
+      : order.customerName;
+    const riderId = order.riderId;
+    const chatMessage = await prisma.orderChatMessage.create({
+      data: { orderId: order.orderId, riderId, senderType, senderName, message },
+    });
+
+    if (senderType === 'RIDER') {
+      after(async () => {
+        try {
+          await prisma.riderActivity.create({
+            data: {
+              riderId,
+              orderId: order.orderId,
+              activityType: 'CHAT_MESSAGE',
+              title: 'Sent message to customer',
+              description: 'Order chat message sent',
+            },
+          });
+        } catch (error) {
+          console.warn('Could not record rider chat activity:', error);
+        }
+      });
     }
 
-    const order = await prisma.order.findFirst({
+    return NextResponse.json({ success: true, message: chatMessage });
+  } catch (error) {
+    console.error('Send order chat error:', error);
+    return NextResponse.json({ error: 'Failed to send message. Please try again.' }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: Request, { params }: RouteContext) {
+  if (!isSameOriginRequest(req)) return csrfForbiddenResponse();
+  try {
+    const { id } = await params;
+    const body = await req.json().catch(() => null);
+    const order = await findOrder(id.trim());
+    if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+
+    const role = getChatRole(req, body?.viewerType, order.riderId);
+    if (!role) return NextResponse.json({ error: 'Chat access denied.' }, { status: 403 });
+
+    const result = await prisma.orderChatMessage.updateMany({
       where: {
-        OR: [
-          { id: orderIdParam },
-          { orderId: orderIdParam },
+        AND: [
+          chatFilter(order, role),
+          { isRead: false, senderType: { in: role === 'RIDER' ? ['ADMIN', 'CUSTOMER'] : ['RIDER'] } },
         ],
       },
-      select: {
-        id: true,
-        orderId: true,
-        customerName: true,
-        phone: true,
-        riderId: true,
-      },
-    });
-
-    const canonicalOrderId = order ? order.orderId : orderIdParam;
-    const effectiveRiderId = riderId || order?.riderId || null;
-
-    const chatMsg = await prisma.orderChatMessage.create({
-      data: {
-        orderId: canonicalOrderId,
-        riderId: effectiveRiderId,
-        senderType: senderType || 'RIDER',
-        senderName: senderName ? senderName.trim() : (senderType === 'RIDER' ? 'Delivery Partner' : 'Customer'),
-        message: message.trim(),
-      },
-    });
-
-    // If Rider sent message, log to RiderActivity
-    if (effectiveRiderId && senderType === 'RIDER') {
-      await prisma.riderActivity.create({
-        data: {
-          riderId: effectiveRiderId,
-          orderId: canonicalOrderId,
-          activityType: 'CHAT_MESSAGE',
-          title: `Sent message to customer`,
-          description: `Message: "${message.trim().slice(0, 80)}"`,
-          metadata: JSON.stringify({
-            orderId: canonicalOrderId,
-            message: message.trim(),
-          }),
-        },
-      }).catch(() => {});
-    }
-
-    // Broadcast via Pusher for instant socket update if configured
-    await triggerPusherEvent(`order-chat-${canonicalOrderId}`, 'new-message', chatMsg).catch(() => {});
-
-    return NextResponse.json({ success: true, message: chatMsg });
-  } catch (error: any) {
-    console.error('Send order chat error:', error);
-    return NextResponse.json({ error: 'Failed to send message: ' + error.message }, { status: 500 });
-  }
-}
-
-export async function PATCH(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await context.params;
-    const orderIdParam = decodeURIComponent(id || '').trim();
-    const body = await req.json().catch(() => ({}));
-    const { viewerType } = body;
-
-    const order = await prisma.order.findFirst({
-      where: {
-        OR: [{ id: orderIdParam }, { orderId: orderIdParam }],
-      },
-      select: { id: true, orderId: true },
-    });
-    const targetOrderIds = order ? [order.id, order.orderId] : [orderIdParam];
-
-    const filter: any = {
-      orderId: { in: targetOrderIds },
-      isRead: false,
-    };
-    if (viewerType) {
-      filter.senderType = { not: viewerType };
-    }
-
-    const updated = await prisma.orderChatMessage.updateMany({
-      where: filter,
       data: { isRead: true },
     });
-
-    return NextResponse.json({ success: true, count: updated.count });
-  } catch (error: any) {
-    console.error('Mark read error:', error);
-    return NextResponse.json({ error: 'Failed to mark read' }, { status: 500 });
+    return NextResponse.json({ success: true, count: result.count });
+  } catch (error) {
+    console.error('Mark chat read error:', error);
+    return NextResponse.json({ error: 'Failed to mark chat as read.' }, { status: 500 });
   }
 }

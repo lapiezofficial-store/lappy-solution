@@ -87,7 +87,7 @@ export default function OrderRiderAssignModal({
       setIsAssigning(true);
       const res = await opsFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/assign`, {
         method: 'POST',
-        body: JSON.stringify({ riderId: selectedRiderId, orderStatus: 'Out For Delivery' }),
+        body: JSON.stringify({ riderId: selectedRiderId }),
       });
 
       const data = await res.json();
@@ -111,7 +111,7 @@ export default function OrderRiderAssignModal({
       setIsAssigning(true);
       const res = await opsFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/assign`, {
         method: 'POST',
-        body: JSON.stringify({ riderId: null, orderStatus: 'Ready' }),
+        body: JSON.stringify({ riderId: null }),
       });
 
       const data = await res.json();

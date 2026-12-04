@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
@@ -851,6 +851,7 @@ export async function PUT(request: Request) {
         data: {
           ...(paymentStatuses.has(paymentStatus) ? { paymentStatus } : {}),
           ...(orderStatuses.has(orderStatus) ? { orderStatus } : {}),
+          ...(orderStatus === 'Delivered' && !currentOrder.deliveredAt ? { deliveredAt: new Date() } : {}),
           ...(staffName || approverName ? { address: updatedAddress } : {}),
           ...(updatedItemsJson ? { itemsJson: updatedItemsJson } : {}),
           inventoryStatus: newInventoryStatus,
@@ -858,28 +859,18 @@ export async function PUT(request: Request) {
       });
     });
 
-    // Notify Customer & cross-role dashboards about status or payment changes
-    try {
-      await Promise.race([
-        Promise.allSettled([
-          ...(orderStatus && orderStatuses.has(orderStatus)
-            ? [notifyCustomerOnOrderUpdate(updatedOrder, 'STATUS')]
-            : []),
-          ...(paymentStatus && paymentStatuses.has(paymentStatus)
-            ? [notifyCustomerOnOrderUpdate(updatedOrder, 'PAYMENT')]
-            : []),
-          broadcastOrderLifecycleEvent('order-updated', {
-            orderId: updatedOrder.orderId,
-            orderStatus: updatedOrder.orderStatus,
-            paymentStatus: updatedOrder.paymentStatus,
-            approvedBy: toClientOrder(updatedOrder).approvedBy || undefined,
-          }),
-        ]),
-        new Promise((resolve) => setTimeout(resolve, 1200)),
+    after(async () => {
+      await Promise.allSettled([
+        ...(orderStatuses.has(orderStatus) ? [notifyCustomerOnOrderUpdate(updatedOrder, 'STATUS')] : []),
+        ...(paymentStatuses.has(paymentStatus) ? [notifyCustomerOnOrderUpdate(updatedOrder, 'PAYMENT')] : []),
+        broadcastOrderLifecycleEvent('order-updated', {
+          orderId: updatedOrder.orderId,
+          orderStatus: updatedOrder.orderStatus,
+          paymentStatus: updatedOrder.paymentStatus,
+          approvedBy: toClientOrder(updatedOrder).approvedBy || undefined,
+        }),
       ]);
-    } catch (notifErr) {
-      console.warn('Customer update notification error:', notifErr);
-    }
+    });
 
     return NextResponse.json({ success: true, order: toClientOrder(updatedOrder) });
   } catch (error: unknown) {

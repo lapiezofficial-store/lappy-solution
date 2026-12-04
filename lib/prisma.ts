@@ -15,16 +15,17 @@ export function buildPooledDatasourceUrl(rawUrl?: string): string | undefined {
 
   try {
     const parsed = new URL(trimmed);
-    const isPooler =
-      parsed.hostname.includes('pooler.supabase.com') ||
-      parsed.port === '6543';
+    const isPooler = parsed.port === '6543';
 
     if (isPooler && !parsed.searchParams.has('pgbouncer')) {
       parsed.searchParams.set('pgbouncer', 'true');
     }
-    const existingLimit = Number(parsed.searchParams.get('connection_limit') || 0);
-    if (!parsed.searchParams.has('connection_limit') || existingLimit < 2) {
-      parsed.searchParams.set('connection_limit', isPooler ? '5' : '3');
+    if (isPooler) {
+      // Every warm serverless instance has its own client pool.
+      parsed.searchParams.set('connection_limit', '1');
+      parsed.searchParams.set('max_idle_connection_lifetime', '15');
+    } else if (!parsed.searchParams.has('connection_limit')) {
+      parsed.searchParams.set('connection_limit', '3');
     }
     if (!parsed.searchParams.has('pool_timeout') || Number(parsed.searchParams.get('pool_timeout')) < 30) {
       parsed.searchParams.set('pool_timeout', '30');

@@ -95,6 +95,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
     setSelectedProduct,
     siteSettings,
     customer,
+    isCustomerLoading,
     categories,
     setIsAppModalOpen,
     signInWithGoogle,
@@ -1375,7 +1376,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
               Tech Blogs & Tutorials
             </Link>
 
-            {!customer ? (
+            {!isCustomerLoading && !customer ? (
               <button
                 type="button"
                 onClick={() => {

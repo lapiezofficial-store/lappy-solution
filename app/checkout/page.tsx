@@ -150,6 +150,7 @@ export default function CheckoutPage() {
   const [selectedBank, setSelectedBank] = useState('State Bank of India (SBI)');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingOrder = React.useRef(false);
   const [tempOrderId, setTempOrderId] = useState('');
   const [inputCouponCode, setInputCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -666,6 +667,7 @@ export default function CheckoutPage() {
   };
 
   const handleFinalOrderSubmit = async (autoVerifiedOverride?: boolean, verifiedUtrOverride?: string) => {
+    if (submittingOrder.current) return;
     const isPickup = deliveryType === 'pickup' || paymentMethod === 'store_pickup';
 
     // Strict mandatory staff verification check for showroom pickup orders
@@ -693,6 +695,7 @@ export default function CheckoutPage() {
       return;
     }
 
+    submittingOrder.current = true;
     setIsSubmitting(true);
 
     let bankVerifiedNow = autoVerifiedOverride === true || Boolean(upiAutoVerified);
@@ -710,6 +713,7 @@ export default function CheckoutPage() {
         });
         const claimData = await claimRes.json().catch(() => null);
         if (claimRes.status === 409 || claimRes.status === 400) {
+          submittingOrder.current = false;
           setIsSubmitting(false);
           showToast(claimData?.error || 'Please enter a valid unused UPI UTR / Reference number.');
           return;
@@ -813,6 +817,7 @@ export default function CheckoutPage() {
       router.push(`/order-success/${encodeURIComponent(confirmedOrderId)}`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Unable to place the order. Please try again.');
+      submittingOrder.current = false;
       setIsSubmitting(false);
     }
   };
@@ -902,7 +907,7 @@ export default function CheckoutPage() {
             <>
 
               {/* Verified Customer Status Bar */}
-              {customer ? (
+              {isCustomerLoading ? null : customer ? (
                 <div className="rounded-2xl bg-white border border-emerald-200 p-4 shadow-2xs flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center font-black text-sm shadow-xs">

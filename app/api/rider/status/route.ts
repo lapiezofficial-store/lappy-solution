@@ -1,8 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireRoleAccess, writeAuditLog } from '@/lib/rbac';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
-import { triggerPusherEvent } from '@/lib/pusher';
 import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
@@ -55,7 +54,8 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const orderId = String(body.orderId || '').trim();
-    const nextStatus = String(body.status || '').trim();
+    const requestedStatus = String(body.status || '').trim();
+    const nextStatus = requestedStatus === 'Out For Delivery' ? 'Out for Delivery' : requestedStatus;
     const failureReason = body.failureReason ? String(body.failureReason).trim() : null;
     const deliveryPhotoUrl = body.deliveryPhotoUrl ? String(body.deliveryPhotoUrl).trim() : null;
     const collectionMethod = String(body.collectionMethod || 'CASH').toUpperCase() === 'UPI' ? 'UPI' : 'CASH';
@@ -103,6 +103,9 @@ export async function POST(req: NextRequest) {
     const result = await prisma.$transaction(async (tx) => {
       const freshOrder = await tx.order.findUnique({ where: { id: order.id } });
       if (!freshOrder) throw new Error('ORDER_NOT_FOUND');
+      if (auth.actor.role === 'RIDER' && freshOrder.riderId !== auth.actor.actorId) {
+        throw new Error('ORDER_REASSIGNED');
+      }
 
       if (freshOrder.orderStatus === 'Delivered' && nextStatus === 'Delivered') {
         throw new Error('ALREADY_DELIVERED');
@@ -145,7 +148,7 @@ export async function POST(req: NextRequest) {
       }
 
       const updatedOrder = await tx.order.update({
-        where: { id: freshOrder.id },
+        where: { id: freshOrder.id, updatedAt: freshOrder.updatedAt },
         data: updateData,
       });
 
@@ -193,26 +196,28 @@ export async function POST(req: NextRequest) {
       return { updatedOrder, rider };
     });
 
-    await writeAuditLog({
-      actorRole: auth.actor.role,
-      actorId: auth.actor.actorId,
-      actorName: auth.actor.actorName,
-      action: `RIDER_STATUS_${nextStatus.toUpperCase().replace(/\s+/g, '_')}`,
-      entityType: 'ORDER',
-      entityId: result.updatedOrder.orderId,
-      details: {
-        failureReason,
-        codCollected: nextStatus === 'Delivered' && isCodOrder ? result.updatedOrder.totalAmount : 0,
-      },
+    after(async () => {
+      await Promise.allSettled([
+        writeAuditLog({
+          actorRole: auth.actor.role,
+          actorId: auth.actor.actorId,
+          actorName: auth.actor.actorName,
+          action: `RIDER_STATUS_${nextStatus.toUpperCase().replace(/\s+/g, '_')}`,
+          entityType: 'ORDER',
+          entityId: result.updatedOrder.orderId,
+          details: {
+            failureReason,
+            codCollected: nextStatus === 'Delivered' && isCodOrder ? result.updatedOrder.totalAmount : 0,
+          },
+        }),
+        notifyCustomerOnOrderUpdate(result.updatedOrder, 'STATUS'),
+        broadcastOrderLifecycleEvent('order-updated', {
+          orderId: result.updatedOrder.orderId,
+          orderStatus: result.updatedOrder.orderStatus,
+          paymentStatus: result.updatedOrder.paymentStatus,
+        }),
+      ]);
     });
-
-    await Promise.allSettled([
-      notifyCustomerOnOrderUpdate(result.updatedOrder, 'STATUS'),
-      broadcastOrderLifecycleEvent('order-updated', {
-        orderId: result.updatedOrder.orderId,
-        orderStatus: result.updatedOrder.orderStatus,
-      }),
-    ]);
 
     return NextResponse.json({ success: true, order: result.updatedOrder });
   } catch (err: unknown) {
@@ -220,6 +225,13 @@ export async function POST(req: NextRequest) {
     if (msg === 'ALREADY_DELIVERED') {
       return NextResponse.json({ error: 'Order has already been delivered.' }, { status: 400 });
     }
-    return NextResponse.json({ error: msg || 'Failed to update delivery status.' }, { status: 500 });
+    if (msg === 'ORDER_REASSIGNED') {
+      return NextResponse.json({ error: 'This order was reassigned.' }, { status: 403 });
+    }
+    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2025') {
+      return NextResponse.json({ error: 'The order changed. Refresh and try again.' }, { status: 409 });
+    }
+    console.error('Rider status update failed:', err);
+    return NextResponse.json({ error: 'Failed to update delivery status.' }, { status: 500 });
   }
 }

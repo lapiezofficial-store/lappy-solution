@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import OrderChatModal from '../../components/OrderChatModal';
+import { isOrderDispatched } from '@/lib/orderStatus';
 
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
@@ -75,7 +76,6 @@ function AccountContent() {
   const router = useRouter();
   const {
     orders,
-    updateOrders,
     cart,
     updateQuantity,
     removeFromCart,
@@ -88,6 +88,7 @@ function AccountContent() {
     paymentSettings,
     showToast,
     customer,
+    isCustomerLoading,
     signInWithGoogle,
     openCustomerAuthModal,
     loginCustomerManually,
@@ -125,7 +126,7 @@ function AccountContent() {
 
   // Client-side Google Identity Services (GSI)
   useEffect(() => {
-    if (typeof window === 'undefined' || customer) return;
+    if (typeof window === 'undefined' || customer || isCustomerLoading) return;
 
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || '888729719943-farrlhra2vsr5dvgmdl4te3226g469l7.apps.googleusercontent.com';
 
@@ -184,23 +185,26 @@ function AccountContent() {
       }, 500);
       return () => clearInterval(interval);
     }
-  }, [customer, loginCustomerManually]);
+  }, [customer, isCustomerLoading, loginCustomerManually]);
 
   const handleQuickSignIn = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!quickName.trim() || !quickPhone.trim()) {
-      showToast('Please enter your name and phone number');
+    const phone = quickPhone.replace(/\D/g, '').slice(-10);
+    if (!quickName.trim() || phone.length !== 10) {
+      showToast('Enter your name and 10-digit phone number');
       return;
     }
     const updatedProfile = {
       ...profile,
       firstName: quickName.trim(),
-      phone: quickPhone.trim(),
+      phone,
     };
     setProfile(updatedProfile);
     loginCustomerManually({
-      email: `${quickPhone.trim()}@guest.lapiez.com`,
+      id: `phone-${phone}`,
+      email: `${phone}@guest.lapiez.com`,
       name: quickName.trim(),
+      phone,
     });
     try {
       localStorage.setItem('ls_customer_profile', JSON.stringify(updatedProfile));
@@ -255,31 +259,55 @@ function AccountContent() {
   const [invoiceOrder, setInvoiceOrder] = useState<any | null>(null);
 
   // Selected Order for Tracking Stepper Modal
-  const [trackingOrder, setTrackingOrder] = useState<any | null>(null);
+  const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
 
   // Selected Order for Live Rider Chat Modal
   const [chatOrder, setChatOrder] = useState<any | null>(null);
 
-  // Auto-refresh orders with live rider assignment & chat status from database
+  const customerId = customer?.id;
+  const customerPhone = (customer?.phone || customer?.user_metadata?.phone || '').replace(/\D/g, '').slice(-10);
+  const customerKey = JSON.stringify([customerId, customerPhone]);
+  const [orderSnapshot, setOrderSnapshot] = useState<{ key: string; orders: typeof orders }>();
+  const accountOrders = customer && orderSnapshot?.key === customerKey ? orderSnapshot.orders : orders;
+  const trackingOrder = accountOrders.find((order) => order.orderId === trackingOrderId);
+
   useEffect(() => {
-    if (!customer) return;
-    const phone = (customer.phone || customer.user_metadata?.phone || '').replace(/\D/g, '').slice(-10);
-    const custId = customer.id;
-    if (!phone && !custId) return;
+    if (!customerPhone && !customerId) return;
 
     const query = new URLSearchParams();
-    if (phone) query.set('phone', phone);
-    if (custId) query.set('customerId', custId);
+    if (customerPhone) query.set('phone', customerPhone);
+    if (customerId) query.set('customerId', customerId);
+    const controller = new AbortController();
+    let inFlight = false;
 
-    fetch(`/api/cms/orders?${query.toString()}`, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && Array.isArray(data.orders) && data.orders.length > 0) {
-          updateOrders(data.orders);
+    const refresh = async () => {
+      if (inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      try {
+        const res = await fetch(`/api/cms/orders?${query}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = res.ok ? await res.json() : null;
+        if (!controller.signal.aborted && Array.isArray(data?.orders)) {
+          setOrderSnapshot({ key: customerKey, orders: data.orders });
         }
-      })
-      .catch(() => { });
-  }, [customer, updateOrders]);
+      } catch { } finally {
+        inFlight = false;
+      }
+    };
+
+    void refresh();
+    const interval = setInterval(refresh, 12000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [customerId, customerPhone, customerKey]);
 
   // Load from localStorage on mount
   useEffect(() => {
@@ -304,7 +332,7 @@ function AccountContent() {
     const custEmail = (customer.email || '').toLowerCase().trim();
     const custPhone = (customer.phone || customer.user_metadata?.phone || '').replace(/\D/g, '').slice(-10);
 
-    return orders.filter((o) => {
+    return accountOrders.filter((o) => {
       // Privacy & Ownership verification
       const orderEmail = (o.customerEmail || o.email || '').toLowerCase().trim();
       const orderPhone = (o.phone || '').replace(/\D/g, '').slice(-10);
@@ -315,8 +343,8 @@ function AccountContent() {
       if (!isOwner) return false;
 
       if (orderStatusFilter === 'delivered' && o.orderStatus !== 'Delivered') return false;
-      if (orderStatusFilter === 'shipped' && o.orderStatus !== 'Shipped') return false;
-      if (orderStatusFilter === 'processing' && (o.orderStatus === 'Delivered' || o.orderStatus === 'Cancelled')) return false;
+      if (orderStatusFilter === 'shipped' && !isOrderDispatched(o.orderStatus)) return false;
+      if (orderStatusFilter === 'processing' && (isOrderDispatched(o.orderStatus) || o.orderStatus === 'Delivered' || o.orderStatus === 'Cancelled')) return false;
 
       if (orderSearch.trim()) {
         const q = orderSearch.toLowerCase();
@@ -327,7 +355,7 @@ function AccountContent() {
       }
       return true;
     });
-  }, [orders, orderStatusFilter, orderSearch, customer]);
+  }, [accountOrders, orders, orderStatusFilter, orderSearch, customer]);
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -461,7 +489,7 @@ function AccountContent() {
             </div>
 
             {/* Google Sign In / Sign Up Card if not authenticated */}
-            {!customer && (
+            {!isCustomerLoading && !customer && (
               <div className="bg-gradient-to-br from-blue-50 to-indigo-50/70 rounded-xl border border-blue-200/90 p-3.5 shadow-2xs space-y-2.5">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-blue-900">
                   <Sparkles className="w-3.5 h-3.5 text-blue-600" />
@@ -792,7 +820,7 @@ function AccountContent() {
                 {filteredOrders.length > 0 ? (
                   filteredOrders.map((ord: any) => {
                     const isDelivered = ord.orderStatus === 'Delivered';
-                    const isShipped = ord.orderStatus === 'Shipped';
+                    const isShipped = isOrderDispatched(ord.orderStatus);
                     const isPaid = ord.paymentStatus === 'Paid' || ord.paymentStatus === 'Verified';
 
                     return (
@@ -889,18 +917,9 @@ function AccountContent() {
                                     <span className={`w-2.5 h-2.5 rounded-full ${isDelivered ? 'bg-[#15803D]' : isShipped ? 'bg-[#2563EB]' : 'bg-[#D97706]'
                                       }`} />
                                     <span className="font-extrabold text-xs text-gray-900">
-                                      {isDelivered
-                                        ? 'Delivered on counter / address'
-                                        : isShipped
-                                          ? 'Out for Delivery (Garhwa Express)'
-                                          : 'Processing for Dispatch'}
+                                      {isShipped ? 'Out for Delivery' : ord.orderStatus}
                                     </span>
                                   </div>
-                                  <span className="text-[11px] text-gray-500 block mt-0.5">
-                                    {isDelivered
-                                      ? 'Package was handed to resident'
-                                      : 'Expected today or 30-min showroom pickup'}
-                                  </span>
                                 </div>
                               </div>
                             ))}
@@ -1028,7 +1047,7 @@ function AccountContent() {
                               </button>
 
                               <button
-                                onClick={() => setTrackingOrder(ord)}
+                                onClick={() => setTrackingOrderId(ord.orderId)}
                                 className="h-8 px-3 rounded-lg bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 font-bold text-xs flex items-center gap-1.5 transition-colors"
                               >
                                 <MapPin className="w-3.5 h-3.5 text-[#1A56DB]" />
@@ -1078,7 +1097,7 @@ function AccountContent() {
                     <p className="text-xs text-gray-500 leading-relaxed">
                       {orderSearch ? 'No orders match your search keyword.' : 'Sign in with Google to view and live-track your past showroom and online orders.'}
                     </p>
-                    {!customer ? (
+                    {isCustomerLoading ? null : !customer ? (
                       <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-2">
                         <button
                           type="button"
@@ -2307,7 +2326,7 @@ function AccountContent() {
                 </span>
               </div>
               <button
-                onClick={() => setTrackingOrder(null)}
+                onClick={() => setTrackingOrderId(null)}
                 className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-900"
               >
                 <X className="w-4 h-4" />
@@ -2339,11 +2358,11 @@ function AccountContent() {
               </div>
 
               <div className="flex items-start gap-3">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 ${trackingOrder.orderStatus === 'Shipped' || trackingOrder.orderStatus === 'Delivered'
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs flex-shrink-0 ${isOrderDispatched(trackingOrder.orderStatus) || trackingOrder.orderStatus === 'Delivered'
                   ? 'bg-emerald-600 text-white'
                   : 'bg-gray-200 text-gray-500'
                   }`}>
-                  {trackingOrder.orderStatus === 'Shipped' || trackingOrder.orderStatus === 'Delivered' ? '✓' : '3'}
+                  {isOrderDispatched(trackingOrder.orderStatus) || trackingOrder.orderStatus === 'Delivered' ? '✓' : '3'}
                 </div>
                 <div>
                   <h4 className="font-extrabold text-gray-900">Dispatched from Showroom</h4>
@@ -2367,7 +2386,7 @@ function AccountContent() {
 
             <div className="pt-3 border-t border-gray-100 flex items-center justify-end">
               <button
-                onClick={() => setTrackingOrder(null)}
+                onClick={() => setTrackingOrderId(null)}
                 className="px-4 py-2 rounded-lg bg-[#1A56DB] text-white font-bold text-xs"
               >
                 Close Tracking
@@ -2471,8 +2490,6 @@ function AccountContent() {
           isOpen={Boolean(chatOrder)}
           onClose={() => setChatOrder(null)}
           currentUserType="CUSTOMER"
-          currentUserName={customer?.user_metadata?.full_name || customer?.user_metadata?.name || chatOrder.customerName || profile.firstName || 'Customer'}
-          riderId={chatOrder.riderId || chatOrder.rider?.id}
         />
       )}
 

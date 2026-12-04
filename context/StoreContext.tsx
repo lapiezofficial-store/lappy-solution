@@ -23,7 +23,7 @@ import {
   buildInvoiceFromOrder,
   formatInvoiceNumber
 } from '../lib/invoiceUtils';
-import { supabase, signInWithGoogle, signOutCustomer, User } from '../lib/supabase';
+import { supabase, signOutCustomer, User } from '../lib/supabase';
 import { Coupon, INITIAL_COUPONS, calculateCouponDiscount } from '../data/coupons';
 import { CMSBrand, DEFAULT_BRANDS, BrandsCarouselConfig, DEFAULT_BRANDS_CAROUSEL_CONFIG } from '../data/brands';
 import { CATEGORIES } from '../data/categories';
@@ -779,7 +779,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [accountTab, setAccountTab] = useState<'orders' | 'cart' | 'wishlist'>('orders');
   const [toast, setToast] = useState<string | null>(null);
   const [customer, setCustomer] = useState<User | null>(null);
-  const [isCustomerLoading, setIsCustomerLoading] = useState(false);
+  const [isCustomerLoading, setIsCustomerLoading] = useState(true);
 
   const [customerLocation, setCustomerLocation] = useState<CustomerDeliveryLocation | null>(() => {
     if (typeof window !== 'undefined') {
@@ -887,32 +887,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, []);
 
-  // Monitor Supabase Customer Auth State
+  // Restore the app profile before waiting on the network-backed sign-in state.
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        setCustomer(session.user);
-      } else {
-        try {
-          const local = localStorage.getItem('ls_customer_session');
-          if (local) setCustomer(JSON.parse(local));
-        } catch (e) { }
+    try {
+      const stored = JSON.parse(localStorage.getItem('ls_customer_session') || 'null');
+      if (stored?.id) {
+        const guestPhone = typeof stored.email === 'string' && stored.email.endsWith('@guest.lapiez.com')
+          ? stored.email.split('@')[0].replace(/\D/g, '').slice(-10)
+          : '';
+        setCustomer(!stored.phone && guestPhone.length === 10 ? { ...stored, phone: guestPhone } : stored);
+        setIsCustomerLoading(false);
       }
-      setIsCustomerLoading(false);
-    }).catch(() => {
-      try {
-        const local = localStorage.getItem('ls_customer_session');
-        if (local) setCustomer(JSON.parse(local));
-      } catch (e) { }
-      setIsCustomerLoading(false);
-    });
+    } catch { }
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
         setCustomer(session.user);
         try {
           localStorage.setItem('ls_customer_session', JSON.stringify(session.user));
-        } catch (e) { }
+        } catch { }
+      } else if (event === 'SIGNED_OUT') {
+        setCustomer(null);
+        try { localStorage.removeItem('ls_customer_session'); } catch { }
       }
       setIsCustomerLoading(false);
     });
@@ -1104,6 +1100,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const handleSignInWithGoogle = async (redirectTo?: string) => {
+    if (customer || isCustomerLoading) return;
     if (redirectTo) setAuthRedirectUrl(redirectTo);
 
     // 1. In standard desktop browser, try Google Identity Services One Tap prompt in background if available
@@ -1125,6 +1122,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCustomer(null);
     try {
       localStorage.removeItem('ls_customer_session');
+      localStorage.removeItem('ls_customer_phone');
       localStorage.removeItem('ls_orders');
       localStorage.removeItem('ls_customer_profile');
       localStorage.removeItem('ls_customer_addresses');
@@ -1136,10 +1134,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     showToast('Signed out of customer account');
   };
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2800);
-  };
+  }, []);
 
 
   // Concurrency lock and deduplication for database synchronization
@@ -1754,17 +1752,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const guestId = customer?.id || newOrder.customerId || `cust-${Date.now()}`;
       const guestName = customer?.user_metadata?.full_name || customer?.user_metadata?.name || newOrder.customerName || 'Valued Customer';
 
-      if (!customer) {
-        try {
-          loginCustomerManually({
-            id: guestId,
-            name: guestName,
-            email: guestEmail,
-            phone: newOrder.phone || '',
-          });
-        } catch (e) { }
-      }
-
       const orderPayload = {
         ...newOrder,
         customerId: guestId,
@@ -1779,18 +1766,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!response.ok) throw new Error(data.error || 'Order could not be placed');
 
       const savedOrder = data.order;
+      if (!customer) {
+        loginCustomerManually({
+          id: guestId,
+          name: guestName,
+          email: guestEmail,
+          phone: savedOrder.phone || '',
+        });
+      }
       const updated = [savedOrder, ...orders.filter((o) => o.orderId !== savedOrder.orderId)];
       setOrders(updated);
       setCart([]);
       const newInvoice = createInvoiceFromOrder(savedOrder);
-      localStorage.setItem('ls_orders', JSON.stringify(updated));
-      localStorage.setItem('ls_last_order', JSON.stringify(savedOrder));
-      localStorage.setItem('ls_last_invoice', JSON.stringify(newInvoice));
-      localStorage.setItem('ls_cart', JSON.stringify([]));
-      if (savedOrder.phone) {
-        const cleanPhone = savedOrder.phone.replace(/\D/g, '').slice(-10);
-        localStorage.setItem('ls_customer_phone', cleanPhone);
-      }
+      try {
+        localStorage.setItem('ls_orders', JSON.stringify(updated));
+        localStorage.setItem('ls_last_order', JSON.stringify(savedOrder));
+        localStorage.setItem('ls_last_invoice', JSON.stringify(newInvoice));
+        localStorage.setItem('ls_cart', JSON.stringify([]));
+        if (savedOrder.phone) {
+          const cleanPhone = savedOrder.phone.replace(/\D/g, '').slice(-10);
+          localStorage.setItem('ls_customer_phone', cleanPhone);
+        }
+      } catch { }
       showToast(`Order #${savedOrder.orderId} placed! Live confirmation & bill status opened.`);
       broadcastCmsUpdate('orders');
       fetchCustomerNotifications().catch(() => { });

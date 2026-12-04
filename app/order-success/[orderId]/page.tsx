@@ -14,6 +14,7 @@ import { STORE_INFO, getCleanWhatsAppNumber } from '../../../data/storeData';
 import { getHsnCodeForCategory, convertAmountToWords } from '../../../lib/invoiceUtils';
 import { supabase } from '../../../lib/supabase';
 import OrderChatModal from '../../../components/OrderChatModal';
+import { isOrderDispatched } from '../../../lib/orderStatus';
 
 export default function OrderSuccessPage() {
   const params = useParams();
@@ -25,6 +26,7 @@ export default function OrderSuccessPage() {
   const [serverOrder, setServerOrder] = useState<any>(null);
   const [loadingOrder, setLoadingOrder] = useState<boolean>(true);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const orderFetchInFlight = React.useRef(false);
 
   const syncLocalOrderCache = React.useCallback((fresh: any) => {
     if (!fresh?.orderId || typeof window === 'undefined') return;
@@ -52,6 +54,8 @@ export default function OrderSuccessPage() {
       setLoadingOrder(false);
       return;
     }
+    if (orderFetchInFlight.current) return;
+    orderFetchInFlight.current = true;
     try {
       const res = await fetch(`/api/cms/orders?orderId=${encodeURIComponent(orderId)}`, {
         cache: 'no-store',
@@ -68,8 +72,10 @@ export default function OrderSuccessPage() {
           syncLocalOrderCache(data.order);
         }
       }
-    } catch {}
-    setLoadingOrder(false);
+    } catch {} finally {
+      orderFetchInFlight.current = false;
+      setLoadingOrder(false);
+    }
   }, [orderId, showToast, syncLocalOrderCache]);
 
   // Instant cache hydration + authoritative server fetch (never stop on stale localStorage)
@@ -566,7 +572,7 @@ export default function OrderSuccessPage() {
                 <p className="text-xs text-slate-500 font-medium">
                   {order.orderStatus === 'Delivered'
                     ? 'Order delivered successfully to your address.'
-                    : order.orderStatus === 'Out For Delivery'
+                    : isOrderDispatched(order.orderStatus)
                     ? 'Rider is currently on the way to your location.'
                     : 'Showroom staff is packing your items for dispatch.'}
                 </p>
@@ -604,7 +610,6 @@ export default function OrderSuccessPage() {
             isOpen={isChatOpen}
             onClose={() => setIsChatOpen(false)}
             currentUserType="CUSTOMER"
-            currentUserName={order.customerName || 'Customer'}
           />
         )}
 

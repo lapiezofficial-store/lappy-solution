@@ -1735,8 +1735,6 @@ export default function ManagerDashboardPage() {
                   isOpen={Boolean(chatOrder)}
                   onClose={() => setChatOrder(null)}
                   currentUserType="ADMIN"
-                  currentUserName={actorName || 'Manager'}
-                  riderId={chatOrder.riderId}
                 />
               )}
             </div>

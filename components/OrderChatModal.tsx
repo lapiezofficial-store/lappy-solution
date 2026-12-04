@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { opsFetch } from '@/lib/adminApi';
 import { MessageSquare, Send, X, RefreshCw, Check, CheckCheck } from 'lucide-react';
 
 interface ChatMessage {
@@ -19,8 +20,6 @@ interface OrderChatModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentUserType: 'RIDER' | 'CUSTOMER' | 'ADMIN';
-  currentUserName: string;
-  riderId?: string;
 }
 
 // Gentle audio notification beep for incoming messages
@@ -55,75 +54,78 @@ export default function OrderChatModal({
   isOpen,
   onClose,
   currentUserType,
-  currentUserName,
-  riderId,
 }: OrderChatModalProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const prevCountRef = useRef<number>(0);
+  const [error, setError] = useState('');
+  const latestMessageRef = useRef<string | null>(null);
+  const fetchingRef = useRef(false);
+  const endpoint = `/api/orders/${encodeURIComponent(orderId)}/chat`;
+
+  const chatFetch = useCallback((url: string, init: RequestInit = {}) => {
+    if (currentUserType === 'ADMIN') return opsFetch(url, init);
+    const headers = new Headers(init.headers);
+    if (currentUserType === 'RIDER') {
+      const token = localStorage.getItem('lapiez-rider-token');
+      if (token) headers.set('x-rider-token', token);
+    }
+    return fetch(url, { ...init, headers, credentials: 'include' });
+  }, [currentUserType]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  // Mark messages as read by current viewer
-  const markAsRead = useCallback(async () => {
-    if (!orderId) return;
-    try {
-      await fetch(`/api/orders/${encodeURIComponent(orderId)}/chat`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ viewerType: currentUserType }),
-      });
-    } catch {
-      // Ignore background read errors
-    }
-  }, [orderId, currentUserType]);
-
   const fetchMessages = useCallback(async (silent = false) => {
-    if (!orderId) return;
-    if (!silent) setLoading(true);
+    if (!orderId || fetchingRef.current) return;
+    fetchingRef.current = true;
+    if (!silent) {
+      setLoading(true);
+      setError('');
+    }
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/chat`, {
-        cache: 'no-store',
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data.messages)) {
-          // Play sound if a new message arrived from the other party
-          if (silent && prevCountRef.current > 0 && data.messages.length > prevCountRef.current) {
-            const lastMsg = data.messages[data.messages.length - 1];
-            if (lastMsg && lastMsg.senderType !== currentUserType) {
-              playMessageChime();
-            }
-          }
-          prevCountRef.current = data.messages.length;
-          setMessages(data.messages);
-        }
+      const res = await chatFetch(`${endpoint}?viewer=${currentUserType}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load chat.');
+      const messages: ChatMessage[] = data.messages;
+      const latest = messages.at(-1);
+      if (silent && latest && latest.id !== latestMessageRef.current && latest.senderType !== currentUserType) {
+        playMessageChime();
+      }
+      latestMessageRef.current = latest?.id ?? null;
+      setMessages(messages);
+      if (messages.some((message) => !message.isRead && message.senderType !== currentUserType &&
+        (currentUserType !== 'ADMIN' || message.senderType === 'RIDER'))) {
+        void chatFetch(endpoint, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ viewerType: currentUserType }),
+        }).catch(() => {});
       }
     } catch (err) {
-      console.error('Failed to load chat:', err);
+      if (!silent) setError(err instanceof Error ? err.message : 'Could not load chat.');
     } finally {
-      if (!silent) setLoading(false);
+      fetchingRef.current = false;
+      setLoading(false);
     }
-  }, [orderId, currentUserType]);
+  }, [chatFetch, currentUserType, endpoint, orderId]);
 
   useEffect(() => {
     if (!isOpen || !orderId) return;
-    fetchMessages(false);
-    markAsRead();
-
-    // Fast real-time polling every 1.5 seconds
-    const interval = setInterval(() => {
-      fetchMessages(true);
-      markAsRead();
-    }, 1500);
-
-    return () => clearInterval(interval);
-  }, [isOpen, orderId, fetchMessages, markAsRead]);
+    void fetchMessages();
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void fetchMessages(true);
+    };
+    const interval = setInterval(refresh, 4000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [isOpen, orderId, fetchMessages]);
 
   useEffect(() => {
     if (messages.length > 0) {
@@ -137,37 +139,21 @@ export default function OrderChatModal({
 
     try {
       setSending(true);
-      const authHeaders: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-      };
-      if (typeof window !== 'undefined') {
-        if (currentUserType === 'RIDER') {
-          const rToken = localStorage.getItem('lapiez-rider-token');
-          if (rToken) authHeaders['Authorization'] = `Bearer ${rToken}`;
-        } else if (currentUserType === 'ADMIN') {
-          const aToken = localStorage.getItem('ls_admin_token');
-          if (aToken) authHeaders['x-admin-token'] = aToken;
-        }
-      }
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/chat`, {
+      setError('');
+      const res = await chatFetch(endpoint, {
         method: 'POST',
-        credentials: 'include',
-        headers: authHeaders,
-        body: JSON.stringify({
-          senderType: currentUserType,
-          senderName: currentUserName,
-          message: text,
-          riderId,
-        }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senderType: currentUserType, message: text }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not send message.');
 
-      if (res.ok) {
-        setInputText('');
-        await fetchMessages(true);
-      }
+      setInputText('');
+      setMessages((previous) => previous.some((message) => message.id === data.message.id)
+        ? previous
+        : [...previous, data.message]);
     } catch (err) {
-      console.error('Failed to send message:', err);
+      setError(err instanceof Error ? err.message : 'Could not send message.');
     } finally {
       setSending(false);
     }
@@ -180,11 +166,11 @@ export default function OrderChatModal({
     'Arriving in 5 minutes',
     'I have reached your address',
     'Please meet at the gate',
-  ] : [
+  ] : currentUserType === 'CUSTOMER' ? [
     'Please call when you arrive',
     'Please ring the doorbell at the gate',
     'What is the expected arrival time?',
-  ];
+  ] : [];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in font-sans">
@@ -202,9 +188,6 @@ export default function OrderChatModal({
                   #{orderId}
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 font-medium">
-                Instant real-time coordination
-              </p>
             </div>
           </div>
 
@@ -263,6 +246,7 @@ export default function OrderChatModal({
                         : 'bg-white text-slate-900 border border-slate-200/90 rounded-bl-xs'
                     }`}
                   >
+                    {!isMe && <div className="mb-1 text-[10px] font-semibold text-slate-500">{msg.senderName}</div>}
                     <div>{msg.message}</div>
 
                     <div
@@ -289,8 +273,9 @@ export default function OrderChatModal({
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Quick Message Chips */}
-        <div className="bg-white border-t border-slate-100 px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        {error && <p role="alert" className="px-4 py-2 text-xs text-rose-700">{error}</p>}
+
+        {quickChips.length > 0 && <div className="bg-white border-t border-slate-100 px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {quickChips.map((chip, idx) => (
             <button
               key={idx}
@@ -301,7 +286,7 @@ export default function OrderChatModal({
               {chip}
             </button>
           ))}
-        </div>
+        </div>}
 
         {/* Input Bar */}
         <form

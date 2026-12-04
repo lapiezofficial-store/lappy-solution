@@ -25,6 +25,7 @@ export const CustomerAccountModal: React.FC = () => {
     addToCart, 
     toggleWishlist, 
     customer,
+    isCustomerLoading,
     signInWithGoogle,
     signOutCustomer,
     showToast
@@ -71,7 +72,7 @@ export const CustomerAccountModal: React.FC = () => {
 
         {/* Customer Profile Status / Sign In Card */}
         <div className="pt-2">
-          {customer ? (
+          {isCustomerLoading ? null : customer ? (
             <div className="mb-2 p-3 rounded-xl bg-blue-50/70 border border-blue-200/80 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 {customer.user_metadata?.avatar_url ? (

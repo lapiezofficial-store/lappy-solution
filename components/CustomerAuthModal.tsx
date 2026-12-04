@@ -13,7 +13,8 @@ export const CustomerAuthModal: React.FC = () => {
     loginCustomerManually, 
     authRedirectUrl,
     showToast,
-    customer
+    customer,
+    isCustomerLoading
   } = useStore();
 
   const [authMode, setAuthMode] = useState<'google' | 'phone'>('google');
@@ -22,7 +23,7 @@ export const CustomerAuthModal: React.FC = () => {
   const [phoneNumber, setPhoneNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  if (!isCustomerAuthModalOpen || customer) return null;
+  if (!isCustomerAuthModalOpen || isCustomerLoading || customer) return null;
 
   const handleGoogleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -12,6 +12,7 @@ import {
   Navigation,
   CheckCircle2,
   MapPin,
+  MessageSquare,
   RefreshCw,
   LogOut,
   Lock,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
 import { supabase } from '@/lib/supabase';
+import OrderChatModal from '@/components/OrderChatModal';
 
 function riderFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('lapiez-rider-token') : null;
@@ -73,6 +75,7 @@ export default function RiderMobileDashboardPage() {
   const [codRows, setCodRows] = useState<any[]>([]);
   const [settlements, setSettlements] = useState<any[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
   const [requirePhotoProof, setRequirePhotoProof] = useState(false);
 
   // Action states
@@ -594,6 +597,14 @@ export default function RiderMobileDashboardPage() {
                     <span>Navigate</span>
                   </a>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setChatOrderId(currentOrder.orderId)}
+                  className="w-full h-10 rounded-xl border border-blue-200 text-[#2563EB] text-xs font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  Order Chat
+                </button>
 
                 {/* Controlled Status Actions */}
                 <div className="space-y-2 pt-1">
@@ -780,6 +791,14 @@ export default function RiderMobileDashboardPage() {
                   <span>Navigate</span>
                 </a>
               </div>
+              <button
+                type="button"
+                onClick={() => setChatOrderId(selectedOrder.orderId)}
+                className="w-full h-10 rounded-xl border border-blue-200 text-[#2563EB] text-xs font-semibold flex items-center justify-center gap-1.5"
+              >
+                <MessageSquare className="w-4 h-4" />
+                Order Chat
+              </button>
 
               <div className="space-y-2 pt-2 border-t border-slate-100">
                 <button
@@ -1025,6 +1044,15 @@ export default function RiderMobileDashboardPage() {
           );
         })}
       </nav>
+      {chatOrderId && (
+        <OrderChatModal
+          key={chatOrderId}
+          orderId={chatOrderId}
+          isOpen
+          onClose={() => setChatOrderId(null)}
+          currentUserType="RIDER"
+        />
+      )}
     </div>
   );
 }

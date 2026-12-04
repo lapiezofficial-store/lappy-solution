@@ -1839,7 +1839,6 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
           isOpen={!!chatOrderId}
           onClose={() => setChatOrderId(null)}
           currentUserType="ADMIN"
-          currentUserName="Store Admin"
         />
       )}
     </div>
