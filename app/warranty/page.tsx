@@ -11,6 +11,7 @@ import {
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import { useStore } from '../../context/StoreContext';
 import { PortalSidebarShell } from '../../components/PortalSidebarShell';
+import { prepareWarrantyFileForUpload, openDocumentInNewTab } from '../../lib/documentPreview';
 
 interface ClaimResult {
   id: string;
@@ -80,27 +81,24 @@ export default function WarrantyPage() {
   const [createdClaim, setCreatedClaim] = useState<ClaimResult | null>(null);
 
   // File to Base64 Handler
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'bill' | 'device') => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, type: 'bill' | 'device') => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 8 * 1024 * 1024) {
-      showToast('File size must be under 8MB');
+    const prepared = await prepareWarrantyFileForUpload(file);
+    if ('error' in prepared) {
+      showToast(prepared.error);
+      e.target.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const base64 = reader.result as string;
-      if (type === 'bill') {
-        setBillFileBase64(base64);
-        setBillFileName(file.name);
-      } else {
-        setDeviceFileBase64(base64);
-        setDeviceFileName(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (type === 'bill') {
+      setBillFileBase64(prepared.dataUrl);
+      setBillFileName(prepared.fileName);
+    } else {
+      setDeviceFileBase64(prepared.dataUrl);
+      setDeviceFileName(prepared.fileName);
+    }
   };
 
   // Submit Claim
@@ -468,9 +466,21 @@ export default function WarrantyPage() {
                         <span>Upload Showroom Bill Photo / PDF</span>
                       </label>
                       {billFileName && (
-                        <span className="text-[11px] text-emerald-700 font-bold">
-                          ✓ {billFileName}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-emerald-700 font-bold truncate max-w-[140px]">
+                            ✓ {billFileName}
+                          </span>
+                          {billFileBase64 && (
+                            <button
+                              type="button"
+                              onClick={() => openDocumentInNewTab(billFileBase64)}
+                              className="px-2 py-0.5 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-800 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Preview</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                     <input
@@ -480,7 +490,7 @@ export default function WarrantyPage() {
                       className="w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-purple-600 file:text-white hover:file:bg-purple-700 cursor-pointer"
                     />
                     <p className="text-[11px] text-purple-800/80">
-                      Upload a clear photo or PDF of your physical bill, tax invoice, or cash memo.
+                      Upload a clear photo or PDF (under 3MB) of your physical bill, tax invoice, or cash memo.
                     </p>
                   </div>
                 </div>
@@ -745,17 +755,29 @@ export default function WarrantyPage() {
                         {c.estimatedReadyDate && <div><strong className="text-amber-600">Est. Ready:</strong> {c.estimatedReadyDate}</div>}
                       </div>
 
-                      <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 pt-1">
                         <span>Showroom Support: +91 9608828288</span>
-                        <a
-                          href={`https://wa.me/919608828288?text=${encodeURIComponent(`Hello Lapiez, I am checking status for Job Sheet #${c.claimId}`)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5"
-                        >
-                          <WhatsAppIcon variant="monochrome" className="w-3.5 h-3.5" />
-                          <span>WhatsApp Desk</span>
-                        </a>
+                        <div className="flex items-center gap-2">
+                          {c.billDocumentUrl && (
+                            <button
+                              type="button"
+                              onClick={() => openDocumentInNewTab(c.billDocumentUrl!, c.claimId, 'bill')}
+                              className="px-3.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold inline-flex items-center gap-1.5 border border-blue-200 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View Uploaded Bill</span>
+                            </button>
+                          )}
+                          <a
+                            href={`https://wa.me/919608828288?text=${encodeURIComponent(`Hello Lapiez, I am checking status for Job Sheet #${c.claimId}`)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5"
+                          >
+                            <WhatsAppIcon variant="monochrome" className="w-3.5 h-3.5" />
+                            <span>WhatsApp Desk</span>
+                          </a>
+                        </div>
                       </div>
 
                     </div>

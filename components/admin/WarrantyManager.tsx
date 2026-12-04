@@ -6,12 +6,18 @@ import {
   Phone, AlertCircle, CheckCircle2, Clock,
   ArrowRight, X, ExternalLink, Calendar, User, FileText,
   Laptop, Check, Eye, ChevronDown, Filter, Trash2, Send,
-  Cpu, Camera, HardDrive, HelpCircle, Building, Upload,
+  Cpu, Camera, HardDrive, HelpCircle, Building, Upload, Download,
   Image as ImageIcon, FileCheck, AlertTriangle, Store, Globe, History,
   MapPin, Package, Zap
 } from 'lucide-react';
 import { WhatsAppIcon } from '../WhatsAppIcon';
 import { useStore } from '../../context/StoreContext';
+import {
+  getDocumentAccessUrl,
+  openDocumentInNewTab,
+  downloadDocument,
+  prepareWarrantyFileForUpload,
+} from '../../lib/documentPreview';
 
 export interface WarrantyClaim {
   id: string;
@@ -131,7 +137,38 @@ export default function WarrantyManager({
   const [selectedClaim, setSelectedClaim] = useState<WarrantyClaim | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
-  const [viewingDocumentUrl, setViewingDocumentUrl] = useState<{ url: string; title: string } | null>(null);
+  const [viewingDocumentUrl, setViewingDocumentUrl] = useState<{
+    url: string;
+    title: string;
+    claimId?: string;
+    docType?: 'bill' | 'device';
+  } | null>(null);
+  const [resolvedDocPreview, setResolvedDocPreview] = useState<{
+    href: string;
+    isBlobUrl: boolean;
+    isPdf: boolean;
+  } | null>(null);
+  const [docLoadError, setDocLoadError] = useState(false);
+
+  useEffect(() => {
+    setDocLoadError(false);
+    if (!viewingDocumentUrl) {
+      setResolvedDocPreview(null);
+      return;
+    }
+    const info = getDocumentAccessUrl(
+      viewingDocumentUrl.url,
+      viewingDocumentUrl.claimId,
+      viewingDocumentUrl.docType || 'bill',
+      false
+    );
+    setResolvedDocPreview(info);
+    return () => {
+      if (info.isBlobUrl) {
+        URL.revokeObjectURL(info.href);
+      }
+    };
+  }, [viewingDocumentUrl]);
 
   // New Claim Form State
   const [purchaseChannel, setPurchaseChannel] = useState<'OFFLINE_STORE' | 'ONLINE_WEBSITE' | 'PAST_LEGACY'>('OFFLINE_STORE');
@@ -241,28 +278,25 @@ export default function WarrantyManager({
     showToast(`Online Order #${orderId} autofilled!`);
   };
 
-  // Convert File to Base64
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>, type: 'bill' | 'device') => {
+  // Optimize & Convert File to Base64
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>, type: 'bill' | 'device') => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 8 * 1024 * 1024) {
-      showToast('File size must be under 8MB');
+    const prepared = await prepareWarrantyFileForUpload(file);
+    if ('error' in prepared) {
+      showToast(prepared.error);
+      e.target.value = '';
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const base64 = reader.result as string;
-      if (type === 'bill') {
-        setBillFileBase64(base64);
-        setBillFileName(file.name);
-      } else {
-        setDeviceFileBase64(base64);
-        setDeviceFileName(file.name);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (type === 'bill') {
+      setBillFileBase64(prepared.dataUrl);
+      setBillFileName(prepared.fileName);
+    } else {
+      setDeviceFileBase64(prepared.dataUrl);
+      setDeviceFileName(prepared.fileName);
+    }
   };
 
   const handleCreateClaim = async (e: React.FormEvent) => {
@@ -779,6 +813,8 @@ export default function WarrantyManager({
                                 onClick={() => setViewingDocumentUrl({
                                   url: claim.billDocumentUrl!,
                                   title: `Invoice / Bill Copy - ${claim.customerName} (#${claim.claimId})`,
+                                  claimId: claim.claimId,
+                                  docType: 'bill',
                                 })}
                                 className="px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-200 inline-flex items-center gap-1 cursor-pointer"
                               >
@@ -795,6 +831,8 @@ export default function WarrantyManager({
                                 onClick={() => setViewingDocumentUrl({
                                   url: claim.devicePhotoUrl!,
                                   title: `Device / Serial Photo - #${claim.claimId}`,
+                                  claimId: claim.claimId,
+                                  docType: 'device',
                                 })}
                                 className="p-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] cursor-pointer"
                                 title="View Device Photo"
@@ -1478,12 +1516,18 @@ export default function WarrantyManager({
       {/* MODAL 3: VIEW UPLOADED BILL / DOCUMENT */}
       {viewingDocumentUrl && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
+          <div className="bg-white rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b">
-              <div className="font-bold text-sm text-slate-800 truncate max-w-lg">
-                {viewingDocumentUrl.title}
+              <div className="font-bold text-sm text-slate-800 truncate max-w-lg flex items-center gap-2">
+                {resolvedDocPreview?.isPdf ? (
+                  <FileText className="w-4 h-4 text-rose-600 shrink-0" />
+                ) : (
+                  <ImageIcon className="w-4 h-4 text-emerald-600 shrink-0" />
+                )}
+                <span className="truncate">{viewingDocumentUrl.title}</span>
               </div>
               <button
+                type="button"
                 onClick={() => setViewingDocumentUrl(null)}
                 className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer"
               >
@@ -1491,26 +1535,81 @@ export default function WarrantyManager({
               </button>
             </div>
 
-            <div className="max-h-[70vh] overflow-y-auto flex items-center justify-center bg-slate-900 rounded-2xl p-2">
-              <img
-                src={viewingDocumentUrl.url}
-                alt="Document Preview"
-                className="max-h-[65vh] w-auto object-contain rounded-xl shadow-lg"
-              />
+            <div className="max-h-[70vh] min-h-[260px] overflow-y-auto flex items-center justify-center bg-slate-900 rounded-2xl p-2">
+              {resolvedDocPreview?.isPdf ? (
+                <iframe
+                  src={resolvedDocPreview.href}
+                  title={viewingDocumentUrl.title}
+                  className="w-full h-[65vh] rounded-xl bg-white border-0"
+                />
+              ) : docLoadError ? (
+                <div className="text-center text-slate-300 p-6 space-y-3">
+                  <AlertCircle className="w-10 h-10 text-amber-400 mx-auto" />
+                  <p className="text-xs font-semibold">
+                    Inline preview could not render this file on this browser.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openDocumentInNewTab(
+                        viewingDocumentUrl.url,
+                        viewingDocumentUrl.claimId,
+                        viewingDocumentUrl.docType || 'bill'
+                      )
+                    }
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Document in New Tab</span>
+                  </button>
+                </div>
+              ) : (
+                <img
+                  src={resolvedDocPreview?.href || viewingDocumentUrl.url}
+                  alt="Document Preview"
+                  onError={() => setDocLoadError(true)}
+                  className="max-h-[65vh] w-auto object-contain rounded-xl shadow-lg"
+                />
+              )}
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <a
-                href={viewingDocumentUrl.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                <span>Open Full Image</span>
-              </a>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDocumentInNewTab(
+                      viewingDocumentUrl.url,
+                      viewingDocumentUrl.claimId,
+                      viewingDocumentUrl.docType || 'bill'
+                    )
+                  }
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>{resolvedDocPreview?.isPdf ? 'Open PDF' : 'Open Full View'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadDocument(
+                      viewingDocumentUrl.url,
+                      viewingDocumentUrl.claimId
+                        ? `${viewingDocumentUrl.claimId}-${viewingDocumentUrl.docType || 'bill'}`
+                        : 'warranty-bill',
+                      viewingDocumentUrl.claimId,
+                      viewingDocumentUrl.docType || 'bill'
+                    )
+                  }
+                  className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download</span>
+                </button>
+              </div>
 
               <button
+                type="button"
                 onClick={() => setViewingDocumentUrl(null)}
                 className="px-5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold cursor-pointer"
               >

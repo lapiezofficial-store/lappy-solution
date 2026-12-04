@@ -15,15 +15,29 @@ function generateClaimId(): string {
   return `WAR-${yearSuffix}-${random}`;
 }
 
-async function uploadImageIfBase64(dataUriOrUrl?: string | null, folder: string = 'warranty-bills'): Promise<string | null> {
+async function uploadDocumentIfBase64(dataUriOrUrl?: string | null, folder: string = 'warranty-bills'): Promise<string | null> {
   if (!dataUriOrUrl || typeof dataUriOrUrl !== 'string') return null;
-  if (!dataUriOrUrl.startsWith('data:image/')) return dataUriOrUrl; // Already a remote URL
+  const trimmed = dataUriOrUrl.trim();
+  if (!trimmed) return null;
+  if (!trimmed.startsWith('data:')) return trimmed; // Already a remote URL
+
+  // Normalize base64 PDFs (some browsers send application/octet-stream) and store inline so
+  // /api/warranty/document/[claimId] streams them directly without Cloudinary PDF 401 blocks.
+  const commaIdx = trimmed.indexOf(',');
+  if (commaIdx !== -1 && (trimmed.startsWith('data:application/pdf') || trimmed.slice(commaIdx + 1).startsWith('JVBERi'))) {
+    return `data:application/pdf;base64,${trimmed.slice(commaIdx + 1)}`;
+  }
+
+  if (!trimmed.startsWith('data:image/')) {
+    return trimmed;
+  }
+
   try {
-    const res = await uploadToCloudinary(dataUriOrUrl, folder);
+    const res = await uploadToCloudinary(trimmed, folder);
     return res.url;
   } catch (err) {
     console.warn('Cloudinary upload fallback to inline storage:', err);
-    return dataUriOrUrl;
+    return trimmed;
   }
 }
 
@@ -170,10 +184,20 @@ export async function POST(request: NextRequest) {
     const staffName = body.staffName?.trim() || (isAdminOrStaff ? (auth.staffName || 'Manager Desk') : 'Customer Online');
     const verificationStatus = isAdminOrStaff ? 'VERIFIED' : 'PENDING_VERIFICATION';
 
+    // Guard against excessively large base64 payloads (> 4.2MB raw string)
+    if (
+      (typeof body.billDocumentUrl === 'string' && body.billDocumentUrl.length > 4_400_000) ||
+      (typeof body.devicePhotoUrl === 'string' && body.devicePhotoUrl.length > 4_400_000)
+    ) {
+      return NextResponse.json({
+        error: 'Uploaded bill/photo is too large. Please upload a PDF under 3MB or a standard photo.',
+      }, { status: 400 });
+    }
+
     // Upload bill document & device photo if base64
     const [billDocumentUrl, devicePhotoUrl] = await Promise.all([
-      uploadImageIfBase64(body.billDocumentUrl, 'warranty-bills'),
-      uploadImageIfBase64(body.devicePhotoUrl, 'warranty-devices'),
+      uploadDocumentIfBase64(body.billDocumentUrl, 'warranty-bills'),
+      uploadDocumentIfBase64(body.devicePhotoUrl, 'warranty-devices'),
     ]);
 
     // Generate unique claim ID with retry if collision
@@ -289,11 +313,11 @@ export async function PUT(request: NextRequest) {
     if (body.staffName !== undefined) dataToUpdate.staffName = body.staffName;
 
     // Handle bill / device photo update
-    if (body.billDocumentUrl && body.billDocumentUrl.startsWith('data:image/')) {
-      dataToUpdate.billDocumentUrl = await uploadImageIfBase64(body.billDocumentUrl, 'warranty-bills');
+    if (typeof body.billDocumentUrl === 'string' && body.billDocumentUrl.startsWith('data:')) {
+      dataToUpdate.billDocumentUrl = await uploadDocumentIfBase64(body.billDocumentUrl, 'warranty-bills');
     }
-    if (body.devicePhotoUrl && body.devicePhotoUrl.startsWith('data:image/')) {
-      dataToUpdate.devicePhotoUrl = await uploadImageIfBase64(body.devicePhotoUrl, 'warranty-devices');
+    if (typeof body.devicePhotoUrl === 'string' && body.devicePhotoUrl.startsWith('data:')) {
+      dataToUpdate.devicePhotoUrl = await uploadDocumentIfBase64(body.devicePhotoUrl, 'warranty-devices');
     }
 
     const updated = await prisma.warrantyClaim.update({
