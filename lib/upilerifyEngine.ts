@@ -3,7 +3,7 @@ import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { prisma } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
-import { notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
+import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 
 export interface UpiIntentParams {
   merchantUpiId: string;
@@ -623,11 +623,14 @@ export async function claimSessionUtr(params: {
     await saveUpiStoreState(state);
   }
 
-  // Trigger a bounded IMAP check to confirm in real time without stalling checkout
-  await Promise.race([
-    syncMailboxAndMatch(true).catch(() => {}),
-    new Promise((resolve) => setTimeout(resolve, 3500)),
-  ]);
+  // Trigger a short bounded IMAP check only if IMAP automation is actually enabled
+  const cfg = await getUpiAutomationConfig();
+  if (cfg.enabled && cfg.gmailAddress && cfg.encryptedAppPassword) {
+    await Promise.race([
+      syncMailboxAndMatch(true).catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]);
+  }
 
   if (sess) {
     const refreshed = await getUpiSessionById(sess.id);
@@ -875,22 +878,28 @@ export async function syncMailboxAndMatch(force = false): Promise<{
           matchedOrderId = dbMatch.orderId;
           upgradedOrders++;
 
-          await triggerPusherEvent('admin-channel', 'payment-verified', {
-            orderId: dbMatch.orderId,
-            utr: alert.utr,
-            amount: alert.amount,
-            bank: alert.bank,
-          }).catch(() => {});
-
-          await notifyCustomerOnOrderUpdate({
-            orderId: dbMatch.orderId,
-            customerName: dbMatch.customerName,
-            phone: dbMatch.phone,
-            customerEmail: dbMatch.customerEmail,
-            orderStatus: dbMatch.orderStatus,
-            paymentStatus: 'Paid',
-            totalAmount: dbMatch.totalAmount,
-          }).catch(() => {});
+          await Promise.allSettled([
+            triggerPusherEvent('admin-channel', 'payment-verified', {
+              orderId: dbMatch.orderId,
+              utr: alert.utr,
+              amount: alert.amount,
+              bank: alert.bank,
+            }),
+            broadcastOrderLifecycleEvent('order-updated', {
+              orderId: dbMatch.orderId,
+              paymentStatus: 'Paid',
+              orderStatus: dbMatch.orderStatus,
+            }),
+            notifyCustomerOnOrderUpdate({
+              orderId: dbMatch.orderId,
+              customerName: dbMatch.customerName,
+              phone: dbMatch.phone,
+              customerEmail: dbMatch.customerEmail,
+              orderStatus: dbMatch.orderStatus,
+              paymentStatus: 'Paid',
+              totalAmount: dbMatch.totalAmount,
+            }, 'PAYMENT'),
+          ]);
         }
       }
 

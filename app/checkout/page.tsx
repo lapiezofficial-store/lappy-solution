@@ -293,10 +293,10 @@ export default function CheckoutPage() {
     };
   }, [step, paymentMethod, pickupPaymentMode, tempOrderId, finalTotal, isTimerExpired]);
 
-  // Poll UPILerify IMAP auto-verification status every 4 seconds
+  // Poll UPILerify IMAP auto-verification status every 2.5 seconds when automation is enabled
   useEffect(() => {
     const isOnlineUpi = paymentMethod === 'upi_qr' || (paymentMethod === 'store_pickup' && pickupPaymentMode === 'online');
-    if (step !== 3 || !isOnlineUpi || !upiSession?.sessionId || upiAutoVerified || isTimerExpired) return;
+    if (step !== 3 || !isOnlineUpi || !upiSession?.sessionId || !upiSession.automationActive || upiAutoVerified || isTimerExpired) return;
 
     const timer = setInterval(async () => {
       try {
@@ -319,7 +319,7 @@ export default function CheckoutPage() {
           }
         }
       } catch { }
-    }, 4000);
+    }, 2500);
 
     return () => clearInterval(timer);
   }, [step, paymentMethod, pickupPaymentMode, upiSession, upiAutoVerified, isTimerExpired]);
@@ -809,35 +809,8 @@ export default function CheckoutPage() {
 
     try {
       const createdInvoice = await placeOrder(newOrder);
-      const confirmedTotal = createdInvoice?.grandTotal || newOrder.totalAmount;
-      const confirmedDelivery = createdInvoice?.shipping ?? newOrder.deliveryFee ?? 0;
-
-      // Direct WhatsApp order notification to admin 9471152304
-      try {
-        const waItemsList = (newOrder.items || []).map((it: any) => `• ${it.name} (Qty: ${it.quantity}) - ₹${((it.price || 0) * (it.quantity || 1)).toLocaleString('en-IN')}`).join('\n');
-        const waDeliveryText = confirmedDelivery > 0 ? `₹${confirmedDelivery.toLocaleString('en-IN')}` : (isPickup ? 'Counter Pickup (FREE)' : 'FREE');
-        const waMessage = `🛍️ *NEW ORDER RECEIVED #${newOrder.orderId}*\n` +
-          `━━━━━━━━━━━━━━━━━━━━\n` +
-          `👤 *Customer Name:* ${newOrder.customerName}\n` +
-          `📞 *Customer Phone:* ${newOrder.phone}\n` +
-          `📍 *Delivery Address:* ${newOrder.address}\n` +
-          `🚚 *Delivery Charge:* ${waDeliveryText}\n` +
-          `💳 *Payment Mode:* ${newOrder.paymentMethod}${newOrder.utrNumber ? `\n🔢 *UPI UTR / Ref:* ${newOrder.utrNumber}` : ''}\n` +
-          `💰 *Total Amount:* ₹${Number(confirmedTotal || 0).toLocaleString('en-IN')}\n\n` +
-          `📦 *Items Ordered:*\n${waItemsList}\n` +
-          `━━━━━━━━━━━━━━━━━━━━\n` +
-          `🌐 *Admin Panel:* https://www.lapiez.com/admin\n` +
-          `✅ Please confirm and dispatch this order.`;
-
-        const waUrl = `https://wa.me/919471152304?text=${encodeURIComponent(waMessage)}`;
-        try {
-          window.open(waUrl, '_blank', 'noopener,noreferrer');
-        } catch (e) { }
-      } catch (waErr) {
-        console.warn('WhatsApp auto dispatch note:', waErr);
-      }
-
-      router.push(`/order-success/${tempOrderId}?wa=1`);
+      const confirmedOrderId = createdInvoice?.orderId || tempOrderId;
+      router.push(`/order-success/${encodeURIComponent(confirmedOrderId)}`);
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Unable to place the order. Please try again.');
       setIsSubmitting(false);

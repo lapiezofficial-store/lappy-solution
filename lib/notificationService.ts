@@ -1,6 +1,48 @@
 import { prisma } from './prisma';
-import { supabase } from './supabase';
 import { triggerPusherEvent } from './pusher';
+
+const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, '');
+const SUPABASE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  '';
+
+/**
+ * Sends a zero-handshake HTTP broadcast over Supabase Realtime REST API so
+ * Vercel serverless functions emit instant sub-second updates to all connected
+ * Admin, Manager, Rider, and Customer clients on channel `lapiez_notifications`.
+ */
+export async function sendSupabaseRealtimeBroadcast(
+  event: string,
+  payload: Record<string, any>
+): Promise<void> {
+  if (!SUPABASE_URL || !SUPABASE_KEY) return;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messages: [
+          {
+            topic: 'lapiez_notifications',
+            event,
+            payload,
+          },
+        ],
+      }),
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+  } catch (err) {
+    console.warn('Supabase REST broadcast notice:', err);
+  }
+}
 
 export interface NotificationPayload {
   recipient: string; // 'ADMIN' | phone | customerId | email
@@ -113,26 +155,10 @@ export async function notifyAdminOnNewOrder(order: {
       createdAt: notification.createdAt,
     };
 
-    // 2. Broadcast via Supabase Realtime (best-effort)
-    try {
-      const channel = supabase.channel('lapiez_notifications');
-      channel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          channel.send({
-            type: 'broadcast',
-            event: 'new_order',
-            payload,
-          }).finally(() => {
-            supabase.removeChannel(channel).catch(() => {});
-          });
-        }
-      });
-    } catch (e) {
-      console.warn('Supabase realtime broadcast notice:', e);
-    }
-
-    // 3. Pusher triggers across Admin & Operations dashboards (if configured)
+    // 2. Broadcast via Supabase Realtime REST & Pusher across Admin & Manager dashboards
     await Promise.allSettled([
+      sendSupabaseRealtimeBroadcast('new_order', payload),
+      sendSupabaseRealtimeBroadcast('order-created', payload),
       triggerPusherEvent('admin-channel', 'new-order', payload),
       triggerPusherEvent('ops-channel', 'new-order', payload),
     ]);
@@ -145,13 +171,14 @@ export async function notifyAdminOnNewOrder(order: {
 }
 
 /**
- * Broadcasts order lifecycle changes across Admin, Manager/Staff Ops, and Rider channels.
+ * Broadcasts order lifecycle changes across Admin, Manager/Staff Ops, Rider, and Customer channels.
  */
 export async function broadcastOrderLifecycleEvent(
   eventName: string,
   payload: Record<string, any>
 ) {
   await Promise.allSettled([
+    sendSupabaseRealtimeBroadcast(eventName, payload),
     triggerPusherEvent('admin-channel', eventName, payload),
     triggerPusherEvent('ops-channel', eventName, payload),
     triggerPusherEvent('riders-channel', eventName, payload),
@@ -160,7 +187,7 @@ export async function broadcastOrderLifecycleEvent(
 
 /**
  * Creates a unified Admin + Manager operational alert (Warranty, Leads, Support, Rider Approvals)
- * and broadcasts it via Supabase Realtime and Pusher across admin-channel & ops-channel.
+ * and broadcasts it via Supabase Realtime REST and Pusher across admin-channel & ops-channel.
  */
 export async function notifyOpsAlert(params: {
   type?: 'NEW_ORDER' | 'ORDER_STATUS' | 'PAYMENT_STATUS' | 'SYSTEM';
@@ -195,22 +222,8 @@ export async function notifyOpsAlert(params: {
       createdAt: notification.createdAt,
     };
 
-    try {
-      const channel = supabase.channel('lapiez_notifications');
-      channel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          channel.send({
-            type: 'broadcast',
-            event: 'ops_alert',
-            payload,
-          }).finally(() => {
-            supabase.removeChannel(channel).catch(() => {});
-          });
-        }
-      });
-    } catch {}
-
     await Promise.allSettled([
+      sendSupabaseRealtimeBroadcast('ops_alert', payload),
       triggerPusherEvent('admin-channel', 'ops-alert', payload),
       triggerPusherEvent('ops-channel', 'ops-alert', payload),
     ]);
@@ -329,26 +342,11 @@ export async function notifyCustomerOnOrderUpdate(order: {
       createdAt: notification.createdAt,
     };
 
-    // 2. Broadcast via Supabase Realtime (best-effort)
-    try {
-      const channel = supabase.channel('lapiez_notifications');
-      channel.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          channel.send({
-            type: 'broadcast',
-            event: 'customer_order_update',
-            payload,
-          }).finally(() => {
-            supabase.removeChannel(channel).catch(() => {});
-          });
-        }
-      });
-    } catch (e) {
-      console.warn('Customer notification broadcast notice:', e);
-    }
-
-    // 3. Pusher trigger (if configured)
-    await triggerPusherEvent('customer-channel', 'order-update', payload).catch(() => {});
+    // 2. Broadcast via Supabase Realtime REST & Pusher so customer bill/tracking updates instantly
+    await Promise.allSettled([
+      sendSupabaseRealtimeBroadcast('customer_order_update', payload),
+      triggerPusherEvent('customer-channel', 'order-update', payload),
+    ]);
 
     return notification;
   } catch (error) {

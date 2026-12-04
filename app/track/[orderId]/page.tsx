@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { FleetLiveMap } from '@/components/fleetops/FleetLiveMap';
+import { supabase } from '@/lib/supabase';
 
 const STAGES = ['Confirmed', 'Packed', 'Ready', 'Out For Delivery', 'Delivered'];
 
@@ -49,9 +50,30 @@ export default function LiveOrderTrackPage() {
 
   useEffect(() => {
     fetchTracking();
-    const id = setInterval(() => fetchTracking(true), 10000);
-    return () => clearInterval(id);
-  }, [fetchTracking]);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') fetchTracking(true);
+    }, 5000);
+
+    let rtChannel: any = null;
+    try {
+      rtChannel = supabase
+        .channel('lapiez_notifications')
+        .on('broadcast', { event: 'order-updated' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchTracking(true);
+        })
+        .on('broadcast', { event: 'customer_order_update' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchTracking(true);
+        })
+        .subscribe();
+    } catch {}
+
+    return () => {
+      clearInterval(id);
+      if (rtChannel) try { supabase.removeChannel(rtChannel); } catch {}
+    };
+  }, [fetchTracking, orderId]);
 
   if (loading && !tracking) {
     return (

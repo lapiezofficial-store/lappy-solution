@@ -13,6 +13,7 @@ import {
   buildInvoiceFromOrder, 
   Invoice 
 } from '../../../lib/invoiceUtils';
+import { supabase } from '../../../lib/supabase';
 
 export default function InvoicePage() {
   const params = useParams();
@@ -28,6 +29,7 @@ export default function InvoicePage() {
       return rawId.trim();
     }
   }, [rawId]);
+  const lookupOrderId = useMemo(() => decodedId.replace(/^INV-LS-/i, ''), [decodedId]);
 
   const { 
     invoices, 
@@ -104,61 +106,66 @@ export default function InvoicePage() {
     };
   }, [decodedId, invoiceSettings]);
 
-  // 2. Verified Server-Side Order Resolution (Zero-Trust authorization pattern)
-  useEffect(() => {
-    if (!decodedId) return;
-
-    // Check if order/invoice is already populated in-memory
-    const existsLocally = invoices.some(i => 
-      i.id === decodedId || i.orderId === decodedId || i.invoiceNumber === decodedId
-    ) || orders.some(o => o.orderId === decodedId || o.id === decodedId);
-
-    if (existsLocally) {
+  // 2. Always fetch authoritative Server-Side Order + Subscribe Realtime for instant bill unlock
+  const fetchAuthoritativeOrder = useCallback(async (signal?: AbortSignal) => {
+    if (!lookupOrderId) {
       setIsLoadingRemote(false);
       return;
     }
-
-    let isMounted = true;
-    setIsLoadingRemote(true);
-    setVerificationError(null);
-
-    const abortController = new AbortController();
-
-    fetch(`/api/cms/orders?orderId=${encodeURIComponent(decodedId)}`, {
-      method: 'GET',
-      headers: { 'Accept': 'application/json' },
-      credentials: 'include',
-      signal: abortController.signal
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `HTTP_${res.status}`);
-        }
-        return res.json();
-      })
-      .then((data) => {
-        if (isMounted && data?.order) {
-          setRemoteOrder(data.order);
-        }
-      })
-      .catch((err: any) => {
-        if (err?.name === 'AbortError') return;
-        if (isMounted) {
-          setVerificationError(err.message === 'HTTP_404' ? 'Invoice record not found.' : 'Unable to verify order permissions.');
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsLoadingRemote(false);
-        }
+    try {
+      const res = await fetch(`/api/cms/orders?orderId=${encodeURIComponent(lookupOrderId)}`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        credentials: 'include',
+        cache: 'no-store',
+        signal,
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `HTTP_${res.status}`);
+      }
+      const data = await res.json();
+      if (data?.order) {
+        setRemoteOrder(data.order);
+        setVerificationError(null);
+        // Sync updated server copy into localStorage so other tabs/pages don't read stale cache
+        try {
+          const lastRaw = localStorage.getItem('ls_last_order');
+          if (lastRaw) {
+            const parsed = JSON.parse(lastRaw);
+            if (parsed?.orderId === data.order.orderId) {
+              localStorage.setItem('ls_last_order', JSON.stringify(data.order));
+            }
+          }
+          const ordersRaw = localStorage.getItem('ls_orders');
+          if (ordersRaw) {
+            const list = JSON.parse(ordersRaw);
+            if (Array.isArray(list)) {
+              const updated = list.map((o: any) => (o.orderId === data.order.orderId ? data.order : o));
+              localStorage.setItem('ls_orders', JSON.stringify(updated));
+            }
+          }
+        } catch {}
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+      const hasFallback = invoices.some(
+        (i) => i.id === decodedId || i.orderId === lookupOrderId || i.invoiceNumber === decodedId
+      ) || orders.some((o) => o.orderId === lookupOrderId || o.id === decodedId);
+      if (!hasFallback) {
+        setVerificationError(err.message === 'HTTP_404' ? 'Invoice record not found.' : 'Unable to load invoice details.');
+      }
+    } finally {
+      setIsLoadingRemote(false);
+    }
+  }, [lookupOrderId, decodedId, invoices, orders]);
 
-    return () => {
-      isMounted = false;
-      abortController.abort();
-    };
-  }, [decodedId, invoices, orders]);
+  useEffect(() => {
+    if (!lookupOrderId) return;
+    const abortController = new AbortController();
+    fetchAuthoritativeOrder(abortController.signal);
+    return () => abortController.abort();
+  }, [lookupOrderId, fetchAuthoritativeOrder]);
 
   // 3. Automated Print Trigger with Safety Cleanup
   useEffect(() => {
@@ -200,27 +207,7 @@ export default function InvoicePage() {
       };
     };
 
-    // A. Match from live StoreContext invoices
-    const existingInv = invoices.find(
-      (inv) => inv.id === decodedId || 
-               inv.invoiceNumber === decodedId || 
-               inv.invoiceNumber?.replace(/\//g, '-') === decodedId ||
-               inv.orderId === decodedId
-    );
-    if (existingInv) return sanitizeInvoice(existingInv);
-
-    // B. Match from live StoreContext orders
-    const matchedOrder = orders.find(
-      (o) => o.orderId === decodedId || o.id === decodedId
-    );
-    if (matchedOrder) {
-      return sanitizeInvoice(buildInvoiceFromOrder({
-        order: matchedOrder,
-        settings: invoiceSettings || DEFAULT_INVOICE_SETTINGS
-      }));
-    }
-
-    // C. Match from authenticated server-fetched order
+    // A. Authoritative fresh server order ALWAYS takes top priority over localStorage caches
     if (remoteOrder) {
       return sanitizeInvoice(buildInvoiceFromOrder({
         order: remoteOrder,
@@ -228,11 +215,32 @@ export default function InvoicePage() {
       }));
     }
 
+    // B. Match from live StoreContext orders
+    const matchedOrderLocal = orders.find(
+      (o) => o.orderId === lookupOrderId || o.orderId === decodedId || o.id === decodedId
+    );
+    if (matchedOrderLocal) {
+      return sanitizeInvoice(buildInvoiceFromOrder({
+        order: matchedOrderLocal,
+        settings: invoiceSettings || DEFAULT_INVOICE_SETTINGS
+      }));
+    }
+
+    // C. Match from StoreContext invoices fallback
+    const existingInv = invoices.find(
+      (inv) => inv.id === decodedId || 
+               inv.invoiceNumber === decodedId || 
+               inv.invoiceNumber?.replace(/\//g, '-') === decodedId ||
+               inv.orderId === lookupOrderId ||
+               inv.orderId === decodedId
+    );
+    if (existingInv) return sanitizeInvoice(existingInv);
+
     // D. Cached Storage Invoice (from async hydration)
     if (cachedInvoice) return sanitizeInvoice(cachedInvoice);
 
     return null;
-  }, [decodedId, invoices, orders, invoiceSettings, remoteOrder, cachedInvoice]);
+  }, [decodedId, lookupOrderId, invoices, orders, invoiceSettings, remoteOrder, cachedInvoice]);
 
   const isPickup = useMemo(() => {
     return Boolean(
@@ -243,74 +251,92 @@ export default function InvoicePage() {
   }, [invoice]);
 
   const matchedOrder = useMemo(() => {
-    return orders.find(
+    return remoteOrder || orders.find(
       (o) => o.orderId === invoice?.orderId || o.id === invoice?.orderId
     );
-  }, [orders, invoice?.orderId]);
+  }, [remoteOrder, orders, invoice?.orderId]);
 
   const isOrderApproved = useMemo(() => {
     return Boolean(
+      remoteOrder?.approvedBy ||
+      remoteOrder?.paymentStatus === 'Paid' ||
+      remoteOrder?.orderStatus === 'Delivered' ||
       invoice?.isApproved ||
       invoice?.paymentStatus === 'Paid' ||
       invoice?.approvedBy ||
       matchedOrder?.approvedBy ||
       matchedOrder?.paymentStatus === 'Paid'
     );
-  }, [invoice, matchedOrder]);
+  }, [remoteOrder, invoice, matchedOrder]);
 
-  // 5. Hardened Server-Side Verified Order Approval (Prevents Client Privilege Escalation)
+  // Realtime + fallback poll so provisional bills auto-unlock immediately when Admin/Manager approves
+  useEffect(() => {
+    if (!lookupOrderId || isOrderApproved) return;
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchAuthoritativeOrder();
+      }
+    }, 3500);
+
+    let channel: any = null;
+    try {
+      channel = supabase
+        .channel('lapiez_notifications')
+        .on('broadcast', { event: 'order-updated' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === lookupOrderId) fetchAuthoritativeOrder();
+        })
+        .on('broadcast', { event: 'customer_order_update' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === lookupOrderId) fetchAuthoritativeOrder();
+        })
+        .on('broadcast', { event: 'payment-verified' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === lookupOrderId) fetchAuthoritativeOrder();
+        })
+        .subscribe();
+    } catch {}
+
+    return () => {
+      clearInterval(poll);
+      if (channel) try { supabase.removeChannel(channel); } catch {}
+    };
+  }, [lookupOrderId, isOrderApproved, fetchAuthoritativeOrder]);
+
+  // 5. Hardened Server-Side Verified Order Approval (1-click instant approval + immediate remoteOrder update)
   const handleQuickApproveOrder = useCallback(async () => {
     if (!invoice?.orderId || isApproving) return;
-
-    const approver = window.prompt("Enter Authenticated Showroom Manager / Staff Name:", "Lapiez Showroom");
-    if (!approver?.trim()) return;
-    const finalApprover = approver.trim();
+    const finalApprover = 'Lapiez Showroom';
 
     try {
       setIsApproving(true);
-      // Dispatch verified administrative mutation with credentials
+      const nextStatus = matchedOrder?.orderStatus === 'Confirmed' ? 'Packed' : undefined;
       const res = await fetch('/api/cms/orders', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'include',
         body: JSON.stringify({
           orderId: invoice.orderId,
           paymentStatus: 'Paid',
+          ...(nextStatus ? { orderStatus: nextStatus } : {}),
           approvedBy: finalApprover,
         }),
       });
 
-      if (!res.ok) {
-        showToast('Approval rejected: Valid administrative authorization required.');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.order) {
+        showToast(data?.error || 'Approval rejected: Valid Admin or Manager authorization required.');
         return;
       }
 
-      // Update state upon confirmed server mutation
-      const updated = orders.map((o) => {
-        if (o.orderId === invoice.orderId || o.id === invoice.orderId) {
-          let updatedAddr = o.address || '';
-          if (updatedAddr.includes('Approved By:')) {
-            updatedAddr = updatedAddr.replace(/Approved By:\s*([^•\n]+)/i, `Approved By: ${finalApprover}`);
-          } else {
-            updatedAddr = `${updatedAddr} • Approved By: ${finalApprover}`;
-          }
-          return {
-            ...o,
-            address: updatedAddr,
-            paymentStatus: 'Paid',
-            approvedBy: finalApprover,
-          };
-        }
-        return o;
-      });
-      updateOrders(updated);
-      showToast(`Order #${invoice.orderId} approved and verified by ${finalApprover}!`);
+      setRemoteOrder(data.order);
+      showToast(`Order #${invoice.orderId} verified & Official Bill unlocked!`);
     } catch {
       showToast('Network error while recording authorization.');
     } finally {
       setIsApproving(false);
     }
-  }, [invoice?.orderId, isApproving, orders, updateOrders, showToast]);
+  }, [invoice?.orderId, isApproving, matchedOrder?.orderStatus, showToast]);
 
   const applySinglePagePrintFit = useCallback(() => {
     if (typeof window === 'undefined' || !printAreaRef.current) return;

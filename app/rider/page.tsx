@@ -20,6 +20,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { subscribeToCmsUpdates, broadcastCmsUpdate } from '@/lib/adminApi';
+import { supabase } from '@/lib/supabase';
 
 type RiderNavTab = 'home' | 'orders' | 'details' | 'collections' | 'history' | 'profile';
 
@@ -122,14 +123,29 @@ export default function RiderMobileDashboardPage() {
 
   useEffect(() => {
     if (!authenticated) return;
-    const poll = setInterval(() => loadData(true), 15000);
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') loadData(true);
+    }, 5000);
     const onFocus = () => loadData(true);
     window.addEventListener('focus', onFocus);
     const unsub = subscribeToCmsUpdates(() => loadData(true));
+
+    let rtChannel: any = null;
+    try {
+      rtChannel = supabase
+        .channel('lapiez_notifications')
+        .on('broadcast', { event: 'order-updated' }, () => loadData(true))
+        .on('broadcast', { event: 'order-created' }, () => loadData(true))
+        .on('broadcast', { event: 'new_order' }, () => loadData(true))
+        .on('broadcast', { event: 'ops_alert' }, () => loadData(true))
+        .subscribe();
+    } catch {}
+
     return () => {
       clearInterval(poll);
       window.removeEventListener('focus', onFocus);
       unsub();
+      if (rtChannel) try { supabase.removeChannel(rtChannel); } catch {}
     };
   }, [authenticated, loadData]);
 

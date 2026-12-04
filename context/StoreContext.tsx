@@ -1029,13 +1029,48 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           showToast(`${payload.title}: ${payload.message}`);
           triggerDesktopNotification(payload.title, { body: payload.message });
           fetchCustomerNotifications();
-          setOrders(prev => prev.map(o => o.orderId === payload.orderId ? {
-            ...o,
-            orderStatus: payload.orderStatus || o.orderStatus,
-            paymentStatus: payload.paymentStatus || o.paymentStatus,
-          } : o));
+          setOrders(prev => {
+            const nextList = prev.map(o => o.orderId === payload.orderId ? {
+              ...o,
+              orderStatus: payload.orderStatus || o.orderStatus,
+              paymentStatus: payload.paymentStatus || o.paymentStatus,
+            } : o);
+            try {
+              localStorage.setItem('ls_orders', JSON.stringify(nextList));
+              const lastRaw = localStorage.getItem('ls_last_order');
+              if (lastRaw) {
+                const lastParsed = JSON.parse(lastRaw);
+                if (lastParsed?.orderId === payload.orderId) {
+                  localStorage.setItem('ls_last_order', JSON.stringify({
+                    ...lastParsed,
+                    orderStatus: payload.orderStatus || lastParsed.orderStatus,
+                    paymentStatus: payload.paymentStatus || lastParsed.paymentStatus,
+                  }));
+                }
+              }
+            } catch { }
+            return nextList;
+          });
         }
-      }).subscribe();
+      })
+      .on('broadcast', { event: 'order-updated' }, (msg: any) => {
+        const payload = msg?.payload;
+        if (!payload?.orderId) return;
+        const isMine = ordersRef.current.some(o => o.orderId === payload.orderId);
+        if (isMine) {
+          setOrders(prev => {
+            const nextList = prev.map(o => o.orderId === payload.orderId ? {
+              ...o,
+              orderStatus: payload.orderStatus || o.orderStatus,
+              paymentStatus: payload.paymentStatus || o.paymentStatus,
+              ...(payload.approvedBy ? { approvedBy: payload.approvedBy } : {}),
+            } : o);
+            try { localStorage.setItem('ls_orders', JSON.stringify(nextList)); } catch { }
+            return nextList;
+          });
+        }
+      })
+      .subscribe();
     } catch (e) { }
 
     return () => {
@@ -1756,11 +1791,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const cleanPhone = savedOrder.phone.replace(/\D/g, '').slice(-10);
         localStorage.setItem('ls_customer_phone', cleanPhone);
       }
-      showToast(`Order #${savedOrder.orderId} placed. Payment verification is pending.`);
+      showToast(`Order #${savedOrder.orderId} placed! Live confirmation & bill status opened.`);
       broadcastCmsUpdate('orders');
       fetchCustomerNotifications().catch(() => { });
-      syncWithDatabase({ forceFresh: true }).catch(() => { });
-      return newInvoice;
+      return { ...newInvoice, orderId: savedOrder.orderId };
     } catch (e) {
       console.error('Order save error:', e);
       throw e;
@@ -1877,22 +1911,44 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           (previous as any).approvedBy !== (order as any).approvedBy
         );
       });
-      const responses = await Promise.all(changes.map((order) => adminFetch('/api/cms/orders', {
-        method: 'PUT',
-        body: JSON.stringify({
-          orderId: order.orderId,
-          paymentStatus: order.paymentStatus,
-          orderStatus: order.orderStatus,
-          pickupHandedBy: order.pickupHandedBy,
-          approvedBy: (order as any).approvedBy,
-        }),
-      })));
-      const hasFailed = responses.some(r => !r.ok);
+      const responses = await Promise.all(changes.map(async (order) => {
+        const res = await adminFetch('/api/cms/orders', {
+          method: 'PUT',
+          body: JSON.stringify({
+            orderId: order.orderId,
+            paymentStatus: order.paymentStatus,
+            orderStatus: order.orderStatus,
+            pickupHandedBy: order.pickupHandedBy,
+            approvedBy: (order as any).approvedBy,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        return { ok: res.ok, orderId: order.orderId, serverOrder: data?.order };
+      }));
+      const hasFailed = responses.some((r) => !r.ok);
       if (hasFailed) {
         setOrders(prevOrders);
         try { localStorage.setItem('ls_orders', JSON.stringify(prevOrders)); } catch { }
         showToast('Failed to update orders in database. Reverted.');
       } else {
+        const serverMap = new Map<string, any>();
+        responses.forEach((r) => {
+          if (r.serverOrder?.orderId) serverMap.set(r.serverOrder.orderId, r.serverOrder);
+        });
+        if (serverMap.size > 0) {
+          const synced = ords.map((o) => serverMap.get(o.orderId) || o);
+          setOrders(synced);
+          try {
+            localStorage.setItem('ls_orders', JSON.stringify(synced));
+            const lastRaw = localStorage.getItem('ls_last_order');
+            if (lastRaw) {
+              const lastParsed = JSON.parse(lastRaw);
+              if (lastParsed?.orderId && serverMap.has(lastParsed.orderId)) {
+                localStorage.setItem('ls_last_order', JSON.stringify(serverMap.get(lastParsed.orderId)));
+              }
+            }
+          } catch { }
+        }
         broadcastCmsUpdate('orders');
       }
     } catch (e) {

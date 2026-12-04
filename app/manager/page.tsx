@@ -317,6 +317,44 @@ export default function ManagerDashboardPage() {
     }
   }, [selectedDeliveryOrderId]);
 
+  const refreshLiveOpsFeed = useCallback(async () => {
+    try {
+      const [ovRes, ordRes, delRes, ntfRes] = await Promise.allSettled([
+        fetch('/api/ops/overview', { cache: 'no-store' }),
+        fetch('/api/cms/orders', { cache: 'no-store' }),
+        fetch('/api/ops/deliveries', { cache: 'no-store' }),
+        fetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
+      ]);
+      if (ovRes.status === 'fulfilled' && ovRes.value.ok) setOverview(await ovRes.value.json());
+      if (ordRes.status === 'fulfilled' && ordRes.value.ok) {
+        const d = await ordRes.value.json();
+        setOrders(Array.isArray(d.orders) ? d.orders : []);
+      }
+      if (delRes.status === 'fulfilled' && delRes.value.ok) {
+        const d = await delRes.value.json();
+        setDeliveryAssignments(Array.isArray(d.assignments) ? d.assignments : []);
+      }
+      if (ntfRes.status === 'fulfilled' && ntfRes.value.ok) {
+        const d = await ntfRes.value.json();
+        const incomingNotifs = Array.isArray(d.notifications) ? d.notifications : [];
+        if (initialNotifsLoadedRef.current) {
+          const brandNew = incomingNotifs.filter((n: any) => !knownNotifIdsRef.current.has(n.id));
+          if (brandNew.length > 0) {
+            if (isSoundAlertEnabled) playOrderAlertSound();
+            const top = brandNew[0];
+            triggerDesktopNotification(top.title || 'New Alert', { body: top.message || '' });
+            showToast(top.title || 'New operational notification');
+          }
+        } else {
+          initialNotifsLoadedRef.current = true;
+        }
+        incomingNotifs.forEach((n: any) => knownNotifIdsRef.current.add(n.id));
+        setNotifications(incomingNotifs);
+        setUnreadNotifCount(Number(d.unreadCount || 0));
+      }
+    } catch {}
+  }, [isSoundAlertEnabled, showToast]);
+
   const loadReports = useCallback(async (period: 'daily' | 'weekly' | 'monthly') => {
     try {
       const res = await fetch(`/api/ops/reports?period=${period}`, { cache: 'no-store' });
@@ -331,41 +369,57 @@ export default function ManagerDashboardPage() {
   useEffect(() => {
     if (!authenticated) return;
     loadData();
-    const poll = setInterval(() => loadData(true), 8000);
-    const onFocus = () => loadData(true);
+    const fastPoll = setInterval(() => {
+      if (document.visibilityState === 'visible') refreshLiveOpsFeed();
+    }, 4000);
+    const fullPoll = setInterval(() => {
+      if (document.visibilityState === 'visible') loadData(true);
+    }, 25000);
+    const onFocus = () => refreshLiveOpsFeed();
     window.addEventListener('focus', onFocus);
-    const unsub = subscribeToCmsUpdates(() => loadData(true));
+    const unsub = subscribeToCmsUpdates(() => refreshLiveOpsFeed());
 
     let rtChannel: any = null;
     try {
       rtChannel = supabase
-        .channel('lapiez_notifications_manager')
+        .channel('lapiez_notifications')
         .on('broadcast', { event: 'new_order' }, (msg) => {
           if (isSoundAlertEnabled) playOrderAlertSound();
           const p = (msg?.payload || {}) as any;
           triggerDesktopNotification(p.title || 'New Order Received!', { body: p.message || 'Check Manager Orders' });
           showToast(p.title || 'New Order Received!');
-          loadData(true);
+          refreshLiveOpsFeed();
         })
         .on('broadcast', { event: 'ops_alert' }, (msg) => {
           if (isSoundAlertEnabled) playOrderAlertSound();
           const p = (msg?.payload || {}) as any;
           triggerDesktopNotification(p.title || 'New Operational Alert', { body: p.message || '' });
           showToast(p.title || 'New Operational Alert');
+          refreshLiveOpsFeed();
           loadData(true);
+        })
+        .on('broadcast', { event: 'order-created' }, () => {
+          refreshLiveOpsFeed();
+        })
+        .on('broadcast', { event: 'order-updated' }, () => {
+          refreshLiveOpsFeed();
+        })
+        .on('broadcast', { event: 'notifications-updated' }, () => {
+          refreshLiveOpsFeed();
         })
         .subscribe();
     } catch {}
 
     return () => {
-      clearInterval(poll);
+      clearInterval(fastPoll);
+      clearInterval(fullPoll);
       window.removeEventListener('focus', onFocus);
       unsub();
       if (rtChannel) {
         try { supabase.removeChannel(rtChannel); } catch {}
       }
     };
-  }, [authenticated, loadData, isSoundAlertEnabled, showToast]);
+  }, [authenticated, loadData, refreshLiveOpsFeed, isSoundAlertEnabled, showToast]);
 
   useEffect(() => {
     if (authenticated && page === 'reports') {
@@ -412,33 +466,69 @@ export default function ManagerDashboardPage() {
   };
 
   const handleOrderStatus = async (orderId: string, orderStatus: string) => {
+    const prevOrders = orders;
+    setOrders((curr) => curr.map((o) => (o.orderId === orderId ? { ...o, orderStatus } : o)));
     const res = await fetch('/api/cms/orders', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ orderId, orderStatus }),
     });
-    if (res.ok) {
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d?.order) {
+      setOrders((curr) => curr.map((o) => (o.orderId === orderId ? d.order : o)));
       showToast(`Order #${orderId} updated to ${orderStatus}.`);
       broadcastCmsUpdate('orders');
-      loadData(true);
+      refreshLiveOpsFeed();
     } else {
-      const d = await res.json().catch(() => ({}));
+      setOrders(prevOrders);
       showToast(d.error || 'Failed to update order.');
     }
   };
 
   const handlePaymentStatusUpdate = async (orderId: string, paymentStatus: string) => {
+    const targetOrder = orders.find((o) => o.orderId === orderId);
+    const isApprovingPaid = paymentStatus === 'Paid';
+    const nextOrderStatus = isApprovingPaid && (!targetOrder?.orderStatus || targetOrder.orderStatus === 'Confirmed' || targetOrder.orderStatus === 'Pending')
+      ? 'Packed'
+      : undefined;
+    const approver = isApprovingPaid ? (actorName?.trim() || 'Manager') : undefined;
+
+    const prevOrders = orders;
+    setOrders((curr) =>
+      curr.map((o) =>
+        o.orderId === orderId
+          ? {
+              ...o,
+              paymentStatus,
+              ...(nextOrderStatus ? { orderStatus: nextOrderStatus } : {}),
+              ...(approver ? { approvedBy: approver } : {}),
+            }
+          : o
+      )
+    );
+
     const res = await fetch('/api/cms/orders', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      body: JSON.stringify({ orderId, paymentStatus }),
+      body: JSON.stringify({
+        orderId,
+        paymentStatus,
+        ...(nextOrderStatus ? { orderStatus: nextOrderStatus } : {}),
+        ...(approver ? { approvedBy: approver } : {}),
+      }),
     });
-    if (res.ok) {
-      showToast(`Payment status for #${orderId} updated to ${paymentStatus}.`);
+    const d = await res.json().catch(() => ({}));
+    if (res.ok && d?.order) {
+      setOrders((curr) => curr.map((o) => (o.orderId === orderId ? d.order : o)));
+      showToast(
+        isApprovingPaid
+          ? `Payment verified & approved for #${orderId}! Official GST Bill unlocked.`
+          : `Payment status for #${orderId} updated to ${paymentStatus}.`
+      );
       broadcastCmsUpdate('orders');
-      loadData(true);
+      refreshLiveOpsFeed();
     } else {
-      const d = await res.json().catch(() => ({}));
+      setOrders(prevOrders);
       showToast(d.error || 'Failed to update payment status.');
     }
   };

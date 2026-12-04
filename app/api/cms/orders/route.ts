@@ -678,15 +678,8 @@ export async function POST(request: Request) {
         Promise.allSettled([
           notifyAdminOnNewOrder(order),
           notifyCustomerOnOrderUpdate(order, 'STATUS'),
-          broadcastOrderLifecycleEvent('order-created', {
-            orderId: order.orderId,
-            customerName: order.customerName,
-            orderStatus: order.orderStatus,
-            paymentStatus: order.paymentStatus,
-            totalAmount: order.totalAmount,
-          }),
         ]),
-        new Promise((resolve) => setTimeout(resolve, 2500)),
+        new Promise((resolve) => setTimeout(resolve, 1200)),
       ]);
     } catch (notifErr) {
       console.warn('Order notification dispatch warning:', notifErr);
@@ -867,18 +860,22 @@ export async function PUT(request: Request) {
 
     // Notify Customer & cross-role dashboards about status or payment changes
     try {
-      await Promise.allSettled([
-        ...(orderStatus && orderStatuses.has(orderStatus)
-          ? [notifyCustomerOnOrderUpdate(updatedOrder, 'STATUS')]
-          : []),
-        ...(paymentStatus && paymentStatuses.has(paymentStatus)
-          ? [notifyCustomerOnOrderUpdate(updatedOrder, 'PAYMENT')]
-          : []),
-        broadcastOrderLifecycleEvent('order-updated', {
-          orderId: updatedOrder.orderId,
-          orderStatus: updatedOrder.orderStatus,
-          paymentStatus: updatedOrder.paymentStatus,
-        }),
+      await Promise.race([
+        Promise.allSettled([
+          ...(orderStatus && orderStatuses.has(orderStatus)
+            ? [notifyCustomerOnOrderUpdate(updatedOrder, 'STATUS')]
+            : []),
+          ...(paymentStatus && paymentStatuses.has(paymentStatus)
+            ? [notifyCustomerOnOrderUpdate(updatedOrder, 'PAYMENT')]
+            : []),
+          broadcastOrderLifecycleEvent('order-updated', {
+            orderId: updatedOrder.orderId,
+            orderStatus: updatedOrder.orderStatus,
+            paymentStatus: updatedOrder.paymentStatus,
+            approvedBy: toClientOrder(updatedOrder).approvedBy || undefined,
+          }),
+        ]),
+        new Promise((resolve) => setTimeout(resolve, 1200)),
       ]);
     } catch (notifErr) {
       console.warn('Customer update notification error:', notifErr);

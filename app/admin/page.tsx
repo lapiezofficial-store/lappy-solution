@@ -596,14 +596,10 @@ export default function AdminPage() {
     };
   }, [fetchOrders, syncWithDatabase]);
 
-  // Real-Time Background Order Polling for Admin (every 15s)
+  // Initial order fetch on Admin login (real-time polling & Supabase stream handled below)
   useEffect(() => {
     if (!isAuthenticated) return;
     fetchOrders().catch(() => { });
-    const interval = setInterval(() => {
-      fetchOrders().catch(() => { });
-    }, 15000);
-    return () => clearInterval(interval);
   }, [isAuthenticated, fetchOrders]);
 
   useEffect(() => {
@@ -914,14 +910,16 @@ export default function AdminPage() {
     }
   }, [isAuthenticated]);
 
-  // Realtime & Periodic Order Polling (every 12 seconds)
+  // Realtime & Fast Background Sync (5 seconds fallback + instant Supabase Realtime stream)
   useEffect(() => {
     if (!isAuthenticated) return;
     fetchAdminNotifications();
     const pollInterval = setInterval(() => {
-      fetchOrders().catch(() => { });
-      fetchAdminNotifications().catch(() => { });
-    }, 12000);
+      if (document.visibilityState === 'visible') {
+        fetchOrders().catch(() => { });
+        fetchAdminNotifications().catch(() => { });
+      }
+    }, 5000);
 
     let channel: any = null;
     try {
@@ -952,6 +950,16 @@ export default function AdminPage() {
           });
           showToast(payload.title || 'New Alert Received');
           fetchAdminNotifications();
+        })
+        .on('broadcast', { event: 'order-created' }, () => {
+          fetchOrders().catch(() => { });
+          fetchAdminNotifications().catch(() => { });
+        })
+        .on('broadcast', { event: 'order-updated' }, () => {
+          fetchOrders().catch(() => { });
+        })
+        .on('broadcast', { event: 'notifications-updated' }, () => {
+          fetchAdminNotifications().catch(() => { });
         })
         .subscribe();
     } catch (e) { }
@@ -1071,15 +1079,13 @@ export default function AdminPage() {
     });
   }, [orders, orderFilter, orderSearch]);
 
-  // Order Actions
+  // Order Actions (1-click instant verification & bill unlock)
   const handleVerifyPayment = (orderId: string) => {
-    const approver = typeof window !== 'undefined' ? window.prompt("Enter Approver / Manager Name who verified payment & approves bill:", "Lapiez") : "Lapiez";
-    if (approver === null) return;
-    const finalApprover = approver.trim() || "Lapiez";
+    const finalApprover = 'Lapiez';
 
     const updated = orders.map(o => {
       if (o.orderId === orderId) {
-        let updatedAddr = o.address;
+        let updatedAddr = o.address || '';
         if (updatedAddr.includes('Approved By:')) {
           updatedAddr = updatedAddr.replace(/Approved By:\s*([^•\n]+)/i, `Approved By: ${finalApprover}`);
         } else {
@@ -1089,14 +1095,14 @@ export default function AdminPage() {
           ...o,
           address: updatedAddr,
           paymentStatus: 'Paid',
-          orderStatus: o.orderStatus === 'Confirmed' ? 'Packed' : o.orderStatus,
+          orderStatus: o.orderStatus === 'Confirmed' || o.orderStatus === 'Pending' ? 'Packed' : o.orderStatus,
           approvedBy: finalApprover,
         };
       }
       return o;
     });
     updateOrders(updated);
-    showToast(`Payment verified & approved by ${finalApprover}! Official GST Bill is unlocked.`);
+    showToast(`Payment verified & approved for #${orderId}! Official GST Bill is unlocked.`);
   };
 
   const handleUpdateOrderStatus = (orderId: string, newStatus: string) => {

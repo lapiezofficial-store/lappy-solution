@@ -12,6 +12,7 @@ import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { useStore } from '../../../context/StoreContext';
 import { STORE_INFO, getCleanWhatsAppNumber } from '../../../data/storeData';
 import { getHsnCodeForCategory, convertAmountToWords } from '../../../lib/invoiceUtils';
+import { supabase } from '../../../lib/supabase';
 import OrderChatModal from '../../../components/OrderChatModal';
 
 export default function OrderSuccessPage() {
@@ -19,51 +20,139 @@ export default function OrderSuccessPage() {
   const router = useRouter();
   const orderId = (params?.orderId as string) || '';
 
-  const { orders, siteSettings, paymentSettings, products } = useStore();
+  const { orders, siteSettings, paymentSettings, products, showToast } = useStore();
   const [localOrder, setLocalOrder] = useState<any>(null);
+  const [serverOrder, setServerOrder] = useState<any>(null);
   const [loadingOrder, setLoadingOrder] = useState<boolean>(true);
   const [isChatOpen, setIsChatOpen] = useState(false);
 
-  // Read order from localStorage or fetch from server API
+  const syncLocalOrderCache = React.useCallback((fresh: any) => {
+    if (!fresh?.orderId || typeof window === 'undefined') return;
+    try {
+      const lastRaw = localStorage.getItem('ls_last_order');
+      if (lastRaw) {
+        const parsed = JSON.parse(lastRaw);
+        if (parsed?.orderId === fresh.orderId) {
+          localStorage.setItem('ls_last_order', JSON.stringify(fresh));
+        }
+      }
+      const listRaw = localStorage.getItem('ls_orders');
+      if (listRaw) {
+        const list = JSON.parse(listRaw);
+        if (Array.isArray(list)) {
+          const updated = list.map((o: any) => (o.orderId === fresh.orderId ? fresh : o));
+          localStorage.setItem('ls_orders', JSON.stringify(updated));
+        }
+      }
+    } catch {}
+  }, []);
+
+  const fetchLatestOrder = React.useCallback(async () => {
+    if (!orderId) {
+      setLoadingOrder(false);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/cms/orders?orderId=${encodeURIComponent(orderId)}`, {
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.order) {
+          setServerOrder((prev: any) => {
+            if (prev && prev.paymentStatus !== 'Paid' && data.order.paymentStatus === 'Paid') {
+              showToast('Payment Verified & Approved! Your Official GST Bill is ready.');
+            }
+            return data.order;
+          });
+          syncLocalOrderCache(data.order);
+        }
+      }
+    } catch {}
+    setLoadingOrder(false);
+  }, [orderId, showToast, syncLocalOrderCache]);
+
+  // Instant cache hydration + authoritative server fetch (never stop on stale localStorage)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      // 1. Check ls_last_order
       const lastOrd = JSON.parse(localStorage.getItem('ls_last_order') || 'null');
       if (lastOrd && (lastOrd.orderId === orderId || !orderId)) {
         setLocalOrder(lastOrd);
         setLoadingOrder(false);
-        return;
+      } else {
+        const savedOrders = JSON.parse(localStorage.getItem('ls_orders') || '[]');
+        const match = savedOrders.find((o: any) => o.orderId === orderId);
+        if (match) {
+          setLocalOrder(match);
+          setLoadingOrder(false);
+        }
       }
+    } catch {}
+    fetchLatestOrder();
+  }, [orderId, fetchLatestOrder]);
 
-      // 2. Check ls_orders array
-      const savedOrders = JSON.parse(localStorage.getItem('ls_orders') || '[]');
-      const match = savedOrders.find((o: any) => o.orderId === orderId);
-      if (match) {
-        setLocalOrder(match);
-        setLoadingOrder(false);
-        return;
+  // Live Realtime updates (Supabase channel + fast fallback poll while awaiting approval/delivery)
+  useEffect(() => {
+    if (!orderId) return;
+    const isSettled =
+      serverOrder?.paymentStatus === 'Paid' &&
+      serverOrder?.orderStatus === 'Delivered';
+
+    const pollTimer = !isSettled ? setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchLatestOrder();
       }
-    } catch (e) {}
+    }, 3500) : null;
 
-    // 3. Fetch from server by orderId
-    if (orderId) {
-      fetch(`/api/cms/orders?orderId=${encodeURIComponent(orderId)}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data?.order) {
-            setLocalOrder(data.order);
-          }
+    let channel: any = null;
+    try {
+      channel = supabase
+        .channel(`lapiez_notifications_order_${orderId}`)
+        .on('broadcast', { event: 'order-updated' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchLatestOrder();
         })
-        .catch(() => null)
-        .finally(() => setLoadingOrder(false));
-    } else {
-      setLoadingOrder(false);
-    }
-  }, [orderId]);
+        .on('broadcast', { event: 'customer_order_update' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchLatestOrder();
+        })
+        .on('broadcast', { event: 'payment-verified' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchLatestOrder();
+        })
+        .subscribe();
+    } catch {}
 
-  // Priority order resolution
-  const order = orders.find(o => o.orderId === orderId) || localOrder;
+    // Also subscribe directly on shared lapiez_notifications topic
+    let sharedChannel: any = null;
+    try {
+      sharedChannel = supabase
+        .channel('lapiez_notifications')
+        .on('broadcast', { event: 'order-updated' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchLatestOrder();
+        })
+        .on('broadcast', { event: 'customer_order_update' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchLatestOrder();
+        })
+        .on('broadcast', { event: 'payment-verified' }, (msg: any) => {
+          const p = msg?.payload;
+          if (!p?.orderId || p.orderId === orderId) fetchLatestOrder();
+        })
+        .subscribe();
+    } catch {}
+
+    return () => {
+      if (pollTimer) clearInterval(pollTimer);
+      if (channel) try { supabase.removeChannel(channel); } catch {}
+      if (sharedChannel) try { supabase.removeChannel(sharedChannel); } catch {}
+    };
+  }, [orderId, serverOrder?.paymentStatus, serverOrder?.orderStatus, fetchLatestOrder]);
+
+  // Server order ALWAYS takes highest priority over stale localStorage / StoreContext
+  const order = serverOrder || orders.find(o => o.orderId === orderId) || localOrder;
 
   if (loadingOrder && !order) {
     return (
@@ -166,20 +255,26 @@ export default function OrderSuccessPage() {
           </div>
 
           <div>
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-3.5 py-1 rounded-full inline-block mb-2">
-              {isPickup ? 'Store Pickup Confirmed' : 'Order received'}
+            <span className={`text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-1 rounded-full inline-block mb-2 border ${
+              isApproved
+                ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                : 'text-amber-800 bg-amber-50 border-amber-200'
+            }`}>
+              {isApproved
+                ? (isPickup ? 'Store Pickup Approved • Official Bill Ready' : 'Payment Verified & Approved • Official Bill Ready')
+                : (isPickup ? 'Store Pickup Reserved • Pending Counter Approval' : 'Order Received • Awaiting Payment Approval')}
             </span>
             <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
               Thank You, {order.customerName}!
             </h1>
             <p className="text-xs sm:text-sm text-gray-600 mt-2 max-w-xl mx-auto leading-relaxed">
-              {isPickup && !isApproved ? (
+              {!isApproved ? (
                 <>
-                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> is reserved for Showroom Counter Pickup. Please show this Order ID at our Chiniya Road showroom counter. Your official 18% GST Tax Invoice will be finalized and printed upon staff approval & handover.
+                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> is received. This page updates automatically in real time as soon as our Showroom Manager/Admin approves your payment — your Official 18% GST Bill unlocks immediately below.
                 </>
               ) : (
                 <>
-                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> has been received by our Garhwa showroom team. An official 18% GST Tax Invoice is ready for your manufacturer warranty.
+                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> has been verified &amp; approved{order.approvedBy ? ` by ${order.approvedBy}` : ''}. Your official 18% GST Tax Invoice is ready to view, print, or download.
                 </>
               )}
             </p>
@@ -188,12 +283,12 @@ export default function OrderSuccessPage() {
           {/* Action CTAs: Direct A4 Invoice & WhatsApp */}
           <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
             <Link
-              href={`/invoice/${order.orderId}`}
+              href={`/invoice/${encodeURIComponent(order.orderId)}`}
               target="_blank"
               className="h-10 sm:h-11 px-5 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-xs transition-all cursor-pointer"
             >
               <FileText className="w-4 h-4" />
-              <span>{isPickup && !isApproved ? 'View Showroom Pickup Slip' : 'Download Official GST Invoice (A4 PDF)'}</span>
+              <span>{!isApproved ? 'View Provisional Slip / Live Bill' : 'Download Official GST Invoice (PDF)'}</span>
               <ExternalLink className="w-3.5 h-3.5 text-blue-200" />
             </Link>
 
@@ -202,7 +297,7 @@ export default function OrderSuccessPage() {
               className="h-10 sm:h-11 px-4 rounded-xl bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 font-bold text-xs sm:text-sm flex items-center gap-2 transition-colors shadow-2xs cursor-pointer"
             >
               <Printer className="w-4 h-4 text-[#1A56DB]" />
-              <span>{isPickup && !isApproved ? 'Print Pickup Slip' : 'Print A4 Invoice'}</span>
+              <span>{!isApproved ? 'Print Provisional Slip' : 'Print Official Bill'}</span>
             </button>
 
             <button
