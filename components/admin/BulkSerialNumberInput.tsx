@@ -120,7 +120,7 @@ export const BulkSerialNumberInput: React.FC<BulkSerialNumberInputProps> = ({
           <div className="flex gap-2">
             <input
               type="text"
-              placeholder="Type or scan S/N, press Enter (or paste comma-separated)..."
+              placeholder="Type or scan S/N and press Enter..."
               value={singleInput}
               onChange={(e) => setSingleInput(e.target.value.toUpperCase())}
               onKeyDown={handleKeyDown}
@@ -138,7 +138,7 @@ export const BulkSerialNumberInput: React.FC<BulkSerialNumberInputProps> = ({
           </div>
 
           {/* Chips list */}
-          {serialList.length > 0 ? (
+          {serialList.length > 0 && (
             <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-1.5 bg-white border border-gray-200 rounded-xl">
               {serialList.map((sn, idx) => (
                 <span
@@ -156,10 +156,6 @@ export const BulkSerialNumberInput: React.FC<BulkSerialNumberInputProps> = ({
                 </span>
               ))}
             </div>
-          ) : (
-            <p className="text-[11px] text-gray-400 italic">
-              No serial numbers added yet. Press Enter or add a comma to enter multiple serial numbers.
-            </p>
           )}
         </div>
       ) : (

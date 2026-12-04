@@ -15,8 +15,8 @@ interface StoreListingSelectorProps {
 export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
   selectedStores = ['LAPIEZ_GARHWA', 'LAPIEZ_RANCHI', 'LAPIEZ_DELHI'],
   onChange,
-  label = 'Store Listing Locations (Active Showrooms)',
-  helperText = 'Select which Lapiez showroom or regional hubs have this product listed and in-stock.'
+  label = 'Store Availability',
+  helperText = ''
 }) => {
   const { stores } = useStore();
   const activeStores = (stores && stores.length > 0 ? stores : LAPIEZ_STORES).filter(s => s.isActive !== false);
@@ -42,13 +42,13 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
 
   return (
     <div className="space-y-2.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-            <Store className="w-3.5 h-3.5 text-[#1A56DB]" />
+            <Store className="w-3.5 h-3.5 text-[#1A56DB] shrink-0" />
             <span>{label}</span>
-            <span className="ml-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-[#1A56DB]">
-              {selectedStores.length} of {activeStores.length} Selected
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-[#1A56DB]">
+              {selectedStores.length}/{activeStores.length}
             </span>
           </label>
           {helperText && (
@@ -61,22 +61,22 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
           <button
             type="button"
             onClick={handleSelectAll}
-            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors shadow-2xs cursor-pointer"
+            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
           >
-            All {activeStores.length} Stores
+            All ({activeStores.length})
           </button>
           <button
             type="button"
             onClick={handlePrimaryOnly}
-            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors shadow-2xs cursor-pointer"
+            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
           >
-            Main Store Only
+            Main Only
           </button>
         </div>
       </div>
 
       {/* Stores Selection Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
         {activeStores.map((store) => {
           const isSelected = selectedStores.includes(store.code);
 
@@ -84,31 +84,24 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
             <div
               key={store.id}
               onClick={() => toggleStore(store.code)}
-              className={`p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between select-none ${
+              className={`p-3 rounded-xl border transition-all cursor-pointer flex flex-col justify-between select-none ${
                 isSelected
-                  ? 'border-[#1A56DB] bg-white shadow-xs'
-                  : 'border-slate-200 hover:border-slate-300 bg-white/60 opacity-75 hover:opacity-100'
+                  ? 'border-[#1A56DB] bg-white shadow-xs ring-1 ring-[#1A56DB]/20'
+                  : 'border-slate-200 hover:border-slate-300 bg-white/70 opacity-80 hover:opacity-100'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <span className={`text-xs font-black tracking-tight ${isSelected ? 'text-[#1A56DB]' : 'text-slate-800'}`}>
-                      {store.code}
-                    </span>
-                    {store.isPrimary && (
-                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800">
-                        Main
-                      </span>
-                    )}
+                <div className="min-w-0 flex-1">
+                  <div className={`text-xs font-extrabold tracking-tight truncate ${isSelected ? 'text-[#1A56DB]' : 'text-slate-800'}`}>
+                    {store.code}
                   </div>
-                  <div className="flex items-center gap-1 text-[10.5px] text-slate-500 font-medium mt-0.5">
-                    <MapPin className="w-3 h-3 text-slate-400" />
-                    <span>{store.city}, {store.state}</span>
+                  <div className="flex items-center gap-1 text-[11px] text-slate-500 font-medium mt-0.5 truncate">
+                    <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                    <span className="truncate">{store.city}, {store.state}</span>
                   </div>
                 </div>
 
-                <div className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center transition-colors flex-shrink-0 ${
+                <div className={`w-4 h-4 rounded border flex items-center justify-center transition-colors shrink-0 mt-0.5 ${
                   isSelected
                     ? 'border-[#1A56DB] bg-[#1A56DB] text-white'
                     : 'border-slate-300 bg-white'
@@ -117,8 +110,14 @@ export const StoreListingSelector: React.FC<StoreListingSelectorProps> = ({
                 </div>
               </div>
 
-              <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-[9.5px]">
-                <span className="text-slate-500 truncate max-w-[140px]">{store.badge}</span>
+              <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-1 text-[10px]">
+                {store.isPrimary ? (
+                  <span className="font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                    Main Store
+                  </span>
+                ) : (
+                  <span className="text-slate-500 font-medium">Regional Hub</span>
+                )}
                 <span className={`font-bold ${isSelected ? 'text-emerald-700' : 'text-slate-400'}`}>
                   {isSelected ? 'Listed' : 'Hidden'}
                 </span>

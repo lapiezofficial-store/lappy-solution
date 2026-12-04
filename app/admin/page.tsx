@@ -12424,21 +12424,18 @@ export default function AdminPage() {
 {/* ========================================================= */ }
 {
   isAddProductOpen && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
 
-        <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100 shrink-0 bg-white">
+          <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-blue-50 text-[#1A56DB] flex items-center justify-center font-bold">
               <Plus className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="font-extrabold text-base text-[#111827]">
-                Add Product
-              </h3>
-            </div>
+            <h3 className="font-extrabold text-base text-[#111827]">Add Product</h3>
           </div>
           <button
+            type="button"
             onClick={() => setIsAddProductOpen(false)}
             className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-900 cursor-pointer"
           >
@@ -12446,148 +12443,119 @@ export default function AdminPage() {
           </button>
         </div>
 
-        <form onSubmit={handleAddProductSubmit} className="space-y-3.5 text-xs">
-          {/* OPTIONAL SERIAL NUMBER FIELD WITH BULK ENTRY */}
-          <BulkSerialNumberInput
-            value={newProductSerialNumber}
-            onChange={setNewProductSerialNumber}
-            onSyncStock={(count) => setNewProductStockQuantity(count)}
-            label="Product Serial Numbers (Add Multiple / Bulk Entry)"
-          />
-
-          {/* STORE AVAILABILITY & LISTING LOCATIONS */}
-          <StoreListingSelector
-            selectedStores={newProductStores}
-            onChange={setNewProductStores}
-          />
-
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Product Title *</label>
-            <input
-              type="text"
-              placeholder="e.g. HP 15s Intel Core i5 12th Gen (16GB / 512GB SSD)"
-              value={newProductName}
-              onChange={(e) => setNewProductName(e.target.value)}
-              className={`w-full h-9 bg-gray-50 border rounded-lg px-3 text-xs text-gray-900 focus:outline-none transition-colors ${duplicateCandidate?.matchType === 'exact'
-                ? 'border-rose-400 bg-rose-50/40 text-rose-950 focus:border-rose-500'
-                : duplicateCandidate?.matchType === 'similar'
-                  ? 'border-amber-400 bg-amber-50/40 focus:border-amber-500'
-                  : 'border-gray-200 focus:border-[#1A56DB]'
-                }`}
-              required
-            />
-
-            {/* Instant Real-Time Duplicate Product Alert */}
-            {duplicateCandidate && (
-              <div
-                className={`mt-2.5 p-3 rounded-xl border animate-in fade-in duration-200 ${duplicateCandidate.matchType === 'exact'
-                  ? 'bg-rose-50/90 border-rose-300 text-rose-900'
-                  : 'bg-amber-50/90 border-amber-300 text-amber-900'
+        <form onSubmit={handleAddProductSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+            {/* 1. Core Product Identity */}
+            <div>
+              <label className="font-bold text-gray-700 block mb-1">Product Title *</label>
+              <input
+                type="text"
+                placeholder="e.g. HP 15s Intel Core i5 12th Gen (16GB / 512GB SSD)"
+                value={newProductName}
+                onChange={(e) => setNewProductName(e.target.value)}
+                className={`w-full h-9 bg-gray-50 border rounded-lg px-3 text-xs text-gray-900 focus:outline-none transition-colors ${duplicateCandidate?.matchType === 'exact'
+                  ? 'border-rose-400 bg-rose-50/40 text-rose-950 focus:border-rose-500'
+                  : duplicateCandidate?.matchType === 'similar'
+                    ? 'border-amber-400 bg-amber-50/40 focus:border-amber-500'
+                    : 'border-gray-200 focus:border-[#1A56DB]'
                   }`}
-              >
-                <div className="flex items-start gap-2.5">
-                  <div
-                    className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-white ${duplicateCandidate.matchType === 'exact' ? 'bg-rose-600' : 'bg-amber-500'
-                      }`}
-                  >
-                    <AlertTriangle className="w-4 h-4 animate-bounce" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-black text-[11px] uppercase tracking-wider flex items-center gap-1">
-                        <span>{duplicateCandidate.matchType === 'exact' ? 'DUPLICATE ALERT: Product Already Exists!' : 'POSSIBLE DUPLICATE DETECTED'}</span>
-                      </span>
-                      <span
-                        className={`text-[9.5px] px-1.5 py-0.2 rounded font-black ${duplicateCandidate.matchType === 'exact'
-                          ? 'bg-rose-200 text-rose-900'
-                          : 'bg-amber-200 text-amber-900'
-                          }`}
-                      >
-                        {duplicateCandidate.reason}
-                      </span>
+                required
+              />
+
+              {/* Instant Real-Time Duplicate Product Alert */}
+              {duplicateCandidate && (
+                <div
+                  className={`mt-2.5 p-3 rounded-xl border animate-in fade-in duration-200 ${duplicateCandidate.matchType === 'exact'
+                    ? 'bg-rose-50/90 border-rose-300 text-rose-900'
+                    : 'bg-amber-50/90 border-amber-300 text-amber-900'
+                    }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <div
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-white ${duplicateCandidate.matchType === 'exact' ? 'bg-rose-600' : 'bg-amber-500'
+                        }`}
+                    >
+                      <AlertTriangle className="w-4 h-4" />
                     </div>
-
-                    <p className="text-[11px] mt-0.5 font-medium leading-tight">
-                      {duplicateCandidate.matchType === 'exact'
-                        ? 'This product already exists in your inventory. Uploading it again will create duplicate listings in the catalog. Consider editing the existing item instead.'
-                        : 'A similar product already exists in inventory. Review below to prevent duplicate listings.'}
-                    </p>
-
-                    {/* Matched product preview mini-card */}
-                    <div className="mt-2 p-2 rounded-lg bg-white border border-black/5 flex items-center justify-between gap-2 shadow-2xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <img
-                          src={duplicateCandidate.product.image}
-                          alt={duplicateCandidate.product.name}
-                          className="w-9 h-9 object-contain rounded-md bg-gray-50 border p-0.5 flex-shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <h5 className="font-extrabold text-[11px] text-gray-900 truncate">
-                            {duplicateCandidate.product.name}
-                          </h5>
-                          <div className="flex items-center gap-1.5 text-[10px] text-gray-600">
-                            <span className="font-mono bg-gray-100 px-1 py-0.2 rounded">{duplicateCandidate.product.sku}</span>
-                            <span>&bull;</span>
-                            <span className="font-bold text-emerald-700">₹{duplicateCandidate.product.price.toLocaleString('en-IN')}</span>
-                            <span>&bull;</span>
-                            <span className="text-gray-500">{duplicateCandidate.product.category}</span>
-                          </div>
-                        </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-black text-[11px] uppercase tracking-wider">
+                          {duplicateCandidate.matchType === 'exact' ? 'Duplicate Product Found' : 'Similar Product Found'}
+                        </span>
+                        <span
+                          className={`text-[9.5px] px-1.5 py-0.5 rounded font-bold ${duplicateCandidate.matchType === 'exact'
+                            ? 'bg-rose-200 text-rose-900'
+                            : 'bg-amber-200 text-amber-900'
+                            }`}
+                        >
+                          {duplicateCandidate.reason}
+                        </span>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsAddProductOpen(false);
-                          handleOpenEditProduct(duplicateCandidate.product);
-                        }}
-                        className="px-2.5 py-1.5 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[10.5px] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-xs hover:shadow transition-all flex-shrink-0"
-                      >
-                        <Edit2 className="w-3 h-3" />
-                        <span>Edit Existing Product Instead</span>
-                      </button>
+                      <div className="mt-2 p-2 rounded-lg bg-white border border-black/5 flex items-center justify-between gap-2 shadow-2xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <img
+                            src={duplicateCandidate.product.image}
+                            alt={duplicateCandidate.product.name}
+                            className="w-9 h-9 object-contain rounded-md bg-gray-50 border p-0.5 flex-shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <h5 className="font-extrabold text-[11px] text-gray-900 truncate">
+                              {duplicateCandidate.product.name}
+                            </h5>
+                            <div className="flex items-center gap-1.5 text-[10px] text-gray-600">
+                              <span className="font-mono bg-gray-100 px-1 py-0.5 rounded">{duplicateCandidate.product.sku}</span>
+                              <span>•</span>
+                              <span className="font-bold text-emerald-700">₹{duplicateCandidate.product.price.toLocaleString('en-IN')}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddProductOpen(false);
+                            handleOpenEditProduct(duplicateCandidate.product);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white text-[10.5px] font-bold flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
+                        >
+                          <Edit2 className="w-3 h-3" />
+                          <span>Edit Existing</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">Category *</label>
-              <select
-                value={newProductCategory}
-                onChange={(e) => {
-                  setNewProductCategory(e.target.value);
-                  setNewProductSubcategory('');
-                }}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB] font-semibold"
-                required
-              >
-                {allProductCategoriesList.map((catName) => (
-                  <option key={catName} value={catName}>{catName}</option>
-                ))}
-                {!allProductCategoriesList.includes(newProductCategory) && (
-                  <option value={newProductCategory}>{newProductCategory}</option>
-                )}
-              </select>
+              )}
             </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-bold text-gray-700 block">Subcategory</label>
-                {currentNewProductSubcategories.length > 0 && (
-                  <span className="text-[10px] font-semibold text-[#1A56DB]">
-                    {currentNewProductSubcategories.length} suggestions
-                  </span>
-                )}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Category *</label>
+                <select
+                  value={newProductCategory}
+                  onChange={(e) => {
+                    setNewProductCategory(e.target.value);
+                    setNewProductSubcategory('');
+                  }}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB] font-semibold"
+                  required
+                >
+                  {allProductCategoriesList.map((catName) => (
+                    <option key={catName} value={catName}>{catName}</option>
+                  ))}
+                  {!allProductCategoriesList.includes(newProductCategory) && (
+                    <option value={newProductCategory}>{newProductCategory}</option>
+                  )}
+                </select>
               </div>
-              <div className="relative">
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Subcategory</label>
                 <input
                   type="text"
                   list="new-product-subcategories-list"
-                  placeholder={currentNewProductSubcategories.length > 0 ? "Select or type subcategory..." : "Type subcategory (optional)..."}
+                  placeholder="Optional subcategory"
                   value={newProductSubcategory}
                   onChange={(e) => setNewProductSubcategory(e.target.value)}
                   className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
@@ -12598,267 +12566,256 @@ export default function AdminPage() {
                   ))}
                 </datalist>
               </div>
-              {/* Quick suggestion pills */}
-              {currentNewProductSubcategories.length > 0 && (
-                <div className="flex items-center gap-1 flex-wrap mt-1.5">
-                  {currentNewProductSubcategories.slice(0, 4).map((sub) => (
-                    <button
-                      key={sub}
-                      type="button"
-                      onClick={() => setNewProductSubcategory(sub)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-medium transition-all cursor-pointer ${newProductSubcategory === sub
-                        ? 'bg-[#1A56DB] text-white shadow-xs'
-                        : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                        }`}
-                    >
-                      {sub}
-                    </button>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Brand *</label>
+                <input
+                  type="text"
+                  list="new-product-brands-list"
+                  placeholder="HP, Dell, Lenovo..."
+                  value={newProductBrand}
+                  onChange={(e) => setNewProductBrand(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                  required
+                />
+                <datalist id="new-product-brands-list">
+                  {distinctBrands.map((b) => (
+                    <option key={b} value={b} />
                   ))}
+                </datalist>
+              </div>
+            </div>
+
+            {currentNewProductSubcategories.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap -mt-1">
+                {currentNewProductSubcategories.slice(0, 6).map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setNewProductSubcategory(sub)}
+                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer ${newProductSubcategory === sub
+                      ? 'bg-[#1A56DB] text-white'
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                      }`}
+                  >
+                    {sub}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 2. Pricing & Stock */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Selling Price (₹) *</label>
+                <input
+                  type="number"
+                  placeholder="e.g. 52999"
+                  value={newProductPrice}
+                  onChange={(e) => setNewProductPrice(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 font-bold focus:outline-none focus:border-[#1A56DB]"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">MRP (₹)</label>
+                <input
+                  type="number"
+                  placeholder="e.g. 64999"
+                  value={newProductMrp}
+                  onChange={(e) => setNewProductMrp(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Stock Qty</label>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="10"
+                  value={newProductStockQuantity}
+                  onChange={(e) => setNewProductStockQuantity(e.target.value === '' ? '' : Number(e.target.value))}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+            </div>
+
+            {/* 3. Product Photos */}
+            <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-bold text-gray-800 text-xs">
+                  Product Photos ({newProductImages.length})
+                </label>
+                <label className="cursor-pointer bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Photos</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => handleMultipleProductUpload(e, false)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Paste image URL..."
+                  value={newProductImageInput}
+                  onChange={(e) => setNewProductImageInput(e.target.value)}
+                  className="flex-1 h-8 bg-white border border-gray-300 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAddImageUrl(newProductImageInput, false)}
+                  className="px-3 h-8 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-xs rounded-lg transition-colors cursor-pointer"
+                >
+                  Add URL
+                </button>
+              </div>
+
+              {newProductImages.length > 0 ? (
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 pt-1">
+                  {newProductImages.map((imgUrl, imgIdx) => (
+                    <div
+                      key={imgIdx}
+                      className={`rounded-lg overflow-hidden border p-1 bg-white flex flex-col items-center ${imgIdx === 0 ? 'border-blue-500 ring-1 ring-blue-300' : 'border-gray-200'}`}
+                    >
+                      <div className="w-full h-14 rounded overflow-hidden bg-gray-50 flex items-center justify-center">
+                        <img src={imgUrl} alt={`Photo ${imgIdx + 1}`} className="w-full h-full object-contain" />
+                      </div>
+                      <div className="w-full mt-1 flex items-center justify-between text-[10px]">
+                        {imgIdx === 0 ? (
+                          <span className="font-bold text-blue-700 bg-blue-50 px-1 rounded">Cover</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSetCoverImage(imgIdx, false)}
+                            className="text-[9.5px] text-gray-500 hover:text-blue-600 font-semibold cursor-pointer"
+                          >
+                            Set Cover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveProductImage(imgIdx, false)}
+                          className="text-gray-400 hover:text-red-600 p-0.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-3 px-3 border border-dashed border-gray-300 rounded-lg text-center bg-white/70 text-[11px] text-gray-500">
+                  Upload photos or paste an image URL above. Photo #1 is the cover image.
                 </div>
               )}
             </div>
-          </div>
 
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Brand *</label>
-            <div className="relative">
-              <input
-                type="text"
-                list="new-product-brands-list"
-                placeholder="HP, Dell, CP-PLUS, Frontech, Epson, Lenovo..."
-                value={newProductBrand}
-                onChange={(e) => setNewProductBrand(e.target.value)}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-                required
-              />
-              <datalist id="new-product-brands-list">
-                {distinctBrands.map((b) => (
-                  <option key={b} value={b} />
-                ))}
-              </datalist>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5">
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">Selling Price (₹) *</label>
-              <input
-                type="number"
-                placeholder="e.g. 52999"
-                value={newProductPrice}
-                onChange={(e) => setNewProductPrice(e.target.value)}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 font-bold focus:outline-none focus:border-[#1A56DB]"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">MRP (₹)</label>
-              <input
-                type="number"
-                placeholder="e.g. 64999"
-                value={newProductMrp}
-                onChange={(e) => setNewProductMrp(e.target.value)}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-              />
-            </div>
-
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">Stock Qty</label>
-              <input
-                type="number"
-                min="0"
-                placeholder="e.g. 25"
-                value={newProductStockQuantity}
-                onChange={(e) => setNewProductStockQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-              />
-            </div>
-          </div>
-
-          {/* GST Tax Rate & Invoicing Slab */}
-          <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5">
-            <div className="flex items-center justify-between">
+            {/* 4. Specs & Description */}
+            <div className="space-y-3">
               <div>
-                <span className="font-bold text-gray-900 block text-xs">GST Tax Rate & HSN Code</span>
-                <span className="text-[11px] text-gray-500">Set specific GST slab & HSN for billing & invoices</span>
-              </div>
-              <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-black text-xs">
-                {newProductGstRate}% GST
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {[0, 5, 12, 18, 28].map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => setNewProductGstRate(rate)}
-                  className={`px-3 py-1 rounded-lg font-bold text-xs transition-all cursor-pointer ${newProductGstRate === rate
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
-                    }`}
-                >
-                  {rate}% {rate === 18 ? '(Standard)' : rate === 0 ? '(Exempt)' : ''}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-              <div>
-                <label className="font-bold text-gray-700 block mb-1">Custom GST Rate (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  placeholder="18"
-                  value={newProductGstRate}
-                  onChange={(e) => setNewProductGstRate(e.target.value)}
-                  onBlur={() => { if (newProductGstRate === '') setNewProductGstRate(18); }}
-                  className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-bold focus:outline-none focus:border-[#1A56DB]"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-gray-700 block mb-1">HSN / SAC Code</label>
+                <label className="font-bold text-gray-700 block mb-1">Key Specifications</label>
                 <input
                   type="text"
-                  placeholder="e.g. 8471"
-                  value={newProductHsnCode}
-                  onChange={(e) => setNewProductHsnCode(e.target.value)}
-                  className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-mono focus:outline-none focus:border-[#1A56DB]"
+                  placeholder="e.g. Intel Core i5 | 16GB RAM | 512GB NVMe SSD | Win 11"
+                  value={newProductSpecs}
+                  onChange={(e) => setNewProductSpecs(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  placeholder="Features, warranty notes, box contents..."
+                  value={newProductDescription}
+                  onChange={(e) => setNewProductDescription(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
                 />
               </div>
             </div>
-          </div>
 
-          <ProductShippingSection value={newProductShipping} onChange={setNewProductShipping} />
-
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Key Specifications</label>
-            <input
-              type="text"
-              placeholder="e.g. Intel Core i5 | 16GB RAM | 512GB NVMe SSD | Win 11"
-              value={newProductSpecs}
-              onChange={(e) => setNewProductSpecs(e.target.value)}
-              className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-            />
-          </div>
-
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Detailed Description</label>
-            <textarea
-              rows={2}
-              placeholder="Enter detailed features, warranty notes, box contents..."
-              value={newProductDescription}
-              onChange={(e) => setNewProductDescription(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-            />
-          </div>
-
-          <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <label className="font-extrabold text-gray-800 text-xs block">
-                  Product Photos Gallery ({newProductImages.length} Photos)
-                </label>
-                <span className="text-[11px] text-gray-500">
-                  Upload 1, 2, or unlimited high-res photos. Photo #1 is the primary cover.
+            {/* 5. GST & HSN */}
+            <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-gray-900 text-xs">GST Tax Rate &amp; HSN Code</span>
+                <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-bold text-[11px]">
+                  {newProductGstRate}% GST
                 </span>
               </div>
-              <label className="cursor-pointer bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-2xs transition-all">
-                <Upload className="w-3.5 h-3.5" />
-                <span>+ Upload Photos</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(e) => handleMultipleProductUpload(e, false)}
-                  className="hidden"
-                />
-              </label>
-            </div>
 
-            {/* Add Photo by URL */}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Or paste image URL and click '+ Add'..."
-                value={newProductImageInput}
-                onChange={(e) => setNewProductImageInput(e.target.value)}
-                className="flex-1 h-8 bg-white border border-gray-300 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-              />
-              <button
-                type="button"
-                onClick={() => handleAddImageUrl(newProductImageInput, false)}
-                className="px-3 h-8 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-xs rounded-lg transition-colors cursor-pointer"
-              >
-                + Add URL
-              </button>
-            </div>
-
-            {/* Thumbnail Gallery Preview Grid */}
-            {newProductImages.length > 0 ? (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-1">
-                {newProductImages.map((imgUrl, imgIdx) => (
-                  <div
-                    key={imgIdx}
-                    className={`relative group rounded-lg overflow-hidden border p-1 bg-white flex flex-col items-center shadow-xs transition-all ${imgIdx === 0 ? 'border-blue-500 ring-2 ring-blue-300' : 'border-gray-200'
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[0, 5, 12, 18, 28].map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setNewProductGstRate(rate)}
+                    className={`px-2.5 py-1 rounded-lg font-bold text-xs transition-all cursor-pointer ${newProductGstRate === rate
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
                       }`}
                   >
-                    <div className="w-full h-16 rounded overflow-hidden bg-gray-50 flex items-center justify-center">
-                      <img
-                        src={imgUrl}
-                        alt={`Product Photo ${imgIdx + 1}`}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-
-                    {/* Badges & Actions */}
-                    <div className="w-full mt-1 flex items-center justify-between text-[10px]">
-                      {imgIdx === 0 ? (
-                        <span className="font-extrabold text-blue-700 bg-blue-50 px-1 py-0.2 rounded">
-                          ★ Cover
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleSetCoverImage(imgIdx, false)}
-                          className="text-[9.5px] text-gray-500 hover:text-blue-600 font-bold cursor-pointer"
-                          title="Make this the main cover photo"
-                        >
-                          Make Cover
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveProductImage(imgIdx, false)}
-                        className="text-gray-400 hover:text-red-600 p-0.5 cursor-pointer"
-                        title="Remove photo"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
+                    {rate}% {rate === 18 ? '(Standard)' : rate === 0 ? '(Exempt)' : ''}
+                  </button>
                 ))}
               </div>
-            ) : (
-              <div className="py-4 px-3 border border-dashed border-gray-300 rounded-lg text-center bg-white/70">
-                <div className="w-8 h-8 rounded-full bg-blue-50 text-[#1A56DB] flex items-center justify-center mx-auto mb-1.5">
-                  <ImageIcon className="w-4 h-4" />
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Custom GST (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={newProductGstRate}
+                    onChange={(e) => setNewProductGstRate(e.target.value)}
+                    onBlur={() => { if (newProductGstRate === '') setNewProductGstRate(18); }}
+                    className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-bold focus:outline-none focus:border-[#1A56DB]"
+                  />
                 </div>
-                <p className="text-[11.5px] text-gray-700 font-bold">No photos attached yet</p>
-                <p className="text-[10.5px] text-gray-500 mt-0.5">
-                  Default photo completely removed. Upload high-res photos or paste an image URL above.
-                </p>
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">HSN / SAC Code</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 8471"
+                    value={newProductHsnCode}
+                    onChange={(e) => setNewProductHsnCode(e.target.value)}
+                    className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-mono focus:outline-none focus:border-[#1A56DB]"
+                  />
+                </div>
               </div>
-            )}
+            </div>
+
+            {/* 6. Shipping & Delivery Details */}
+            <ProductShippingSection value={newProductShipping} onChange={setNewProductShipping} />
+
+            {/* 7. Store Availability & Optional Serial Numbers */}
+            <StoreListingSelector
+              selectedStores={newProductStores}
+              onChange={setNewProductStores}
+            />
+
+            <BulkSerialNumberInput
+              value={newProductSerialNumber}
+              onChange={setNewProductSerialNumber}
+              onSyncStock={(count) => setNewProductStockQuantity(count)}
+              label="Serial Numbers (Optional)"
+            />
           </div>
 
-          <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-2">
+          <div className="px-5 py-3.5 border-t border-gray-200 bg-slate-50 flex items-center justify-end gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsAddProductOpen(false)}
-              className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-bold text-xs hover:bg-gray-200 cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-white border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-100 cursor-pointer"
             >
               Cancel
             </button>
@@ -12867,14 +12824,13 @@ export default function AdminPage() {
               disabled={isSavingProduct}
               className={`px-5 py-2 rounded-lg font-bold text-xs shadow-xs flex items-center gap-1.5 transition-all ${isSavingProduct
                 ? 'bg-blue-400 text-white cursor-wait'
-                : 'bg-[#1A56DB] hover:bg-[#1E40AF] text-white cursor-pointer active:scale-95'
+                : 'bg-[#1A56DB] hover:bg-[#1E40AF] text-white cursor-pointer'
                 }`}
-              title="Save Product"
             >
               {isSavingProduct ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                  <span>Saving Product...</span>
+                  <span>Saving...</span>
                 </>
               ) : (
                 <>
@@ -12884,7 +12840,6 @@ export default function AdminPage() {
               )}
             </button>
           </div>
-
         </form>
 
       </div>
@@ -12897,22 +12852,21 @@ export default function AdminPage() {
 {/* ========================================================= */ }
 {
   isEditProductModalOpen && editingProduct && (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl max-w-xl w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden">
 
-        <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100 shrink-0 bg-white">
+          <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
               <Edit2 className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base text-[#111827]">
-                Edit Product Details
-              </h3>
+              <h3 className="font-extrabold text-base text-[#111827]">Edit Product Details</h3>
               <p className="text-[11px] text-gray-500 font-mono">SKU: {editingProduct.sku || editingProduct.id}</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={() => {
               setIsEditProductModalOpen(false);
               setEditingProduct(null);
@@ -12923,86 +12877,58 @@ export default function AdminPage() {
           </button>
         </div>
 
-        {/* Added Timing & Updated Timing Info Bar */}
-        <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 flex items-center justify-between text-xs flex-wrap gap-2">
-          <div className="flex items-center gap-1.5 text-gray-700 font-bold">
-            <Clock className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
-            <span>Added to Admin:</span>
-            <span className="font-mono text-gray-900 font-semibold ml-1">
-              {formatProductTiming(editingProduct.createdAt).full}
-            </span>
-            {formatProductTiming(editingProduct.createdAt).relative !== 'Pre-existing' && (
-              <span className="px-1.5 py-0.2 rounded text-[9.5px] font-extrabold bg-blue-100 text-[#1A56DB]">
-                {formatProductTiming(editingProduct.createdAt).relative}
-              </span>
-            )}
-          </div>
-          {editingProduct.updatedAt && (
-            <div className="text-[10.5px] text-gray-500 font-medium">
-              Last Updated: {formatProductTiming(editingProduct.updatedAt).relative}
-            </div>
-          )}
-        </div>
-
-        <form onSubmit={handleSaveEditProduct} className="space-y-3.5 text-xs">
-          <BulkSerialNumberInput
-            value={editSerialNumber}
-            onChange={setEditSerialNumber}
-            onSyncStock={(count) => setEditStockQuantity(count)}
-            label="Product Serial Numbers (Add Multiple / Bulk Entry)"
-          />
-
-          {/* STORE AVAILABILITY & LISTING LOCATIONS */}
-          <StoreListingSelector
-            selectedStores={editStores}
-            onChange={setEditStores}
-          />
-
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Product Title *</label>
-            <input
-              type="text"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">Category *</label>
-              <select
-                value={editCategory}
-                onChange={(e) => {
-                  setEditCategory(e.target.value);
-                }}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB] font-semibold"
-                required
-              >
-                {allProductCategoriesList.map((catName) => (
-                  <option key={catName} value={catName}>{catName}</option>
-                ))}
-                {!allProductCategoriesList.includes(editCategory) && (
-                  <option value={editCategory}>{editCategory}</option>
-                )}
-              </select>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-bold text-gray-700 block">Subcategory</label>
-                {currentEditProductSubcategories.length > 0 && (
-                  <span className="text-[10px] font-semibold text-[#1A56DB]">
-                    {currentEditProductSubcategories.length} suggestions
-                  </span>
-                )}
+        <form onSubmit={handleSaveEditProduct} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 text-xs">
+            {/* Added / Updated Bar */}
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 flex items-center justify-between text-xs flex-wrap gap-2">
+              <div className="flex items-center gap-1.5 text-gray-700 font-semibold">
+                <Clock className="w-3.5 h-3.5 text-blue-600 flex-shrink-0" />
+                <span>Added:</span>
+                <span className="font-mono text-gray-900">{formatProductTiming(editingProduct.createdAt).full}</span>
               </div>
-              <div className="relative">
+              {editingProduct.updatedAt && (
+                <span className="text-[11px] text-gray-500">
+                  Updated: {formatProductTiming(editingProduct.updatedAt).relative}
+                </span>
+              )}
+            </div>
+
+            {/* 1. Core Identity */}
+            <div>
+              <label className="font-bold text-gray-700 block mb-1">Product Title *</label>
+              <input
+                type="text"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Category *</label>
+                <select
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB] font-semibold"
+                  required
+                >
+                  {allProductCategoriesList.map((catName) => (
+                    <option key={catName} value={catName}>{catName}</option>
+                  ))}
+                  {!allProductCategoriesList.includes(editCategory) && (
+                    <option value={editCategory}>{editCategory}</option>
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Subcategory</label>
                 <input
                   type="text"
                   list="edit-product-subcategories-list"
-                  placeholder={currentEditProductSubcategories.length > 0 ? "Select or type subcategory..." : "Type subcategory (optional)..."}
+                  placeholder="Optional subcategory"
                   value={editSubcategory}
                   onChange={(e) => setEditSubcategory(e.target.value)}
                   className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
@@ -13013,270 +12939,261 @@ export default function AdminPage() {
                   ))}
                 </datalist>
               </div>
-              {/* Quick suggestion pills */}
-              {currentEditProductSubcategories.length > 0 && (
-                <div className="flex items-center gap-1 flex-wrap mt-1.5">
-                  {currentEditProductSubcategories.slice(0, 4).map((sub) => (
-                    <button
-                      key={sub}
-                      type="button"
-                      onClick={() => setEditSubcategory(sub)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-medium transition-all cursor-pointer ${editSubcategory === sub
-                        ? 'bg-[#1A56DB] text-white shadow-xs'
-                        : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
-                        }`}
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Brand *</label>
+                <input
+                  type="text"
+                  list="edit-product-brands-list"
+                  value={editBrand}
+                  onChange={(e) => setEditBrand(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                  required
+                />
+                <datalist id="edit-product-brands-list">
+                  {distinctBrands.map((b) => (
+                    <option key={b} value={b} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+
+            {currentEditProductSubcategories.length > 0 && (
+              <div className="flex items-center gap-1.5 flex-wrap -mt-1">
+                {currentEditProductSubcategories.slice(0, 6).map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setEditSubcategory(sub)}
+                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold transition-all cursor-pointer ${editSubcategory === sub
+                      ? 'bg-[#1A56DB] text-white'
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
+                      }`}
+                  >
+                    {sub}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 2. Pricing, Stock & Availability */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Selling Price (₹) *</label>
+                <input
+                  type="number"
+                  value={editPrice}
+                  onChange={(e) => setEditPrice(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-blue-400 rounded-lg px-3 text-xs text-gray-900 font-extrabold focus:outline-none focus:border-[#1A56DB]"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">MRP (₹)</label>
+                <input
+                  type="number"
+                  value={editMrp}
+                  onChange={(e) => setEditMrp(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Stock Quantity</label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editStockQuantity}
+                  onChange={(e) => setEditStockQuantity(e.target.value === '' ? '' : Number(e.target.value))}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between">
+              <span className="font-bold text-gray-800">Stock Availability</span>
+              <button
+                type="button"
+                onClick={() => setEditInStock(!editInStock)}
+                className={`px-3 py-1 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${editInStock
+                  ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                  : 'bg-rose-100 text-rose-800 border border-rose-300'
+                  }`}
+              >
+                <span className={`w-2 h-2 rounded-full ${editInStock ? 'bg-emerald-600' : 'bg-rose-600'}`} />
+                <span>{editInStock ? 'In Stock (Active)' : 'Out of Stock'}</span>
+              </button>
+            </div>
+
+            {/* 3. Product Photos */}
+            <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-bold text-gray-800 text-xs">
+                  Product Photos ({editImages.length})
+                </label>
+                <label className="cursor-pointer bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 transition-all">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Photos</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => handleMultipleProductUpload(e, true)}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Paste image URL..."
+                  value={editImageInput}
+                  onChange={(e) => setEditImageInput(e.target.value)}
+                  className="flex-1 h-8 bg-white border border-gray-300 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAddImageUrl(editImageInput, true)}
+                  className="px-3 h-8 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-xs rounded-lg transition-colors cursor-pointer"
+                >
+                  Add URL
+                </button>
+              </div>
+
+              {editImages.length > 0 && (
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 pt-1">
+                  {editImages.map((imgUrl, imgIdx) => (
+                    <div
+                      key={imgIdx}
+                      className={`rounded-lg overflow-hidden border p-1 bg-white flex flex-col items-center ${imgIdx === 0 ? 'border-blue-500 ring-1 ring-blue-300' : 'border-gray-200'}`}
                     >
-                      {sub}
-                    </button>
+                      <div className="w-full h-14 rounded overflow-hidden bg-gray-50 flex items-center justify-center">
+                        <img src={imgUrl} alt={`Photo ${imgIdx + 1}`} className="w-full h-full object-contain" />
+                      </div>
+                      <div className="w-full mt-1 flex items-center justify-between text-[10px]">
+                        {imgIdx === 0 ? (
+                          <span className="font-bold text-blue-700 bg-blue-50 px-1 rounded">Cover</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => handleSetCoverImage(imgIdx, true)}
+                            className="text-[9.5px] text-gray-500 hover:text-blue-600 font-semibold cursor-pointer"
+                          >
+                            Set Cover
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveProductImage(imgIdx, true)}
+                          className="text-gray-400 hover:text-red-600 p-0.5 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
             </div>
-          </div>
 
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Brand *</label>
-            <div className="relative">
-              <input
-                type="text"
-                list="edit-product-brands-list"
-                value={editBrand}
-                onChange={(e) => setEditBrand(e.target.value)}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-                required
-              />
-              <datalist id="edit-product-brands-list">
-                {distinctBrands.map((b) => (
-                  <option key={b} value={b} />
-                ))}
-              </datalist>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5">
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">Live Selling Price (₹) *</label>
-              <input
-                type="number"
-                value={editPrice}
-                onChange={(e) => setEditPrice(e.target.value)}
-                className="w-full h-9 bg-gray-50 border-2 border-blue-500 rounded-lg px-3 text-xs text-gray-900 font-extrabold focus:outline-none"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">MRP (₹)</label>
-              <input
-                type="number"
-                value={editMrp}
-                onChange={(e) => setEditMrp(e.target.value)}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-              />
-            </div>
-
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">Stock Quantity</label>
-              <input
-                type="number"
-                min="0"
-                value={editStockQuantity}
-                onChange={(e) => setEditStockQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-              />
-            </div>
-          </div>
-
-          {/* GST Tax Rate & Invoicing Slab */}
-          <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5">
-            <div className="flex items-center justify-between">
+            {/* 4. Specs & Description */}
+            <div className="space-y-3">
               <div>
-                <span className="font-bold text-gray-900 block text-xs">GST Tax Rate & HSN Code</span>
-                <span className="text-[11px] text-gray-500">Edit specific GST rate slab & HSN code for this product</span>
-              </div>
-              <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-black text-xs">
-                {editGstRate}% GST
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {[0, 5, 12, 18, 28].map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => setEditGstRate(rate)}
-                  className={`px-3 py-1 rounded-lg font-bold text-xs transition-all cursor-pointer ${editGstRate === rate
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
-                    }`}
-                >
-                  {rate}% {rate === 18 ? '(Standard)' : rate === 0 ? '(Exempt)' : ''}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-              <div>
-                <label className="font-bold text-gray-700 block mb-1">Custom GST Rate (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  placeholder="18"
-                  value={editGstRate}
-                  onChange={(e) => setEditGstRate(e.target.value)}
-                  onBlur={() => { if (editGstRate === '') setEditGstRate(18); }}
-                  className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-bold focus:outline-none focus:border-[#1A56DB]"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-gray-700 block mb-1">HSN / SAC Code</label>
+                <label className="font-bold text-gray-700 block mb-1">Specifications</label>
                 <input
                   type="text"
-                  placeholder="e.g. 8471"
-                  value={editHsnCode}
-                  onChange={(e) => setEditHsnCode(e.target.value)}
-                  className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-mono focus:outline-none focus:border-[#1A56DB]"
+                  value={editSpecs}
+                  onChange={(e) => setEditSpecs(e.target.value)}
+                  className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-gray-700 block mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
                 />
               </div>
             </div>
-          </div>
 
-          <ProductShippingSection value={editShipping} onChange={setEditShipping} />
-
-          {/* In Stock Status Toggle */}
-          <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 flex items-center justify-between">
-            <div>
-              <span className="font-bold text-gray-800 block">Stock Availability Status</span>
-              <span className="text-[11px] text-gray-500">Toggle whether this product is orderable by customers</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setEditInStock(!editInStock)}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${editInStock
-                ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                : 'bg-rose-100 text-rose-800 border border-rose-300'
-                }`}
-            >
-              <span className={`w-2 h-2 rounded-full ${editInStock ? 'bg-emerald-600' : 'bg-rose-600'}`} />
-              <span>{editInStock ? 'In Stock (Active)' : 'Out of Stock (Inactive)'}</span>
-            </button>
-          </div>
-
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Specifications</label>
-            <input
-              type="text"
-              value={editSpecs}
-              onChange={(e) => setEditSpecs(e.target.value)}
-              className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-            />
-          </div>
-
-          <div>
-            <label className="font-bold text-gray-700 block mb-1">Description</label>
-            <textarea
-              rows={2}
-              value={editDescription}
-              onChange={(e) => setEditDescription(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 rounded-lg p-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-            />
-          </div>
-
-          <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <label className="font-extrabold text-gray-800 text-xs block">
-                  Product Photos Gallery ({editImages.length} Photos)
-                </label>
-                <span className="text-[11px] text-gray-500">
-                  Upload 1, 2, or unlimited high-res photos. Photo #1 is the primary cover.
+            {/* 5. GST & HSN */}
+            <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-gray-900 text-xs">GST Tax Rate &amp; HSN Code</span>
+                <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-bold text-[11px]">
+                  {editGstRate}% GST
                 </span>
               </div>
-              <label className="cursor-pointer bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs px-3 py-1.5 rounded-lg flex items-center gap-1.5 shadow-2xs transition-all">
-                <Upload className="w-3.5 h-3.5" />
-                <span>+ Upload Photos</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={(e) => handleMultipleProductUpload(e, true)}
-                  className="hidden"
-                />
-              </label>
-            </div>
 
-            {/* Add Photo by URL */}
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="Or paste image URL and click '+ Add'..."
-                value={editImageInput}
-                onChange={(e) => setEditImageInput(e.target.value)}
-                className="flex-1 h-8 bg-white border border-gray-300 rounded-lg px-2.5 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB]"
-              />
-              <button
-                type="button"
-                onClick={() => handleAddImageUrl(editImageInput, true)}
-                className="px-3 h-8 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-xs rounded-lg transition-colors cursor-pointer"
-              >
-                + Add URL
-              </button>
-            </div>
-
-            {/* Thumbnail Gallery Preview Grid */}
-            {editImages.length > 0 && (
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-1">
-                {editImages.map((imgUrl, imgIdx) => (
-                  <div
-                    key={imgIdx}
-                    className={`relative group rounded-lg overflow-hidden border p-1 bg-white flex flex-col items-center shadow-xs transition-all ${imgIdx === 0 ? 'border-blue-500 ring-2 ring-blue-300' : 'border-gray-200'
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[0, 5, 12, 18, 28].map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => setEditGstRate(rate)}
+                    className={`px-2.5 py-1 rounded-lg font-bold text-xs transition-all cursor-pointer ${editGstRate === rate
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
                       }`}
                   >
-                    <div className="w-full h-16 rounded overflow-hidden bg-gray-50 flex items-center justify-center">
-                      <img
-                        src={imgUrl}
-                        alt={`Product Photo ${imgIdx + 1}`}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-
-                    {/* Badges & Actions */}
-                    <div className="w-full mt-1 flex items-center justify-between text-[10px]">
-                      {imgIdx === 0 ? (
-                        <span className="font-extrabold text-blue-700 bg-blue-50 px-1 py-0.2 rounded">
-                          ★ Cover
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleSetCoverImage(imgIdx, true)}
-                          className="text-[9.5px] text-gray-500 hover:text-blue-600 font-bold cursor-pointer"
-                          title="Make this the main cover photo"
-                        >
-                          Make Cover
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveProductImage(imgIdx, true)}
-                        className="text-gray-400 hover:text-red-600 p-0.5 cursor-pointer"
-                        title="Remove photo"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  </div>
+                    {rate}% {rate === 18 ? '(Standard)' : rate === 0 ? '(Exempt)' : ''}
+                  </button>
                 ))}
               </div>
-            )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">Custom GST (%)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={editGstRate}
+                    onChange={(e) => setEditGstRate(e.target.value)}
+                    onBlur={() => { if (editGstRate === '') setEditGstRate(18); }}
+                    className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-bold focus:outline-none focus:border-[#1A56DB]"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-gray-700 block mb-1">HSN / SAC Code</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 8471"
+                    value={editHsnCode}
+                    onChange={(e) => setEditHsnCode(e.target.value)}
+                    className="w-full h-8 bg-white border border-gray-200 rounded-lg px-2.5 text-xs text-gray-900 font-mono focus:outline-none focus:border-[#1A56DB]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 6. Shipping & Delivery Details */}
+            <ProductShippingSection value={editShipping} onChange={setEditShipping} />
+
+            {/* 7. Store Availability & Optional Serial Numbers */}
+            <StoreListingSelector
+              selectedStores={editStores}
+              onChange={setEditStores}
+            />
+
+            <BulkSerialNumberInput
+              value={editSerialNumber}
+              onChange={setEditSerialNumber}
+              onSyncStock={(count) => setEditStockQuantity(count)}
+              label="Serial Numbers (Optional)"
+            />
           </div>
 
-          <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
+          <div className="px-5 py-3.5 border-t border-gray-200 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
-                if (confirm(`Move "${editingProduct.name}" to Dustbin (Trash)? It will be safely kept for 15 days.`)) {
+                if (confirm(`Move "${editingProduct.name}" to Dustbin (Trash)?`)) {
                   deleteProductFromDb(editingProduct.id);
                   setIsEditProductModalOpen(false);
                   setEditingProduct(null);
@@ -13295,7 +13212,7 @@ export default function AdminPage() {
                   setIsEditProductModalOpen(false);
                   setEditingProduct(null);
                 }}
-                className="px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-bold text-xs hover:bg-gray-200 cursor-pointer"
+                className="px-4 py-2 rounded-lg bg-white border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-100 cursor-pointer"
               >
                 Cancel
               </button>
@@ -13308,7 +13225,6 @@ export default function AdminPage() {
               </button>
             </div>
           </div>
-
         </form>
 
       </div>
@@ -13334,7 +13250,7 @@ export default function AdminPage() {
                 Live Store Product Preview
               </h3>
               <p className="text-[11px] text-gray-500 font-mono">
-                Direct Customer View on www.lappysolution.com
+                Customer View on www.lapiez.com
               </p>
             </div>
           </div>
