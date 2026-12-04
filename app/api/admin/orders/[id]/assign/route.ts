@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { triggerPusherEvent } from '@/lib/pusher';
 import { broadcastOrderLifecycleEvent, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
@@ -55,43 +55,41 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       },
     });
 
-    // Notify Rider
-    await triggerPusherEvent('riders-channel', 'order-assigned', {
-      orderId: updatedOrder.orderId,
-      riderId: rider.id,
-      customerName: updatedOrder.customerName,
-      address: updatedOrder.address,
-    });
-
-    // Notify Admin Panel
-    await triggerPusherEvent('admin-channel', 'order-updated', {
-      orderId: updatedOrder.orderId,
-      riderId: rider.id,
-      riderName: rider.name,
-    });
-
-    // Notify Customer about Rider Assignment
-    await notifyCustomerOnOrderUpdate({
-      ...updatedOrder,
-      riderName: rider.name,
-    }, 'RIDER').catch(() => {});
-
-    await Promise.allSettled([
-      broadcastOrderLifecycleEvent('order-updated', {
-        orderId: updatedOrder.orderId,
-        riderId: rider.id,
-        riderName: rider.name,
-        orderStatus: updatedOrder.orderStatus,
-      }),
-      writeAuditLog({
-        actorRole: 'ADMIN',
-        actorId: 'admin',
-        actorName: 'Admin',
-        action: 'ASSIGN_RIDER',
-        entityType: 'ORDER',
-        entityId: updatedOrder.orderId,
-        details: { riderId: rider.id, riderName: rider.name, orderStatus: updatedOrder.orderStatus },
-      }),
+    // Notify Rider, Customer, and cross-role dashboards concurrently within a short bound
+    await Promise.race([
+      Promise.allSettled([
+        triggerPusherEvent('riders-channel', 'order-assigned', {
+          orderId: updatedOrder.orderId,
+          riderId: rider.id,
+          customerName: updatedOrder.customerName,
+          address: updatedOrder.address,
+        }),
+        triggerPusherEvent('admin-channel', 'order-updated', {
+          orderId: updatedOrder.orderId,
+          riderId: rider.id,
+          riderName: rider.name,
+        }),
+        notifyCustomerOnOrderUpdate({
+          ...updatedOrder,
+          riderName: rider.name,
+        }, 'RIDER'),
+        broadcastOrderLifecycleEvent('order-updated', {
+          orderId: updatedOrder.orderId,
+          riderId: rider.id,
+          riderName: rider.name,
+          orderStatus: updatedOrder.orderStatus,
+        }),
+        writeAuditLog({
+          actorRole: 'ADMIN',
+          actorId: 'admin',
+          actorName: 'Admin',
+          action: 'ASSIGN_RIDER',
+          entityType: 'ORDER',
+          entityId: updatedOrder.orderId,
+          details: { riderId: rider.id, riderName: rider.name, orderStatus: updatedOrder.orderStatus },
+        }),
+      ]),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
     ]);
 
     return NextResponse.json({
@@ -102,6 +100,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
   } catch (error: any) {
     console.error('Assign rider error:', error);
-    return NextResponse.json({ error: 'Failed to assign rider: ' + error.message }, { status: 500 });
+    return NextResponse.json(
+      { error: sanitizeDbErrorMessage(error, 'Failed to assign rider. Please try again.') },
+      { status: 500 }
+    );
   }
 }

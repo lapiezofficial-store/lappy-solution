@@ -205,6 +205,7 @@ export default function ManagerDashboardPage() {
 
   const selectedDeliveryOrderRef = useRef<string | null>(null);
   selectedDeliveryOrderRef.current = selectedDeliveryOrderId;
+  const liveRefreshInFlightRef = useRef<boolean>(false);
 
   const loadSession = useCallback(async () => {
     setCheckingAuth(true);
@@ -232,22 +233,13 @@ export default function ManagerDashboardPage() {
   const loadData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [ovRes, ordRes, stfRes, tskRes, ridRes, delRes, retRes, codRes, expRes, lvRes, ntfRes, blgRes, ldsRes] =
-        await Promise.allSettled([
-          opsFetch('/api/ops/overview', { cache: 'no-store' }),
-          opsFetch('/api/cms/orders', { cache: 'no-store' }),
-          opsFetch('/api/admin/staff', { cache: 'no-store' }),
-          opsFetch('/api/ops/tasks', { cache: 'no-store' }),
-          opsFetch('/api/admin/riders?includeQueue=true', { cache: 'no-store' }),
-          opsFetch('/api/ops/deliveries', { cache: 'no-store' }),
-          opsFetch('/api/ops/returns', { cache: 'no-store' }),
-          opsFetch('/api/ops/cod', { cache: 'no-store' }),
-          opsFetch('/api/ops/expenses', { cache: 'no-store' }),
-          opsFetch('/api/ops/leaves', { cache: 'no-store' }),
-          opsFetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
-          opsFetch('/api/cms/blogs', { cache: 'no-store' }),
-          opsFetch('/api/leads', { cache: 'no-store' }),
-        ]);
+      // Wave 1: Core operational tables first so DB pool is never flooded
+      const [ovRes, ordRes, ntfRes, ridRes] = await Promise.allSettled([
+        opsFetch('/api/ops/overview', { cache: 'no-store' }),
+        opsFetch('/api/cms/orders', { cache: 'no-store' }),
+        opsFetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
+        opsFetch('/api/admin/riders?includeQueue=true', { cache: 'no-store' }),
+      ]);
 
       let fallbackRecentOrders: any[] = [];
       if (ovRes.status === 'fulfilled' && ovRes.value.ok) {
@@ -265,6 +257,45 @@ export default function ManagerDashboardPage() {
       } else if (fallbackRecentOrders.length > 0) {
         setOrders((curr) => (curr.length === 0 ? fallbackRecentOrders : curr));
       }
+      if (ntfRes.status === 'fulfilled' && ntfRes.value.ok) {
+        const d = await ntfRes.value.json();
+        const incomingNotifs = Array.isArray(d.notifications) ? d.notifications : [];
+        if (initialNotifsLoadedRef.current) {
+          const brandNew = incomingNotifs.filter((n: any) => !knownNotifIdsRef.current.has(n.id));
+          if (brandNew.length > 0) {
+            if (isSoundAlertEnabled) playOrderAlertSound();
+            const top = brandNew[0];
+            triggerDesktopNotification(top.title || 'New Alert', { body: top.message || '' });
+            showToast(top.title || 'New operational notification');
+          }
+        } else {
+          initialNotifsLoadedRef.current = true;
+        }
+        incomingNotifs.forEach((n: any) => knownNotifIdsRef.current.add(n.id));
+        setNotifications(incomingNotifs);
+        setUnreadNotifCount(Number(d.unreadCount || 0));
+      }
+      if (ridRes.status === 'fulfilled' && ridRes.value.ok) {
+        const d = await ridRes.value.json();
+        setRiders(Array.isArray(d.riders) ? d.riders : Array.isArray(d) ? d : []);
+      }
+
+      if (!silent) setLoading(false);
+
+      // Wave 2: Secondary operational feeds
+      const [stfRes, tskRes, delRes, retRes, codRes, expRes, lvRes, blgRes, ldsRes] =
+        await Promise.allSettled([
+          opsFetch('/api/admin/staff', { cache: 'no-store' }),
+          opsFetch('/api/ops/tasks', { cache: 'no-store' }),
+          opsFetch('/api/ops/deliveries', { cache: 'no-store' }),
+          opsFetch('/api/ops/returns', { cache: 'no-store' }),
+          opsFetch('/api/ops/cod', { cache: 'no-store' }),
+          opsFetch('/api/ops/expenses', { cache: 'no-store' }),
+          opsFetch('/api/ops/leaves', { cache: 'no-store' }),
+          opsFetch('/api/cms/blogs', { cache: 'no-store' }),
+          opsFetch('/api/leads', { cache: 'no-store' }),
+        ]);
+
       if (stfRes.status === 'fulfilled' && stfRes.value.ok) {
         const d = await stfRes.value.json();
         setStaffList(Array.isArray(d) ? d : []);
@@ -272,10 +303,6 @@ export default function ManagerDashboardPage() {
       if (tskRes.status === 'fulfilled' && tskRes.value.ok) {
         const d = await tskRes.value.json();
         setTasks(Array.isArray(d.tasks) ? d.tasks : []);
-      }
-      if (ridRes.status === 'fulfilled' && ridRes.value.ok) {
-        const d = await ridRes.value.json();
-        setRiders(Array.isArray(d.riders) ? d.riders : Array.isArray(d) ? d : []);
       }
       if (delRes.status === 'fulfilled' && delRes.value.ok) {
         const d = await delRes.value.json();
@@ -300,24 +327,6 @@ export default function ManagerDashboardPage() {
         const d = await lvRes.value.json();
         setLeaves(Array.isArray(d.leaves) ? d.leaves : []);
       }
-      if (ntfRes.status === 'fulfilled' && ntfRes.value.ok) {
-        const d = await ntfRes.value.json();
-        const incomingNotifs = Array.isArray(d.notifications) ? d.notifications : [];
-        if (initialNotifsLoadedRef.current) {
-          const brandNew = incomingNotifs.filter((n: any) => !knownNotifIdsRef.current.has(n.id));
-          if (brandNew.length > 0) {
-            if (isSoundAlertEnabled) playOrderAlertSound();
-            const top = brandNew[0];
-            triggerDesktopNotification(top.title || 'New Alert', { body: top.message || '' });
-            showToast(top.title || 'New operational notification');
-          }
-        } else {
-          initialNotifsLoadedRef.current = true;
-        }
-        incomingNotifs.forEach((n: any) => knownNotifIdsRef.current.add(n.id));
-        setNotifications(incomingNotifs);
-        setUnreadNotifCount(Number(d.unreadCount || 0));
-      }
       if (blgRes.status === 'fulfilled' && blgRes.value.ok) {
         const d = await blgRes.value.json();
         setBlogsList(Array.isArray(d.blogs) ? d.blogs : []);
@@ -332,23 +341,18 @@ export default function ManagerDashboardPage() {
   }, [isSoundAlertEnabled, showToast]);
 
   const refreshLiveOpsFeed = useCallback(async () => {
+    if (liveRefreshInFlightRef.current) return;
+    liveRefreshInFlightRef.current = true;
     try {
-      const [ovRes, ordRes, delRes, ntfRes] = await Promise.allSettled([
-        opsFetch('/api/ops/overview', { cache: 'no-store' }),
+      const [ordRes, ntfRes] = await Promise.allSettled([
         opsFetch('/api/cms/orders', { cache: 'no-store' }),
-        opsFetch('/api/ops/deliveries', { cache: 'no-store' }),
         opsFetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
       ]);
-      if (ovRes.status === 'fulfilled' && ovRes.value.ok) setOverview(await ovRes.value.json());
       if (ordRes.status === 'fulfilled' && ordRes.value.ok) {
         const d = await ordRes.value.json();
         if (Array.isArray(d.orders)) {
           setOrders(d.orders);
         }
-      }
-      if (delRes.status === 'fulfilled' && delRes.value.ok) {
-        const d = await delRes.value.json();
-        setDeliveryAssignments(Array.isArray(d.assignments) ? d.assignments : []);
       }
       if (ntfRes.status === 'fulfilled' && ntfRes.value.ok) {
         const d = await ntfRes.value.json();
@@ -369,6 +373,9 @@ export default function ManagerDashboardPage() {
         setUnreadNotifCount(Number(d.unreadCount || 0));
       }
     } catch {}
+    finally {
+      liveRefreshInFlightRef.current = false;
+    }
   }, [isSoundAlertEnabled, showToast]);
 
   const loadReports = useCallback(async (period: 'daily' | 'weekly' | 'monthly') => {
@@ -387,10 +394,10 @@ export default function ManagerDashboardPage() {
     loadData();
     const fastPoll = setInterval(() => {
       if (document.visibilityState === 'visible') refreshLiveOpsFeed();
-    }, 4000);
+    }, 20000);
     const fullPoll = setInterval(() => {
       if (document.visibilityState === 'visible') loadData(true);
-    }, 25000);
+    }, 60000);
     const onFocus = () => refreshLiveOpsFeed();
     window.addEventListener('focus', onFocus);
     const unsub = subscribeToCmsUpdates(() => refreshLiveOpsFeed());

@@ -103,7 +103,7 @@ export default function OrderSuccessPage() {
       if (document.visibilityState === 'visible') {
         fetchLatestOrder();
       }
-    }, 3500) : null;
+    }, 10000) : null;
 
     let channel: any = null;
     try {

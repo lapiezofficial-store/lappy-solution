@@ -910,7 +910,7 @@ export default function AdminPage() {
     }
   }, [isAuthenticated]);
 
-  // Realtime & Fast Background Sync (5 seconds fallback + instant Supabase Realtime stream)
+  // Realtime & Fallback Background Sync (20s fallback + instant Supabase Realtime stream)
   useEffect(() => {
     if (!isAuthenticated) return;
     fetchAdminNotifications();
@@ -919,7 +919,7 @@ export default function AdminPage() {
         fetchOrders().catch(() => { });
         fetchAdminNotifications().catch(() => { });
       }
-    }, 5000);
+    }, 20000);
 
     let channel: any = null;
     try {

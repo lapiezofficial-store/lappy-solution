@@ -52,7 +52,7 @@ export default function LiveOrderTrackPage() {
     fetchTracking();
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') fetchTracking(true);
-    }, 5000);
+    }, 12000);
 
     let rtChannel: any = null;
     try {

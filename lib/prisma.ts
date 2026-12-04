@@ -22,14 +22,15 @@ export function buildPooledDatasourceUrl(rawUrl?: string): string | undefined {
     if (isPooler && !parsed.searchParams.has('pgbouncer')) {
       parsed.searchParams.set('pgbouncer', 'true');
     }
-    if (!parsed.searchParams.has('connection_limit')) {
-      parsed.searchParams.set('connection_limit', process.env.VERCEL ? '1' : '3');
+    const existingLimit = Number(parsed.searchParams.get('connection_limit') || 0);
+    if (!parsed.searchParams.has('connection_limit') || existingLimit < 2) {
+      parsed.searchParams.set('connection_limit', isPooler ? '5' : '3');
     }
-    if (!parsed.searchParams.has('pool_timeout')) {
-      parsed.searchParams.set('pool_timeout', '15');
+    if (!parsed.searchParams.has('pool_timeout') || Number(parsed.searchParams.get('pool_timeout')) < 30) {
+      parsed.searchParams.set('pool_timeout', '30');
     }
     if (!parsed.searchParams.has('connect_timeout')) {
-      parsed.searchParams.set('connect_timeout', '10');
+      parsed.searchParams.set('connect_timeout', '15');
     }
     return parsed.toString();
   } catch {

@@ -163,7 +163,7 @@ export default function RiderMobileDashboardPage() {
     if (!authenticated) return;
     const poll = setInterval(() => {
       if (document.visibilityState === 'visible') loadData(true);
-    }, 5000);
+    }, 20000);
     const onFocus = () => loadData(true);
     window.addEventListener('focus', onFocus);
     const unsub = subscribeToCmsUpdates(() => loadData(true));

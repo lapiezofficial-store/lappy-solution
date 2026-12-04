@@ -276,7 +276,7 @@ export default function InvoicePage() {
       if (document.visibilityState === 'visible') {
         fetchAuthoritativeOrder();
       }
-    }, 3500);
+    }, 10000);
 
     let channel: any = null;
     try {
