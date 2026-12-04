@@ -67,6 +67,8 @@ export const ClientShell: React.FC<{ children: React.ReactNode }> = ({ children 
     pathname?.startsWith('/manager') ||
     pathname?.startsWith('/admin') ||
     pathname?.startsWith('/portal-access') ||
+    pathname?.startsWith('/checkout') ||
+    pathname?.startsWith('/order-success') ||
     isInvoicePage;
 
   // For Admin, Rider, Staff, and Invoice pages, render pure standalone screen without customer website headers or footers
@@ -76,6 +78,7 @@ export const ClientShell: React.FC<{ children: React.ReactNode }> = ({ children 
         <DynamicHeadSync />
         <div className="min-h-screen bg-[#F1F3F6] print:bg-white">
           {children}
+          <VisitorTracker />
           <ToastNotification />
         </div>
       </StoreProvider>

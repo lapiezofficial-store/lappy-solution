@@ -866,7 +866,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="bg-[#F8FAFC] py-6 sm:py-10 pb-28 sm:pb-16 min-h-[85vh]">
+    <div className="bg-[#F8FAFC] py-6 sm:py-8 pb-14 min-h-screen">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
 
         {/* Header Breadcrumbs */}
@@ -2278,32 +2278,11 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                <div className="flex justify-between">
-                  <span>GST Invoice (18%)</span>
-                  <span className="text-slate-900 font-medium">Included</span>
-                </div>
-
                 <div className="pt-3 border-t border-slate-200 flex justify-between items-baseline">
                   <span className="text-sm font-bold text-slate-900">Total Payable</span>
                   <span className="text-2xl font-black text-slate-900">
                     ₹{finalTotal.toLocaleString('en-IN')}
                   </span>
-                </div>
-              </div>
-
-              {/* Order Assurance */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-[11px] text-slate-600">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  <span>Manufacturer Brand Warranty</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Store className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                  <span>Lapiez Showroom, Chiniya Road, Garhwa</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                  <span>Local Delivery &amp; Counter Pickup</span>
                 </div>
               </div>
 
