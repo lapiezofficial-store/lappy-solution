@@ -84,7 +84,7 @@ export default function MyBillBookCockpit({ initialTab = 'account' }: MyBillBook
     bankAccountNo: '638301010050261',
     bankIfsc: 'UBIN0563838',
     bankBranch: 'GARHWA',
-    upiId: 'lappy.solution@ybl',
+    upiId: 'lappy.solution@ibl',
     classification: 'Retailer & IT Solutions',
     industry: 'Electronics & Computers',
     logoUrl: '/images/logo-icon.png?v=20261202c',

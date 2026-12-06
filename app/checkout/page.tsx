@@ -9,11 +9,15 @@ import {
   Copy, CheckCircle2, AlertCircle, Tag, Sparkles,
   MapPin, Navigation, Loader2, Download
 } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
 import { subscribeToCmsUpdates } from '../../lib/adminApi';
-import { buildSafeUpiUri } from '../../lib/upi';
+import {
+  OFFICIAL_UPI_QR_IMAGE,
+  OFFICIAL_UPI_ID,
+  OFFICIAL_UPI_NAME,
+  buildUpiAppLinks,
+} from '../../lib/upi';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function CheckoutPage() {
@@ -132,9 +136,17 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const finalTotal = Math.max(0, subtotal - (couponDiscount || 0) + currentDeliveryFee);
 
-  const upiId = (paymentSettings?.upiId || 'lappy.solution@ybl').trim();
-  const upiName = (paymentSettings?.upiName || 'LAPIEZ GARHWA').trim();
-  const upiPaymentUri = buildSafeUpiUri(upiId, upiName);
+  const upiId = (
+    !paymentSettings?.upiId || paymentSettings.upiId.trim().toLowerCase() === 'lappy.solution@ybl'
+      ? OFFICIAL_UPI_ID
+      : paymentSettings.upiId
+  ).trim();
+  const upiName = (
+    !paymentSettings?.upiName || paymentSettings.upiName.trim().toUpperCase() === 'LAPIEZ GARHWA'
+      ? OFFICIAL_UPI_NAME
+      : paymentSettings.upiName
+  ).trim();
+  const upiLinks = buildUpiAppLinks(upiId, upiName);
   const formattedUpiAmount = finalTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
   const handleCopyAmount = () => {
@@ -145,43 +157,13 @@ export default function CheckoutPage() {
   };
 
   const handleDownloadQrPng = () => {
-    const svg = qrContainerRef.current?.querySelector('svg');
-    if (!svg) return;
-    const svgData = new XMLSerializer().serializeToString(svg);
-    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(svgBlob);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 400;
-      canvas.height = 470;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 20px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(upiName, canvas.width / 2, 42);
-        ctx.drawImage(img, 50, 62, 300, 300);
-        ctx.fillStyle = '#334155';
-        ctx.font = 'bold 16px monospace';
-        ctx.fillText(upiId, canvas.width / 2, 396);
-        ctx.fillStyle = '#1d4ed8';
-        ctx.font = 'bold 16px sans-serif';
-        ctx.fillText(`Pay ₹${formattedUpiAmount} • Ref ${tempOrderId}`, canvas.width / 2, 430);
-        const pngUrl = canvas.toDataURL('image/png');
-        const link = document.createElement('a');
-        link.href = pngUrl;
-        link.download = `lapiez-upi-qr-${tempOrderId}.png`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        showToast('UPI QR image saved! You can scan it from your UPI app gallery.');
-      }
-      URL.revokeObjectURL(url);
-    };
-    img.src = url;
+    const link = document.createElement('a');
+    link.href = OFFICIAL_UPI_QR_IMAGE;
+    link.download = `lapiez-official-upi-qr-${tempOrderId}.jpg`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    showToast('Official UPI QR image saved! Scan it from your UPI app gallery.');
   };
 
   const handleApplyCouponCode = (e?: React.FormEvent, codeToApply?: string) => {
@@ -1254,13 +1236,10 @@ export default function CheckoutPage() {
                         ref={qrContainerRef}
                         className="p-2 bg-white border-2 border-slate-900 rounded-2xl shadow-xs"
                       >
-                        <QRCodeSVG
-                          value={upiPaymentUri}
-                          size={200}
-                          level="M"
-                          includeMargin={true}
-                          bgColor="#ffffff"
-                          fgColor="#0f172a"
+                        <img
+                          src={OFFICIAL_UPI_QR_IMAGE}
+                          alt="Official Showroom UPI QR Code"
+                          className="w-52 h-52 object-contain rounded-xl bg-white"
                         />
                       </div>
 
@@ -1289,7 +1268,7 @@ export default function CheckoutPage() {
 
                       {/* Open UPI App CTA */}
                       <a
-                        href={upiPaymentUri}
+                        href={upiLinks.upi}
                         target="_top"
                         className="w-full mt-3 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/25 transition-all cursor-pointer text-center"
                       >
@@ -1300,21 +1279,21 @@ export default function CheckoutPage() {
                       {/* Direct App Shortcuts (Mobile) */}
                       <div className="grid grid-cols-3 gap-1.5 w-full mt-2">
                         <a
-                          href={`phonepe://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&cu=INR`}
+                          href={upiLinks.phonepe}
                           target="_top"
                           className="py-2 px-2 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 font-bold text-[11px] text-center transition-colors"
                         >
                           PhonePe
                         </a>
                         <a
-                          href={`tez://upi/pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&cu=INR`}
+                          href={upiLinks.gpay}
                           target="_top"
                           className="py-2 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold text-[11px] text-center transition-colors"
                         >
                           Google Pay
                         </a>
                         <a
-                          href={`paytmmp://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&cu=INR`}
+                          href={upiLinks.paytm}
                           target="_top"
                           className="py-2 px-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-[11px] text-center transition-colors"
                         >

@@ -162,8 +162,8 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
   financialYear: '2026-27',
   nextNumber: 1,
 
-  upiId: 'lappy.solution@ybl',
-  upiName: 'LAPIEZ GARHWA',
+  upiId: 'lappy.solution@ibl',
+  upiName: 'LAPPY SOLUTIONS',
   accountHolderName: 'lappy solutions',
   bankName: 'Union Bank of India',
   accountNumber: '638301010050261',
@@ -256,7 +256,7 @@ export function convertAmountToWords(amount: number): string {
   return 'INR ' + result + ' Only';
 }
 
-// Generate NPCI-safe standard UPI URI and QR Code URL (no unsigned amount lock to prevent High-Risk QR blocks)
+// Generate NPCI-safe standard UPI URI and official PhonePe QR image
 export function generateUpiData(params: {
   upiId: string;
   upiName: string;
@@ -265,7 +265,7 @@ export function generateUpiData(params: {
 }): { upiUri: string; qrCodeUrl: string } {
   const { upiId, upiName } = params;
   const upiUri = buildSafeUpiUri(upiId, upiName);
-  const qrCodeUrl = buildSafeUpiQrImageUrl(upiId, upiName, 220);
+  const qrCodeUrl = buildSafeUpiQrImageUrl();
 
   return { upiUri, qrCodeUrl };
 }

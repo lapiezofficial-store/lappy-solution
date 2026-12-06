@@ -1215,10 +1215,10 @@ function AccountContent() {
                             }`}
                         >
                           <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 border ${isPayment ? 'bg-amber-50 border-amber-200 text-amber-700' :
-                              isDeliver ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
-                                isShipped ? 'bg-indigo-50 border-indigo-200 text-indigo-700' :
-                                  isPacked ? 'bg-blue-50 border-blue-200 text-blue-700' :
-                                    'bg-slate-50 border-slate-200 text-slate-700'
+                            isDeliver ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                              isShipped ? 'bg-indigo-50 border-indigo-200 text-indigo-700' :
+                                isPacked ? 'bg-blue-50 border-blue-200 text-blue-700' :
+                                  'bg-slate-50 border-slate-200 text-slate-700'
                             }`}>
                             {isPayment ? <CreditCard className="w-5 h-5" /> :
                               isDeliver ? <CheckCircle2 className="w-5 h-5" /> :
@@ -2013,13 +2013,13 @@ function AccountContent() {
                       </span>
                     </div>
                     <span className="font-mono font-extrabold text-sm text-blue-900 block">
-                      {paymentSettings?.upiId || 'lappy.solution@ybl'}
+                      {paymentSettings?.upiId || 'lappy.solution@ibl'}
                     </span>
                     <span className="text-gray-600 block">
-                      Payee: {paymentSettings?.upiName || 'LAPIEZ GARHWA'}
+                      Payee: {paymentSettings?.upiName || 'LAPPY SOLUTIONS'}
                     </span>
                     <button
-                      onClick={() => copyToClipboard(paymentSettings?.upiId || 'lappy.solution@ybl', 'UPI ID')}
+                      onClick={() => copyToClipboard(paymentSettings?.upiId || 'lappy.solution@ibl', 'UPI ID')}
                       className="mt-2 text-[#1A56DB] hover:underline font-bold text-[11px] block"
                     >
                       Copy Official UPI ID

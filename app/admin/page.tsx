@@ -218,7 +218,7 @@ export default function AdminPage() {
   const [bankAccountNo, setBankAccountNo] = useState('638301010050261');
   const [bankIfsc, setBankIfsc] = useState('UBIN0563838');
   const [bankAccountType, setBankAccountType] = useState<'Current' | 'Savings'>('Current');
-  const [bankUpi, setBankUpi] = useState('lappy.solution@ybl');
+  const [bankUpi, setBankUpi] = useState('lappy.solution@ibl');
   const [bankIsPrimary, setBankIsPrimary] = useState(true);
 
   const handleOpenAddBank = () => {
@@ -229,7 +229,7 @@ export default function AdminPage() {
     setBankAccountNo('');
     setBankIfsc('UBIN0563838');
     setBankAccountType('Current');
-    setBankUpi('lappy.solution@ybl');
+    setBankUpi('lappy.solution@ibl');
     setBankIsPrimary(bankAccounts.length === 0);
     setIsBankModalOpen(true);
   };
@@ -511,8 +511,8 @@ export default function AdminPage() {
   const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
 
-  const [upiId, setUpiId] = useState(paymentSettings?.upiId || 'lappy.solution@ybl');
-  const [upiName, setUpiName] = useState(paymentSettings?.upiName || 'LAPIEZ GARHWA');
+  const [upiId, setUpiId] = useState(paymentSettings?.upiId || 'lappy.solution@ibl');
+  const [upiName, setUpiName] = useState(paymentSettings?.upiName || 'LAPPY SOLUTIONS');
   const [gstRate, setGstRate] = useState<number | string>(paymentSettings?.gstRate || 18);
   const [gstin, setGstin] = useState(paymentSettings?.gstin || '20AABCL1234F1Z5');
   const [codEnabled, setCodEnabled] = useState(paymentSettings?.codEnabled ?? true);
@@ -1005,7 +1005,7 @@ export default function AdminPage() {
   const [invPrefix, setInvPrefix] = useState(invoiceSettings?.prefix || 'INV');
   const [invFinancialYear, setInvFinancialYear] = useState(invoiceSettings?.financialYear || '2026-27');
   const [invNextNumber, setInvNextNumber] = useState<number | string>(invoiceSettings?.nextNumber && invoiceSettings.nextNumber < 10000 ? invoiceSettings.nextNumber : 1);
-  const [invUpiId, setInvUpiId] = useState(invoiceSettings?.upiId || 'lappy.solution@ybl');
+  const [invUpiId, setInvUpiId] = useState(invoiceSettings?.upiId || 'lappy.solution@ibl');
   const [invBankName, setInvBankName] = useState(invoiceSettings?.bankName || 'State Bank of India');
   const [invAccountNo, setInvAccountNo] = useState(invoiceSettings?.accountNumber || '38947291048');
   const [invIfsc, setInvIfsc] = useState(invoiceSettings?.ifscCode || 'SBIN0000080');
@@ -12289,7 +12289,7 @@ export default function AdminPage() {
               <label className="font-bold text-gray-700 block mb-1">Linked UPI VPA (Optional)</label>
               <input
                 type="text"
-                placeholder="e.g. lappy.solution@ybl"
+                placeholder="e.g. lappy.solution@ibl"
                 value={bankUpi}
                 onChange={(e) => setBankUpi(e.target.value.trim())}
                 className="w-full h-9 bg-gray-50 border border-gray-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-[#1A56DB] focus:bg-white font-mono"
