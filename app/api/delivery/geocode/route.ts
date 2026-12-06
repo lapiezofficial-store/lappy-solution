@@ -1,21 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { reverseGeocodeCoords, searchOpenStreetAddresses } from '@/lib/smartDeliveryDb';
+import {
+  lookupIndianPincode,
+  reverseGeocodeCoords,
+  searchOpenStreetAddresses,
+} from '@/lib/smartDeliveryDb';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 /**
  * GET /api/delivery/geocode
- * Free OpenStreetMap Nominatim + Photon geocoding & reverse geocoding API (no paid key needed).
- * - ?q=...         -> searches Indian places/streets/villages/pincodes via OpenStreetMap
- * - ?lat=...&lng=  -> reverse geocodes GPS coordinates to structured address fields
+ * Free OpenStreetMap Nominatim + Photon + India Post geocoding API (zero paid keys needed).
+ * - ?pincode=822114 -> resolves City / District / Post Office Areas / Coordinates
+ * - ?q=...          -> searches Indian places/streets/villages/pincodes via OpenStreetMap
+ * - ?lat=...&lng=   -> reverse geocodes GPS coordinates to structured address fields
  */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
+    const pincode = searchParams.get('pincode')?.trim() || '';
     const query = searchParams.get('q')?.trim() || '';
     const latParam = searchParams.get('lat');
     const lngParam = searchParams.get('lng');
+
+    if (pincode) {
+      const pincodeInfo = await lookupIndianPincode(pincode);
+      return NextResponse.json({ success: Boolean(pincodeInfo), pincodeInfo });
+    }
 
     if (latParam !== null && lngParam !== null) {
       const lat = Number(latParam);

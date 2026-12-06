@@ -364,6 +364,81 @@ function hasDistinctiveTokenMatch(cleanAddr: string, candidate: OsmAddressSugges
   return tokens.some((tok) => haystack.includes(tok));
 }
 
+export interface IndianPincodeInfo {
+  pincode: string;
+  city: string;
+  district: string;
+  state: string;
+  areas: string[];
+  lat?: number;
+  lng?: number;
+  matchedLabel?: string;
+}
+
+export async function lookupIndianPincode(pincode: string): Promise<IndianPincodeInfo | null> {
+  const cleanPin = (pincode || '').replace(/\D/g, '').slice(0, 6);
+  if (cleanPin.length !== 6) return null;
+
+  const [postalRes, osmHits] = await Promise.all([
+    fetch(`https://api.postalpincode.in/pincode/${cleanPin}`, {
+      signal: AbortSignal.timeout(4000),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
+    queryNominatimSearch(`${cleanPin}, India`, 3),
+  ]);
+
+  let district = '';
+  let state = '';
+  let areas: string[] = [];
+  if (Array.isArray(postalRes) && postalRes[0]?.Status === 'Success' && Array.isArray(postalRes[0]?.PostOffice)) {
+    const offices = postalRes[0].PostOffice as Array<Record<string, any>>;
+    if (offices.length > 0) {
+      district = String(offices[0].District || offices[0].Block || '').trim();
+      state = String(offices[0].State || '').trim();
+      areas = Array.from(
+        new Set(
+          offices
+            .map((o) => String(o.Name || '').trim())
+            .filter(Boolean)
+        )
+      ).slice(0, 6);
+    }
+  }
+
+  let lat = osmHits[0]?.lat;
+  let lng = osmHits[0]?.lng;
+  let matchedLabel = osmHits[0]?.matchedLabel || '';
+
+  if ((!lat || !lng) && (district || areas[0])) {
+    const placeHits = await queryNominatimSearch(
+      [areas[0], district, state, 'India'].filter(Boolean).join(', '),
+      2
+    );
+    if (placeHits[0]) {
+      lat = placeHits[0].lat;
+      lng = placeHits[0].lng;
+      matchedLabel = placeHits[0].matchedLabel;
+    }
+  }
+
+  if (!district && osmHits[0]) {
+    district = osmHits[0].city || 'Garhwa';
+  }
+  if (!district && areas.length === 0 && !lat) return null;
+
+  return {
+    pincode: cleanPin,
+    city: district || osmHits[0]?.city || 'Garhwa',
+    district: district || osmHits[0]?.city || 'Garhwa',
+    state: state || 'Jharkhand',
+    areas,
+    lat,
+    lng,
+    matchedLabel: matchedLabel || [areas[0], district, state].filter(Boolean).join(', '),
+  };
+}
+
 export async function geocodeCustomerAddress(
   addressText: string,
   pincode?: string,
@@ -431,7 +506,19 @@ export async function geocodeCustomerAddress(
     }
   }
 
-  // 4. City + Pincode lookup via OpenStreetMap
+  // 4. City + Pincode lookup via OpenStreetMap + India Post pincode fallback
+  if (cleanPin.length === 6) {
+    const pinInfo = await lookupIndianPincode(cleanPin);
+    if (pinInfo?.lat && pinInfo?.lng) {
+      return {
+        lat: pinInfo.lat,
+        lng: pinInfo.lng,
+        matchedLabel: pinInfo.matchedLabel || `${pinInfo.city} (${cleanPin})`,
+        source: 'osm-nominatim',
+      };
+    }
+  }
+
   if (cleanPin.length === 6 || cleanCity.length >= 2) {
     const areaQuery = [cleanCity, isJharkhandPin ? 'Jharkhand' : '', cleanPin, 'India']
       .filter(Boolean)

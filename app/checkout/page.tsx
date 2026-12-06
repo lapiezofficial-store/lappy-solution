@@ -167,6 +167,8 @@ export default function CheckoutPage() {
   const [pincode, setPincode] = useState(() => customerLocation?.pincode || '822114');
   const [orderNotes, setOrderNotes] = useState('');
   const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
+  const [isGpsBusy, setIsGpsBusy] = useState(false);
+  const [pincodeAreas, setPincodeAreas] = useState<string[]>([]);
   const [distanceCalcSource, setDistanceCalcSource] = useState<string | null>(null);
   const [distanceError, setDistanceError] = useState<string | null>(null);
   const [distanceDurationMin, setDistanceDurationMin] = useState<number | null>(null);
@@ -625,18 +627,57 @@ export default function CheckoutPage() {
           showToast('Special cargo load detected — request a manual delivery quotation below.');
         } else {
           showToast(
-            `${autoFillFromGps ? 'GPS Address Autofetched' : 'Location Tracked'}: ${data.roadDistanceKm} km • ${
+            `${autoFillFromGps ? 'GPS Address Autofetched' : 'Location Updated'}: ${data.roadDistanceKm} km • ${
               data.chargesRupees.finalDeliveryCharge === 0 ? 'FREE' : `₹${data.chargesRupees.finalDeliveryCharge}`
             }`
           );
         }
       }
+      return data;
     } catch {
-      setDistanceError('Network error calculating delivery quote.');
+      if (!silent) {
+        setDistanceError('Network error calculating delivery quote.');
+      }
+      return null;
     } finally {
       setIsCalculatingDistance(false);
+      setIsGpsBusy(false);
     }
   };
+
+  // Automatic Background Pincode -> City & Post-Office Area Autofetch
+  useEffect(() => {
+    if (deliveryType !== 'delivery') return;
+    const cleanPin = pincode.replace(/\D/g, '');
+    if (cleanPin.length !== 6) {
+      setPincodeAreas([]);
+      return;
+    }
+    let active = true;
+    const pinTimer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/delivery/geocode?pincode=${cleanPin}`);
+        const data = await res.json().catch(() => null);
+        if (!active || !res.ok || !data?.success || !data?.pincodeInfo) return;
+        const info = data.pincodeInfo;
+        if (info.city && !skipNextAutoGeocodeRef.current) {
+          setCity(info.city);
+        }
+        if (Array.isArray(info.areas)) {
+          setPincodeAreas(info.areas);
+        }
+        if (info.lat && info.lng && !pinnedCoords && streetAddress.trim().length < 3) {
+          const coords = { lat: Number(info.lat), lng: Number(info.lng) };
+          setTrackedLocationLabel(info.matchedLabel || `${info.city} (${cleanPin})`);
+          calculateRoadDeliveryCharge(coords, true, false, info.matchedLabel);
+        }
+      } catch {}
+    }, 400);
+    return () => {
+      active = false;
+      clearTimeout(pinTimer);
+    };
+  }, [pincode, deliveryType]);
 
   // Free OpenStreetMap Address Suggestions while typing Street Address / Village / Mohalla
   useEffect(() => {
@@ -663,7 +704,7 @@ export default function CheckoutPage() {
     return () => clearTimeout(searchTimer);
   }, [streetAddress, city, isAddressFormOpen, deliveryType]);
 
-  // Auto-track real location & recalculate road distance whenever address details change
+  // Silent Background Auto-Tracking & Road Distance Calculation whenever address details change
   useEffect(() => {
     if (deliveryType !== 'delivery' || cart.length === 0) return;
     if (skipNextAutoGeocodeRef.current) {
@@ -680,12 +721,12 @@ export default function CheckoutPage() {
     const hasLocationInput =
       Boolean(pinnedCoords) ||
       streetAddress.trim().length >= 3 ||
-      pincode.trim().length >= 6;
+      pincode.replace(/\D/g, '').length === 6;
     if (!hasLocationInput) return;
 
     const timer = setTimeout(() => {
       calculateRoadDeliveryCharge(pinnedCoords || undefined, true);
-    }, 700);
+    }, 650);
 
     return () => clearTimeout(timer);
   }, [deliveryType, cartQuoteSignature, streetAddress, landmark, city, pincode]);
@@ -798,10 +839,10 @@ export default function CheckoutPage() {
 
   const handlePinCurrentGpsLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setDistanceError('Your browser does not support GPS location. Please enter your Street Address and tap "Check from Address".');
+      showToast('GPS location unavailable on this browser. Address auto-calculates in background.');
       return;
     }
-    setIsCalculatingDistance(true);
+    setIsGpsBusy(true);
     setDistanceError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -819,21 +860,21 @@ export default function CheckoutPage() {
               calculateRoadDeliveryCharge(coords, false, true);
             },
             () => {
-              setIsCalculatingDistance(false);
-              setDistanceError('GPS signal weak or permission denied. Enter your Street Address below to track via OpenStreetMap.');
+              setIsGpsBusy(false);
+              showToast('Could not fetch live GPS signal. Type your address/pincode — it auto-tracks in background.');
             },
             { enableHighAccuracy: false, timeout: 12000, maximumAge: 120000 }
           );
           return;
         }
-        setIsCalculatingDistance(false);
-        setDistanceError('GPS permission denied. Enter your Street Address and Pincode below to track via OpenStreetMap.');
+        setIsGpsBusy(false);
+        showToast('GPS permission denied. Type your address/pincode — it auto-tracks in background.');
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
 
-  const handleValidateStep1 = (e: React.FormEvent) => {
+  const handleValidateStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !phone.trim()) {
       showToast('Please enter your full name and 10-digit mobile number');
@@ -850,9 +891,8 @@ export default function CheckoutPage() {
         showToast('Please enter your delivery street address and pincode');
         return;
       }
-      if (distanceError && !smartQuote) {
-        showToast(distanceError);
-        return;
+      if (!smartQuote) {
+        await calculateRoadDeliveryCharge(pinnedCoords || undefined, true);
       }
       if (smartQuote?.requiresManualQuotation && smartQuote.status !== 'CONFIRMED') {
         showToast('Manual delivery quotation requires customer confirmation before proceeding to payment.');
@@ -1352,152 +1392,105 @@ export default function CheckoutPage() {
                           )}
                         </div>
 
-                        {/* Smart Product-Based Delivery & Road Distance Card */}
-                        <div className={`p-3.5 rounded-2xl border text-xs space-y-2.5 ${smartQuote?.requiresManualQuotation && smartQuote.status !== 'CONFIRMED'
-                          ? 'bg-amber-50 border-amber-200 text-amber-950'
-                          : smartQuote
-                            ? 'bg-emerald-50/70 border-emerald-200 text-slate-900'
-                            : 'bg-blue-50/70 border-blue-200 text-slate-900'
-                          }`}>
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div className="flex items-start gap-2">
-                              <Navigation className="w-4 h-4 shrink-0 mt-0.5 text-blue-600" />
-                              <div>
-                                <strong className="font-bold block text-slate-900">
-                                  Delivery Charge
-                                </strong>
-                                {(trackedLocationLabel || smartQuote?.resolvedLabel) && (
-                                  <span className="text-[11px] font-bold text-blue-700 block truncate max-w-[260px] sm:max-w-md">
-                                    Tracked: {smartQuote?.resolvedLabel || trackedLocationLabel}
-                                  </span>
-                                )}
-                                <span className="text-[11px] text-slate-600">
-                                  {smartQuote
-                                    ? `Road Distance: ${smartQuote.roadDistanceKm} km${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${smartQuote.selectedVehicle
-                                      ? ` • Vehicle: ${smartQuote.selectedVehicle.name}${smartQuote.selectedVehicle.tripCount > 1 ? ` (${smartQuote.selectedVehicle.tripCount} trips)` : ''}`
-                                      : ''
-                                    } • Fee: ${smartQuote.requiresManualQuotation && smartQuote.status === 'CALCULATED'
-                                      ? 'Manual Quote Required'
-                                      : currentDeliveryFee === 0
-                                        ? 'FREE'
-                                        : `₹${currentDeliveryFee}`
-                                    }`
-                                    : isCalculatingDistance
-                                      ? 'Tracking real location via OpenStreetMap...'
-                                      : 'Pin your live GPS or enter your address to track real distance'}
+                        {/* Subtle Background Delivery Fee Strip (only shows once calculated or if manual quote needed — zero manual check clutter) */}
+                        {smartQuote && (
+                          <div className={`px-3.5 py-2.5 rounded-xl border text-xs space-y-2 ${smartQuote.requiresManualQuotation && smartQuote.status !== 'CONFIRMED'
+                            ? 'bg-amber-50 border-amber-200 text-amber-950'
+                            : 'bg-emerald-50/70 border-emerald-200 text-slate-900'
+                            }`}>
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Navigation className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                                <span className="text-[11.5px] font-bold text-slate-800 truncate">
+                                  {smartQuote.requiresManualQuotation && smartQuote.status === 'CALCULATED'
+                                    ? 'Manual Delivery Quote Required'
+                                    : `Delivery: ${currentDeliveryFee === 0 ? 'FREE' : `₹${currentDeliveryFee}`} (${smartQuote.roadDistanceKm} km${smartQuote.selectedVehicle ? ` • ${smartQuote.selectedVehicle.name}` : ''})`}
                                 </span>
                               </div>
+                              {(trackedLocationLabel || smartQuote?.resolvedLabel) && (
+                                <span className="text-[10.5px] font-semibold text-emerald-700 truncate max-w-[200px]">
+                                  {smartQuote?.resolvedLabel || trackedLocationLabel}
+                                </span>
+                              )}
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={handlePinCurrentGpsLocation}
-                                disabled={isCalculatingDistance}
-                                className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-2xs cursor-pointer disabled:opacity-50"
-                              >
-                                {isCalculatingDistance ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <MapPin className="w-3.5 h-3.5" />
-                                )}
-                                <span>Pin Live GPS</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setPinnedCoords(null);
-                                  calculateRoadDeliveryCharge(undefined, false);
-                                }}
-                                disabled={isCalculatingDistance}
-                                className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                              >
-                                <span>Check from Address</span>
-                              </button>
-                            </div>
-                          </div>
-
-                          {smartQuote?.requiresManualQuotation && (
-                            <div className="p-3 rounded-xl bg-white border border-amber-300 space-y-2">
-                              <p className="font-bold text-amber-900">
-                                {smartQuote.manualQuotationReason || 'Custom delivery quotation needed for this order.'}
-                              </p>
-                              {smartQuote.status === 'CALCULATED' && (
-                                <button
-                                  type="button"
-                                  disabled={quoteActionBusy}
-                                  onClick={handleRequestManualQuote}
-                                  className="px-3.5 py-2 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs cursor-pointer"
-                                >
-                                  {quoteActionBusy ? 'Submitting...' : 'Request Manual Delivery Quotation'}
-                                </button>
-                              )}
-                              {smartQuote.status === 'MANUAL_REQUESTED' && (
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                  <span className="text-amber-800 font-semibold">
-                                    Quote #{smartQuote.quoteNumber} submitted! Waiting for Showroom Admin quote.
-                                  </span>
-                                  <button
-                                    type="button"
-                                    disabled={quoteActionBusy}
-                                    onClick={handleRefreshQuoteStatus}
-                                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
-                                  >
-                                    Check Quote Status
-                                  </button>
-                                </div>
-                              )}
-                              {smartQuote.status === 'MANUAL_QUOTED' && (
-                                <div className="space-y-2">
-                                  <p className="font-bold text-emerald-800">
-                                    Showroom Quoted Delivery Fee: ₹{currentDeliveryFee.toLocaleString('en-IN')}
-                                    {smartQuote.adminNotes ? ` (${smartQuote.adminNotes})` : ''}
-                                  </p>
-                                  <button
-                                    type="button"
-                                    disabled={quoteActionBusy}
-                                    onClick={handleConfirmManualQuote}
-                                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
-                                  >
-                                    Confirm Quoted Delivery Amount (₹{currentDeliveryFee})
-                                  </button>
-                                </div>
-                              )}
-                              {smartQuote.status === 'CONFIRMED' && (
-                                <p className="font-bold text-emerald-700 flex items-center gap-1.5">
-                                  <CheckCircle2 className="w-4 h-4" />
-                                  <span>Quoted delivery fee (₹{currentDeliveryFee}) confirmed!</span>
+                            {smartQuote?.requiresManualQuotation && (
+                              <div className="p-3 rounded-xl bg-white border border-amber-300 space-y-2">
+                                <p className="font-bold text-amber-900">
+                                  {smartQuote.manualQuotationReason || 'Custom delivery quotation needed for this order.'}
                                 </p>
-                              )}
-                            </div>
-                          )}
-
-                          {distanceError && (
-                            <div className="text-[11px] font-semibold text-rose-700 bg-white/90 border border-rose-200 px-3 py-2 rounded-xl flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                                <span>{distanceError}</span>
+                                {smartQuote.status === 'CALCULATED' && (
+                                  <button
+                                    type="button"
+                                    disabled={quoteActionBusy}
+                                    onClick={handleRequestManualQuote}
+                                    className="px-3.5 py-2 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs cursor-pointer"
+                                  >
+                                    {quoteActionBusy ? 'Submitting...' : 'Request Manual Delivery Quotation'}
+                                  </button>
+                                )}
+                                {smartQuote.status === 'MANUAL_REQUESTED' && (
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <span className="text-amber-800 font-semibold">
+                                      Quote #{smartQuote.quoteNumber} submitted! Waiting for Showroom Admin quote.
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={quoteActionBusy}
+                                      onClick={handleRefreshQuoteStatus}
+                                      className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold cursor-pointer"
+                                    >
+                                      Check Quote Status
+                                    </button>
+                                  </div>
+                                )}
+                                {smartQuote.status === 'MANUAL_QUOTED' && (
+                                  <div className="space-y-2">
+                                    <p className="font-bold text-emerald-800">
+                                      Showroom Quoted Delivery Fee: ₹{currentDeliveryFee.toLocaleString('en-IN')}
+                                      {smartQuote.adminNotes ? ` (${smartQuote.adminNotes})` : ''}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      disabled={quoteActionBusy}
+                                      onClick={handleConfirmManualQuote}
+                                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold cursor-pointer"
+                                    >
+                                      Confirm Quoted Delivery Amount (₹{currentDeliveryFee})
+                                    </button>
+                                  </div>
+                                )}
+                                {smartQuote.status === 'CONFIRMED' && (
+                                  <p className="font-bold text-emerald-700 flex items-center gap-1.5">
+                                    <CheckCircle2 className="w-4 h-4" />
+                                    <span>Quoted delivery fee (₹{currentDeliveryFee}) confirmed!</span>
+                                  </p>
+                                )}
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => calculateRoadDeliveryCharge()}
-                                disabled={isCalculatingDistance}
-                                className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold shrink-0 cursor-pointer"
-                              >
-                                Retry
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                            )}
+                          </div>
+                        )}
 
                         {(isAddressFormOpen || savedAddresses.length === 0) && (
                           <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200 space-y-3">
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                               <span className="text-xs font-extrabold text-slate-900">
                                 {editingAddressId ? 'Edit Delivery Address' : 'Enter Delivery Address'}
                               </span>
                               <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={handlePinCurrentGpsLocation}
+                                  disabled={isGpsBusy}
+                                  className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-[10.5px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                >
+                                  {isGpsBusy ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <MapPin className="w-3 h-3" />
+                                  )}
+                                  <span>{isGpsBusy ? 'Detecting...' : 'Use GPS'}</span>
+                                </button>
                                 {(['Home', 'Work', 'Other'] as const).map((lbl) => (
                                   <button
                                     key={lbl}

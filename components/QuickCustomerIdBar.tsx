@@ -147,6 +147,27 @@ export function QuickAccountModal({
     setError('');
   }, [isOpen]);
 
+  // Background auto-fetch City when 6-digit Pincode is entered
+  useEffect(() => {
+    if (!isOpen) return;
+    const cleanPin = pincode.replace(/\D/g, '');
+    if (cleanPin.length !== 6) return;
+    let active = true;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/delivery/geocode?pincode=${cleanPin}`);
+        const data = await res.json().catch(() => null);
+        if (active && res.ok && data?.success && data?.pincodeInfo?.city) {
+          setCity(data.pincodeInfo.city);
+        }
+      } catch {}
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [pincode, isOpen]);
+
   if (!isOpen) return null;
 
   const activateProfile = (prof: SavedCustomerProfile) => {

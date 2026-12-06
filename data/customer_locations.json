@@ -1,5 +1,17 @@
 [
   {
+    "id": "loc_1796555181880_5qqhh",
+    "area": "garhwa",
+    "city": "Garhwa",
+    "pincode": "822124",
+    "distanceKm": 3.7,
+    "distanceSlab": "3.7 km Road Distance",
+    "deliveryFee": 16,
+    "ip": "::1",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "timestamp": "2026-12-06T11:06:21.880Z"
+  },
+  {
     "id": "loc_1796554986331_yozrh",
     "area": "garhwa",
     "city": "Garhwa",
