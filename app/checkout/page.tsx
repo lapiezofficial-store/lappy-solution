@@ -1287,8 +1287,43 @@ export default function CheckoutPage() {
                         </span>
                       </div>
 
+                      {/* Open UPI App CTA */}
+                      <a
+                        href={upiPaymentUri}
+                        target="_top"
+                        className="w-full mt-3 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/25 transition-all cursor-pointer text-center"
+                      >
+                        <Smartphone className="w-4 h-4 shrink-0" />
+                        <span>Open UPI App to Pay (₹{formattedUpiAmount})</span>
+                      </a>
+
+                      {/* Direct App Shortcuts (Mobile) */}
+                      <div className="grid grid-cols-3 gap-1.5 w-full mt-2">
+                        <a
+                          href={`phonepe://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&cu=INR`}
+                          target="_top"
+                          className="py-2 px-2 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 font-bold text-[11px] text-center transition-colors"
+                        >
+                          PhonePe
+                        </a>
+                        <a
+                          href={`tez://upi/pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&cu=INR`}
+                          target="_top"
+                          className="py-2 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold text-[11px] text-center transition-colors"
+                        >
+                          Google Pay
+                        </a>
+                        <a
+                          href={`paytmmp://pay?pa=${upiId}&pn=${encodeURIComponent(upiName)}&cu=INR`}
+                          target="_top"
+                          className="py-2 px-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-[11px] text-center transition-colors"
+                        >
+                          Paytm
+                        </a>
+                      </div>
+
                       {/* Save QR for Mobile Gallery Scan + Copy UPI ID */}
-                      <div className="grid grid-cols-2 gap-2 w-full mt-3">
+                      <div className="grid grid-cols-2 gap-2 w-full mt-2">
                         <button
                           type="button"
                           onClick={handleDownloadQrPng}
