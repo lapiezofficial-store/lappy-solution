@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ShieldCheck, Truck, Store, Check, ArrowLeft,
-  ArrowRight, QrCode, Smartphone,
+  ArrowRight, Smartphone,
   Copy, CheckCircle2, AlertCircle, Tag, Sparkles,
-  MapPin, Navigation, Loader2, Download, Clock, RotateCcw
+  MapPin, Navigation, Loader2, Clock, RotateCcw
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
@@ -15,8 +15,6 @@ import { subscribeToCmsUpdates } from '../../lib/adminApi';
 import {
   resolveUpiMerchant,
   buildUpiAppLinks,
-  generateQrDataUrl,
-  generateQrSvgDataUrl,
 } from '../../lib/upiPayment';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
@@ -108,13 +106,12 @@ export default function CheckoutPage() {
   const [businessName, setBusinessName] = useState('');
   const [poNumber, setPoNumber] = useState('');
 
-  // Fresh UPI QR Payment + 5-Minute Security Timer State
+  // Fresh UPI ID Payment + 5-Minute Security Timer State
   const [utrNumber, setUtrNumber] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingOrder = React.useRef(false);
-  const qrContainerRef = React.useRef<HTMLDivElement | null>(null);
   const [tempOrderId, setTempOrderId] = useState('');
   const [inputCouponCode, setInputCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
@@ -154,7 +151,7 @@ export default function CheckoutPage() {
     setPaymentTimerSeconds(300);
     setIsTimerExpired(false);
     setUtrNumber('');
-    showToast('UPI QR refreshed. The 5-minute timer has restarted.');
+    showToast('Payment session refreshed. The 5-minute timer has restarted.');
   };
 
   const formatTimer = (seconds: number) => {
@@ -174,22 +171,12 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const finalTotal = Math.max(0, subtotal - (couponDiscount || 0) + currentDeliveryFee);
 
-  const { upiId, upiName, upiUri } = resolveUpiMerchant(
+  const { upiId, upiName } = resolveUpiMerchant(
     paymentSettings?.upiId,
     paymentSettings?.upiName,
     finalTotal,
     tempOrderId ? `Order ${tempOrderId}` : 'Lapiez Order'
   );
-  const instantSvgQr = generateQrSvgDataUrl(upiUri, 260);
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  useEffect(() => {
-    let active = true;
-    generateQrDataUrl(upiUri, 260)
-      .then((url) => { if (active) setQrDataUrl(url); })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [upiUri]);
-  const qrImageSrc = qrDataUrl || instantSvgQr;
   const upiLinks = buildUpiAppLinks(
     upiId,
     upiName,
@@ -203,40 +190,6 @@ export default function CheckoutPage() {
     setCopiedAmount(true);
     showToast(`Amount ₹${formattedUpiAmount} copied!`);
     setTimeout(() => setCopiedAmount(false), 2000);
-  };
-
-  const handleDownloadQrPng = () => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 400;
-      canvas.height = 470;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 20px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(upiName, canvas.width / 2, 42);
-        ctx.drawImage(img, 50, 62, 300, 300);
-        ctx.fillStyle = '#334155';
-        ctx.font = 'bold 16px monospace';
-        ctx.fillText(upiId, canvas.width / 2, 396);
-        ctx.fillStyle = '#1d4ed8';
-        ctx.font = 'bold 16px sans-serif';
-        ctx.fillText(`Pay ₹${formattedUpiAmount} • Ref ${tempOrderId}`, canvas.width / 2, 430);
-        const pngUrl = canvas.toDataURL('image/png');
-        const link = document.createElement('a');
-        link.href = pngUrl;
-        link.download = `lapiez-upi-qr-${tempOrderId}.png`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        showToast('UPI QR image saved! Scan it from your UPI app gallery.');
-      }
-    };
-    img.src = qrImageSrc;
   };
 
   const handleApplyCouponCode = (e?: React.FormEvent, codeToApply?: string) => {
@@ -585,14 +538,14 @@ export default function CheckoutPage() {
   const handleFinalOrderSubmit = async () => {
     if (submittingOrder.current) return;
     if (isTimerExpired) {
-      showToast('UPI payment session timed out. Please tap "Regenerate QR & Restart Timer" to proceed.');
+      showToast('UPI payment session timed out. Please tap "Refresh Session & Restart Timer" to proceed.');
       return;
     }
     const isPickup = deliveryType === 'pickup';
     const effectiveUtr = utrNumber.trim();
 
     if (!effectiveUtr || !/^[A-Za-z0-9-]{6,40}$/.test(effectiveUtr)) {
-      showToast('Please enter your 12-digit UPI Transaction Reference (UTR) after scanning & paying.');
+      showToast('Please enter your 12-digit UPI Transaction Reference (UTR) after completing payment.');
       const el = document.getElementById('delivery-upi-utr');
       if (el) el.focus();
       return;
@@ -1272,7 +1225,7 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* STEP 3: FRESH STANDARD UPI QR CODE PAYMENT */}
+              {/* STEP 3: UPI ID PAYMENT ONLY */}
               {step === 3 && (
                 <div className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
 
@@ -1280,14 +1233,14 @@ export default function CheckoutPage() {
                     <div>
                       <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                         <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
-                        <span>Scan &amp; Pay via UPI QR</span>
+                        <span>Pay via Official UPI ID</span>
                       </h3>
                       <p className="text-xs text-slate-500 mt-1">
                         Works smoothly with PhonePe, Google Pay, Paytm, BHIM &amp; all banking UPI apps.
                       </p>
                     </div>
                     <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">
-                      Verified Merchant UPI QR
+                      Verified Merchant UPI ID
                     </span>
                   </div>
 
@@ -1297,10 +1250,10 @@ export default function CheckoutPage() {
                         Pay ₹{formattedUpiAmount}
                       </span>
                       <h4 className="text-lg sm:text-xl font-black text-slate-900">
-                        Scan Official Showroom UPI QR
+                        Pay to Official Showroom UPI ID
                       </h4>
                       <p className="text-xs text-slate-600">
-                        Scan the QR code below or tap Open UPI App — exact bill amount <strong className="text-slate-900">₹{formattedUpiAmount}</strong> will auto-fill automatically.
+                        Copy the UPI ID below or tap Open UPI App — exact bill amount <strong className="text-slate-900">₹{formattedUpiAmount}</strong> will auto-fill.
                       </p>
                     </div>
 
@@ -1351,22 +1304,22 @@ export default function CheckoutPage() {
 
                       <p className="text-[11px] opacity-85 leading-relaxed">
                         {isTimerExpired
-                          ? 'This 5-minute payment window has expired for security. Please tap Regenerate QR below to restart.'
+                          ? 'This 5-minute payment window has expired for security. Please tap Refresh Session below to restart.'
                           : 'Complete your UPI payment within 5 minutes and enter your UTR number below.'}
                       </p>
                     </div>
 
-                    {/* Live Generated UPI QR Card (from lappy.solution@ybl) */}
-                    <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-white border border-slate-200 shadow-md max-w-sm mx-auto text-center">
+                    {/* Official UPI ID Payment Card (No QR Code) */}
+                    <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-white border border-slate-200 shadow-md max-w-md mx-auto text-center">
                       {isTimerExpired ? (
                         <div className="py-4 space-y-4 w-full">
                           <div className="w-16 h-16 rounded-2xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 mx-auto">
                             <AlertCircle className="w-8 h-8" />
                           </div>
                           <div className="space-y-1">
-                            <h5 className="text-sm font-black text-slate-900">QR Code Expired</h5>
-                            <p className="text-xs text-slate-500 max-w-[240px] mx-auto">
-                              The 5-minute payment window has ended. Regenerate QR to restart payment safely.
+                            <h5 className="text-sm font-black text-slate-900">Payment Session Expired</h5>
+                            <p className="text-xs text-slate-500 max-w-[260px] mx-auto">
+                              The 5-minute payment window has ended. Restart timer to proceed safely.
                             </p>
                           </div>
                           <button
@@ -1375,7 +1328,7 @@ export default function CheckoutPage() {
                             className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-95"
                           >
                             <RotateCcw className="w-4 h-4" />
-                            <span>Regenerate QR &amp; Restart Timer (5:00)</span>
+                            <span>Refresh Session &amp; Restart Timer (5:00)</span>
                           </button>
                         </div>
                       ) : (
@@ -1385,15 +1338,24 @@ export default function CheckoutPage() {
                             <span>{upiName}</span>
                           </div>
 
-                          <div
-                            ref={qrContainerRef}
-                            className="p-2 bg-white border-2 border-slate-900 rounded-2xl shadow-xs"
-                          >
-                            <img
-                              src={qrImageSrc}
-                              alt="Official Showroom UPI QR Code"
-                              className="w-52 h-52 object-contain rounded-xl bg-white"
-                            />
+                          {/* Official UPI ID Box */}
+                          <div className="w-full p-4 rounded-2xl bg-slate-50 border-2 border-slate-900 flex items-center justify-between gap-3 text-left">
+                            <div className="min-w-0">
+                              <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
+                                Official Showroom UPI ID
+                              </span>
+                              <strong className="text-base sm:text-lg font-black text-slate-900 font-mono select-all break-all">
+                                {upiId}
+                              </strong>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={handleCopyUpi}
+                              className="shrink-0 py-2 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                            >
+                              {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                              <span>{copiedUpi ? 'Copied!' : 'Copy UPI ID'}</span>
+                            </button>
                           </div>
 
                           <div className="mt-3 w-full space-y-2">
@@ -1453,44 +1415,8 @@ export default function CheckoutPage() {
                               Paytm
                             </a>
                           </div>
-
-                          {/* Save QR for Mobile Gallery Scan + Copy UPI ID */}
-                          <div className="grid grid-cols-2 gap-2 w-full mt-2">
-                            <button
-                              type="button"
-                              onClick={handleDownloadQrPng}
-                              className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Save QR</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleCopyUpi}
-                              className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
-                            >
-                              {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                              <span>{copiedUpi ? 'Copied!' : 'Copy UPI ID'}</span>
-                            </button>
-                          </div>
                         </>
                       )}
-                    </div>
-
-                    {/* Official UPI ID Strip */}
-                    <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs max-w-md mx-auto">
-                      <div>
-                        <span className="text-[10px] text-slate-400 block font-semibold uppercase">Official Showroom UPI ID</span>
-                        <strong className="text-slate-900 font-mono text-sm select-all">{upiId}</strong>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCopyUpi}
-                        className="py-1.5 px-3 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
-                      >
-                        {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedUpi ? 'Copied' : 'Copy ID'}</span>
-                      </button>
                     </div>
 
                     {/* Verification Step: Enter UTR / Transaction Ref */}
