@@ -3,7 +3,7 @@
   "pricingModel": "base_per_km",
   "basePerKmConfig": {
     "baseKm": 2,
-    "baseCharge": 20,
+    "baseCharge": 2,
     "perKmRate": 8,
     "maxRadiusKm": 12,
     "highOrderMinAmount": 500,

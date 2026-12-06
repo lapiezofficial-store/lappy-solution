@@ -14,6 +14,7 @@ import { useStore } from '../../../context/StoreContext';
 import { ProductCard } from '../../../components/ProductCard';
 import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { SoldByStoreBadge } from '../../../components/StoreSelectorDrawer';
+import { QuickAccountModal, clearCheckoutPaymentDraftState } from '../../../components/QuickCustomerIdBar';
 
 export default function ProductDetailPage() {
   const params = useParams();
@@ -26,9 +27,10 @@ export default function ProductDetailPage() {
     productId = String(rawId || '').trim();
   }
 
-  const { products, addToCart, toggleWishlist, wishlistIds, showToast, siteSettings, stores } = useStore();
+  const { products, addToCart, toggleWishlist, wishlistIds, showToast, siteSettings, stores, customer, isCustomerLoading } = useStore();
 
   const [dbProduct, setDbProduct] = useState<Product | null>(null);
+  const [isQuickAccountOpen, setIsQuickAccountOpen] = useState(false);
   const [isFetchingDirect, setIsFetchingDirect] = useState(false);
   const attemptedFetchRef = React.useRef<string | null>(null);
 
@@ -269,6 +271,11 @@ export default function ProductDetailPage() {
   const handleBuyNow = () => {
     if (isOutOfStock) {
       showToast('This product is currently out of stock.');
+      return;
+    }
+    clearCheckoutPaymentDraftState();
+    if (!isCustomerLoading && !customer) {
+      setIsQuickAccountOpen(true);
       return;
     }
     addToCart(product, quantity);
@@ -820,6 +827,16 @@ export default function ProductDetailPage() {
           )}
         </div>
       </div>
+
+      <QuickAccountModal
+        isOpen={isQuickAccountOpen}
+        onClose={() => setIsQuickAccountOpen(false)}
+        onComplete={() => {
+          addToCart(product, quantity);
+          router.push('/cart');
+        }}
+        title="Create Account to Buy Now"
+      />
     </div>
   );
 }

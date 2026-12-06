@@ -3,34 +3,37 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { 
-  Trash2, ShoppingBag, ArrowRight, ShieldCheck, 
+import {
+  Trash2, ShoppingBag, ArrowRight, ShieldCheck,
   Truck, ArrowLeft, Tag, Check, Store, Lock
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
+import { QuickCustomerIdBar, QuickAccountModal, clearCheckoutPaymentDraftState } from '../../components/QuickCustomerIdBar';
 
 export default function CartPage() {
   const router = useRouter();
-  const { 
-    cart, 
-    updateQuantity, 
-    removeFromCart, 
-    coupons, 
-    appliedCoupon, 
-    couponDiscount, 
-    applyCoupon, 
+  const {
+    cart,
+    updateQuantity,
+    removeFromCart,
+    coupons,
+    appliedCoupon,
+    couponDiscount,
+    applyCoupon,
     removeCoupon,
     customer,
+    isCustomerLoading,
     deliveryFee
   } = useStore();
 
   const [couponCode, setCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
+  const [isQuickAccountOpen, setIsQuickAccountOpen] = useState(false);
 
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const totalMrp = cart.reduce((sum, item) => sum + ((item.product.mrp || item.product.price) * item.quantity), 0);
   const totalSavings = totalMrp > subtotal ? totalMrp - subtotal : 0;
-  
+
   const currentDeliveryFee = typeof deliveryFee === 'number' ? deliveryFee : 0;
   const finalTotal = Math.max(0, subtotal - couponDiscount + currentDeliveryFee);
 
@@ -74,7 +77,7 @@ export default function CartPage() {
       </div>
 
       <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-10">
-        
+
         {/* Desktop Page Title */}
         <div className="hidden lg:flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-3 border-b border-gray-200">
           <div>
@@ -120,10 +123,13 @@ export default function CartPage() {
         ) : (
           /* Active Cart Grid (Items on Left, Summary on Right) */
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-            
+
             {/* Left Column: Items List (8 Cols) */}
             <div className="lg:col-span-8 space-y-3.5">
-              
+
+              {/* Customer Active ID Bar with 1-Tap Switch / Create ID */}
+              <QuickCustomerIdBar />
+
               {/* Delivery Info */}
               <div className="rounded-2xl bg-white border border-slate-200 p-4 flex items-center gap-3 text-xs">
                 <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center flex-shrink-0">
@@ -143,7 +149,7 @@ export default function CartPage() {
               <div className="rounded-xl bg-white border border-[#E5E7EB] shadow-xs overflow-hidden divide-y divide-gray-100">
                 {cart.map((item) => (
                   <div key={item.product.id} className="p-3.5 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
-                    
+
                     {/* Thumbnail & Title */}
                     <div className="flex items-center gap-3.5 min-w-0 flex-1">
                       <Link href={`/product/${item.product.id}`} className="flex-shrink-0">
@@ -171,7 +177,7 @@ export default function CartPage() {
 
                     {/* Quantity & Item Total Controls */}
                     <div className="flex items-center justify-between sm:justify-end gap-5 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-gray-100">
-                      
+
                       {/* Quantity Stepper */}
                       <div className="flex items-center border border-gray-200 rounded-lg bg-gray-50 p-0.5">
                         <button
@@ -220,7 +226,7 @@ export default function CartPage() {
 
             {/* Right Column: Order Summary (4 Cols Sticky) */}
             <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-              
+
               <div className="rounded-xl bg-white border border-[#E5E7EB] p-5 shadow-xs space-y-4">
                 <h3 className="text-base font-bold text-gray-900 pb-2.5 border-b border-gray-100">
                   Order Summary
@@ -351,7 +357,14 @@ export default function CartPage() {
             </div>
             <button
               type="button"
-              onClick={() => router.push('/checkout')}
+              onClick={() => {
+                clearCheckoutPaymentDraftState();
+                if (!isCustomerLoading && !customer) {
+                  setIsQuickAccountOpen(true);
+                  return;
+                }
+                router.push('/checkout');
+              }}
               className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
             >
               <span>Continue</span>
@@ -360,6 +373,13 @@ export default function CartPage() {
           </div>
         </div>
       )}
+
+      <QuickAccountModal
+        isOpen={isQuickAccountOpen}
+        onClose={() => setIsQuickAccountOpen(false)}
+        onComplete={() => router.push('/checkout')}
+        title="Create Account to Continue Checkout"
+      />
     </div>
   );
 }

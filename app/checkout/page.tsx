@@ -14,6 +14,12 @@ import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
 import { subscribeToCmsUpdates } from '../../lib/adminApi';
 import { resolveUpiMerchant } from '../../lib/upiPayment';
+import {
+  QuickCustomerIdBar,
+  SavedCustomerProfile,
+  isUtrPreviouslyUsed,
+  markUtrAsUsed,
+} from '../../components/QuickCustomerIdBar';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function CheckoutPage() {
@@ -307,7 +313,11 @@ export default function CheckoutPage() {
     }
   }, [paymentMethodsConfig, paymentSettings, paymentMethod]);
 
-  // Restore saved addresses & persisted checkout draft (preserves state when switching to UPI app)
+  // Restore saved addresses & persisted checkout draft (preserves state when switching to UPI app, never reuses old UTRs across orders)
+  const checkoutCartSig = cart
+    .map((c) => `${c.product.id}:${c.variantId || ''}:${c.quantity}`)
+    .join('|');
+
   useEffect(() => {
     let parsedAddresses: SavedCheckoutAddress[] = [];
     try {
@@ -328,7 +338,15 @@ export default function CheckoutPage() {
         const draft = JSON.parse(rawDraft);
         if (draft && typeof draft === 'object') {
           restoredDraft = true;
-          if (draft.step === 1 || draft.step === 2 || draft.step === 3) setStep(draft.step);
+          const sameActiveCart =
+            typeof draft.cartSignature === 'string' &&
+            draft.cartSignature.length > 0 &&
+            draft.cartSignature === checkoutCartSig;
+          if (sameActiveCart && (draft.step === 1 || draft.step === 2 || draft.step === 3)) {
+            setStep(draft.step);
+          } else {
+            setStep(1);
+          }
           if (typeof draft.customerName === 'string' && draft.customerName) setCustomerName(draft.customerName);
           if (typeof draft.phone === 'string' && draft.phone) setPhone(draft.phone);
           if (typeof draft.email === 'string') setEmail(draft.email);
@@ -349,12 +367,22 @@ export default function CheckoutPage() {
           if (typeof draft.gstin === 'string') setGstin(draft.gstin);
           if (typeof draft.businessName === 'string') setBusinessName(draft.businessName);
           if (typeof draft.poNumber === 'string') setPoNumber(draft.poNumber);
-          if (typeof draft.utrNumber === 'string') setUtrNumber(draft.utrNumber);
+          if (
+            sameActiveCart &&
+            draft.step === 3 &&
+            typeof draft.utrNumber === 'string' &&
+            draft.utrNumber &&
+            !isUtrPreviouslyUsed(draft.utrNumber)
+          ) {
+            setUtrNumber(draft.utrNumber);
+          } else {
+            setUtrNumber('');
+          }
           if (typeof draft.selectedAddressId === 'string') {
             setSelectedAddressId(draft.selectedAddressId);
             setIsAddressFormOpen(false);
           }
-          if (typeof draft.tempOrderId === 'string' && draft.tempOrderId) {
+          if (sameActiveCart && typeof draft.tempOrderId === 'string' && draft.tempOrderId) {
             setTempOrderId(draft.tempOrderId);
           } else {
             const randomDigits = Math.floor(10000 + Math.random() * 90000);
@@ -383,13 +411,14 @@ export default function CheckoutPage() {
     hasRestoredDraftRef.current = true;
   }, []);
 
-  // Auto-persist checkout draft so switching to PhonePe/GPay/Paytm & back never wipes form or UTR
+  // Auto-persist checkout draft so switching to PhonePe/GPay/Paytm & back never wipes form or active Step 3 UTR
   useEffect(() => {
     if (!hasRestoredDraftRef.current) return;
     const saveDraft = () => {
       try {
         const payload = JSON.stringify({
           step,
+          cartSignature: checkoutCartSig,
           customerName,
           phone,
           email,
@@ -406,7 +435,7 @@ export default function CheckoutPage() {
           gstin,
           businessName,
           poNumber,
-          utrNumber,
+          utrNumber: step === 3 ? utrNumber : '',
           tempOrderId,
           selectedAddressId,
           updatedAt: Date.now(),
@@ -426,7 +455,7 @@ export default function CheckoutPage() {
       window.removeEventListener('pagehide', saveDraft);
     };
   }, [
-    step, customerName, phone, email, deliveryType, paymentMethod, pickupPaymentMode, selectedBank,
+    step, checkoutCartSig, customerName, phone, email, deliveryType, paymentMethod, pickupPaymentMode, selectedBank,
     streetAddress, landmark, city, pincode, orderNotes, needGst, gstin, businessName,
     poNumber, utrNumber, tempOrderId, selectedAddressId,
   ]);
@@ -952,6 +981,18 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (isOnlineUpiFlow && isUtrPreviouslyUsed(effectiveUtr)) {
+      showToast('This UTR number was already used for a previous order. Please enter your new payment UTR.');
+      setUtrNumber('');
+      const targetId = paymentMethod === 'store_pickup' ? 'pickup-upi-utr' : 'delivery-upi-utr';
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.focus();
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
+      }
+      return;
+    }
+
     submittingOrder.current = true;
     setIsSubmitting(true);
 
@@ -1032,6 +1073,11 @@ export default function CheckoutPage() {
 
     try {
       const createdInvoice = await placeOrder(newOrder);
+      if (isOnlineUpiFlow && effectiveUtr) {
+        markUtrAsUsed(effectiveUtr);
+      }
+      hasRestoredDraftRef.current = false;
+      setUtrNumber('');
       try {
         localStorage.removeItem('ls_checkout_draft');
         sessionStorage.removeItem('ls_checkout_draft');
@@ -1039,7 +1085,15 @@ export default function CheckoutPage() {
       const confirmedOrderId = createdInvoice?.orderId || tempOrderId;
       router.push(`/order-success/${encodeURIComponent(confirmedOrderId)}`);
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Unable to place the order. Please try again.');
+      const errMsg = error instanceof Error ? error.message : 'Unable to place the order. Please try again.';
+      if (/already been submitted/i.test(errMsg) && isOnlineUpiFlow && effectiveUtr) {
+        markUtrAsUsed(effectiveUtr);
+        setUtrNumber('');
+        const targetId = paymentMethod === 'store_pickup' ? 'pickup-upi-utr' : 'delivery-upi-utr';
+        const el = document.getElementById(targetId);
+        if (el) el.focus();
+      }
+      showToast(errMsg);
       submittingOrder.current = false;
       setIsSubmitting(false);
     }
@@ -1143,117 +1197,32 @@ export default function CheckoutPage() {
 
             <>
 
-              {/* Customer Account Bar: Active Profile / Create New ID / Google Sign-In */}
-              {!isCustomerLoading && (
-                <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-2xs space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-black text-sm shrink-0 ${customer ? 'bg-emerald-600 text-white' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
-                        {customer
-                          ? (customer.user_metadata?.full_name || customer.user_metadata?.name || customer.email || 'U')[0].toUpperCase()
-                          : <User className="w-4 h-4" />
-                        }
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-slate-900 truncate">
-                            {customerName || customer?.user_metadata?.full_name || customer?.user_metadata?.name || 'Guest Customer'}
-                          </span>
-                          {customer && (
-                            <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              Active ID
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 truncate">
-                          {phone ? `Mobile: ${phone}` : 'Enter details below'}{' '}
-                          {email && !email.includes('@customer.lapiez.com') ? `• ${email}` : ''}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={() => setIsCreatingNewId((prev) => !prev)}
-                        className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span>{isCreatingNewId ? 'Close' : 'Create New ID'}</span>
-                      </button>
-
-                      {customer ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            signOutCustomer();
-                            setIsCreatingNewId(true);
-                          }}
-                          className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-rose-50 text-slate-700 hover:text-rose-700 text-xs font-bold cursor-pointer transition-colors"
-                        >
-                          Switch ID
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => signInWithGoogle('/checkout')}
-                          className="px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs rounded-xl border border-slate-300 shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <svg className="w-3.5 h-3.5 flex-shrink-0" viewBox="0 0 24 24">
-                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                          </svg>
-                          <span>Google Login</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Inline Create New Customer ID Form */}
-                  {isCreatingNewId && (
-                    <form onSubmit={handleFastCustomerSignIn} className="pt-3 border-t border-slate-100 space-y-3">
-                      <div className="text-xs font-bold text-slate-800">Create New Customer ID</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <input
-                          type="text"
-                          required
-                          placeholder="Full Name *"
-                          value={fastSignInName}
-                          onChange={(e) => setFastSignInName(e.target.value)}
-                          className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
-                        />
-                        <input
-                          type="tel"
-                          required
-                          placeholder="10-Digit Mobile *"
-                          value={fastSignInPhone}
-                          onChange={(e) => setFastSignInPhone(e.target.value)}
-                          className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
-                        />
-                        <input
-                          type="email"
-                          placeholder="Email (Optional)"
-                          value={fastSignInEmail}
-                          onChange={(e) => setFastSignInEmail(e.target.value)}
-                          className="h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white"
-                        />
-                      </div>
-                      {fastSignInError && (
-                        <p className="text-[11px] font-semibold text-rose-600">{fastSignInError}</p>
-                      )}
-                      <button
-                        type="submit"
-                        className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs cursor-pointer"
-                      >
-                        Create &amp; Use This ID
-                      </button>
-                    </form>
-                  )}
-                </div>
-              )}
+              {/* Active Customer ID Bar (Auto-opens short Create Account modal if missing, allows 1-tap Change ID) */}
+              <QuickCustomerIdBar
+                autoPromptIfMissing={true}
+                onProfileApplied={(prof: SavedCustomerProfile) => {
+                  setCustomerName(prof.name);
+                  setPhone(prof.phone);
+                  setStreetAddress(prof.address);
+                  setCity(prof.city || 'Garhwa');
+                  setPincode(prof.pincode || '822114');
+                  setPinnedCoords(null);
+                  setTrackedLocationLabel('');
+                  setUtrNumber('');
+                  setStep(1);
+                  setIsAddressFormOpen(false);
+                  try {
+                    const rawAddr = localStorage.getItem('ls_checkout_addresses');
+                    if (rawAddr) {
+                      const parsed = JSON.parse(rawAddr);
+                      if (Array.isArray(parsed)) {
+                        setSavedAddresses(parsed);
+                        if (parsed[0]?.id) setSelectedAddressId(parsed[0].id);
+                      }
+                    }
+                  } catch { }
+                }}
+              />
 
               {/* STEP 1: Customer & Delivery Address Form */}
               {step === 1 && (

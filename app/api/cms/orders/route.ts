@@ -1,5 +1,5 @@
 import { after, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { INITIAL_COUPONS, Coupon, calculateCouponDiscount } from '@/data/coupons';
@@ -261,9 +261,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Please enter a valid 10-digit Indian mobile number.' }, { status: 400 });
     }
 
-    if (!address || address.length < 5 || address.length > 300) {
+    if (!address || address.length < 5) {
       return NextResponse.json({ error: 'Please enter a valid delivery or showroom pickup address.' }, { status: 400 });
     }
+    const safeInputAddress = address.slice(0, 295);
 
     if (requestedItems.length === 0 || requestedItems.length > 25) {
       return NextResponse.json({ error: 'Order must contain between 1 and 25 items.' }, { status: 400 });
@@ -416,9 +417,9 @@ export async function POST(request: Request) {
     }
 
     const pickupHandedBy = typeof body.pickupHandedBy === 'string' ? body.pickupHandedBy.trim() : '';
-    let finalAddress = address;
+    let finalAddress = safeInputAddress;
     if (pickupHandedBy && !finalAddress.includes('Handed Over By:')) {
-      finalAddress = `${finalAddress} • Handed Over By: ${pickupHandedBy}`;
+      finalAddress = `${finalAddress} • Handed Over By: ${pickupHandedBy}`.slice(0, 350);
     }
 
     const isPickup =
@@ -583,11 +584,19 @@ export async function POST(request: Request) {
       }
     }
 
-    // Generate or validate canonical order ID on server (accepts LPZ- and LS- prefixes)
+    // Generate or validate canonical unique order ID on server (prevents P2002 collision on retries/drafts)
     const rawOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
-    const orderId = /^(LPZ|LS)-[A-Za-z0-9-]{4,40}$/.test(rawOrderId)
+    let orderId = /^(LPZ|LS)-[A-Za-z0-9-]{4,40}$/.test(rawOrderId)
       ? rawOrderId
       : `LPZ-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+
+    const existingOrderWithId = await prisma.order.findUnique({
+      where: { orderId },
+      select: { id: true },
+    }).catch(() => null);
+    if (existingOrderWithId) {
+      orderId = `LPZ-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+    }
 
     const resolvedPaymentMethod = isUpi
       ? (isPickup ? 'Store Pickup (Online UPI QR)' : 'UPI QR (GPay / PhonePe / Paytm)')
@@ -629,15 +638,8 @@ export async function POST(request: Request) {
           await tx.coupon.updateMany({
             where: { code: finalCouponCode },
             data: { timesUsed: { increment: 1 } },
-          }).catch(() => null);
+          });
         }
-      }
-
-      if (verifiedQuoteId) {
-        await tx.deliveryQuote.update({
-          where: { id: verifiedQuoteId },
-          data: { status: 'USED' },
-        }).catch(() => null);
       }
 
       return tx.order.create({
@@ -667,7 +669,14 @@ export async function POST(request: Request) {
           date: new Date().toISOString().slice(0, 10),
         },
       });
-    });
+    }, { maxWait: 8000, timeout: 15000 });
+
+    if (verifiedQuoteId) {
+      await prisma.deliveryQuote.update({
+        where: { id: verifiedQuoteId },
+        data: { status: 'USED' },
+      }).catch(() => null);
+    }
 
     // Record successful order attempt in IP rate limiter
     recordOrderIpAttempt(clientIp);
@@ -694,8 +703,15 @@ export async function POST(request: Request) {
       const prodName = error.message.split('STOCK_UNAVAILABLE:')[1];
       return NextResponse.json({ error: `Stock changed for "${prodName}". Please try again.` }, { status: 409 });
     }
+    const prismaCode = (error as { code?: string } | null)?.code;
+    if (prismaCode === 'P2002') {
+      return NextResponse.json({ error: 'Duplicate order reference detected. Please tap Confirm Order once more.' }, { status: 409 });
+    }
     console.error('Error creating order:', error);
-    return NextResponse.json({ error: 'Unable to place this order. Please try again.' }, { status: 500 });
+    return NextResponse.json(
+      { error: sanitizeDbErrorMessage(error, 'Unable to place this order. Please try again.') },
+      { status: 500 }
+    );
   }
 }
 

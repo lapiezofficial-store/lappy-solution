@@ -11,6 +11,7 @@ import { WhatsAppIcon } from './WhatsAppIcon';
 import { STORE_INFO, getCleanWhatsAppNumber, getProductStoreLabels } from '../data/storeData';
 import { useStore } from '../context/StoreContext';
 import { SoldByStoreBadge } from './StoreSelectorDrawer';
+import { QuickAccountModal, clearCheckoutPaymentDraftState } from './QuickCustomerIdBar';
 
 export const ProductDetailModal: React.FC = () => {
   const router = useRouter();
@@ -23,11 +24,14 @@ export const ProductDetailModal: React.FC = () => {
     toggleWishlist, 
     wishlistIds,
     siteSettings,
-    stores
+    stores,
+    customer,
+    isCustomerLoading,
   } = useStore();
 
   const [selectedVariantId, setSelectedVariantId] = useState<string>('');
   const [activeImage, setActiveImage] = useState<string | null>(null);
+  const [isQuickAccountOpen, setIsQuickAccountOpen] = useState(false);
 
   const variantsList = Array.isArray(selectedProduct?.variants) ? selectedProduct!.variants! : [];
   const selectedVariant = variantsList.find((v) => v.id === selectedVariantId) || variantsList[0] || null;
@@ -98,6 +102,11 @@ export const ProductDetailModal: React.FC = () => {
 
   const handleBuyNow = () => {
     if (isOutOfStock) return;
+    clearCheckoutPaymentDraftState();
+    if (!isCustomerLoading && !customer) {
+      setIsQuickAccountOpen(true);
+      return;
+    }
     addToCart(
       selectedProduct,
       1,
@@ -401,6 +410,23 @@ export const ProductDetailModal: React.FC = () => {
         </div>
 
       </div>
+
+      <QuickAccountModal
+        isOpen={isQuickAccountOpen}
+        onClose={() => setIsQuickAccountOpen(false)}
+        onComplete={() => {
+          addToCart(
+            selectedProduct,
+            1,
+            selectedVariant
+              ? { id: selectedVariant.id, name: selectedVariant.name, price: selectedVariant.price }
+              : undefined
+          );
+          setSelectedProduct(null);
+          router.push('/cart');
+        }}
+        title="Create Account to Buy Now"
+      />
     </div>
   );
 };
