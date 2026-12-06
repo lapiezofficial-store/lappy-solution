@@ -14,10 +14,10 @@ import { STORE_INFO } from '../../data/storeData';
 import { subscribeToCmsUpdates } from '../../lib/adminApi';
 import {
   OFFICIAL_UPI_QR_IMAGE,
-  OFFICIAL_UPI_ID,
-  OFFICIAL_UPI_NAME,
+  resolveUpiMerchant,
   buildUpiAppLinks,
-} from '../../lib/upi';
+  generateQrDataUrl,
+} from '../../lib/upiPayment';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function CheckoutPage() {
@@ -136,16 +136,23 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const finalTotal = Math.max(0, subtotal - (couponDiscount || 0) + currentDeliveryFee);
 
-  const upiId = (
-    !paymentSettings?.upiId || paymentSettings.upiId.trim().toLowerCase() === 'lappy.solution@ybl'
-      ? OFFICIAL_UPI_ID
-      : paymentSettings.upiId
-  ).trim();
-  const upiName = (
-    !paymentSettings?.upiName || paymentSettings.upiName.trim().toUpperCase() === 'LAPIEZ GARHWA'
-      ? OFFICIAL_UPI_NAME
-      : paymentSettings.upiName
-  ).trim();
+  const { upiId, upiName, upiUri, isOfficialPhonePeQr } = resolveUpiMerchant(
+    paymentSettings?.upiId,
+    paymentSettings?.upiName
+  );
+  const [customQrDataUrl, setCustomQrDataUrl] = useState<string>('');
+  useEffect(() => {
+    if (isOfficialPhonePeQr) {
+      setCustomQrDataUrl('');
+      return;
+    }
+    let active = true;
+    generateQrDataUrl(upiUri, 260)
+      .then((url) => { if (active) setCustomQrDataUrl(url); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [isOfficialPhonePeQr, upiUri]);
+  const qrImageSrc = isOfficialPhonePeQr ? OFFICIAL_UPI_QR_IMAGE : (customQrDataUrl || OFFICIAL_UPI_QR_IMAGE);
   const upiLinks = buildUpiAppLinks(upiId, upiName);
   const formattedUpiAmount = finalTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
@@ -158,8 +165,8 @@ export default function CheckoutPage() {
 
   const handleDownloadQrPng = () => {
     const link = document.createElement('a');
-    link.href = OFFICIAL_UPI_QR_IMAGE;
-    link.download = `lapiez-official-upi-qr-${tempOrderId}.jpg`;
+    link.href = qrImageSrc;
+    link.download = `lapiez-official-upi-qr-${tempOrderId}.${isOfficialPhonePeQr ? 'jpg' : 'png'}`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -1237,7 +1244,7 @@ export default function CheckoutPage() {
                         className="p-2 bg-white border-2 border-slate-900 rounded-2xl shadow-xs"
                       >
                         <img
-                          src={OFFICIAL_UPI_QR_IMAGE}
+                          src={qrImageSrc}
                           alt="Official Showroom UPI QR Code"
                           className="w-52 h-52 object-contain rounded-xl bg-white"
                         />

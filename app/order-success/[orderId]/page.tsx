@@ -12,7 +12,7 @@ import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { useStore } from '../../../context/StoreContext';
 import { STORE_INFO, getCleanWhatsAppNumber } from '../../../data/storeData';
 import { getHsnCodeForCategory, convertAmountToWords } from '../../../lib/invoiceUtils';
-import { OFFICIAL_UPI_QR_IMAGE, OFFICIAL_UPI_ID } from '../../../lib/upi';
+import { OFFICIAL_UPI_QR_IMAGE, OFFICIAL_UPI_ID } from '../../../lib/upiPayment';
 import { supabase } from '../../../lib/supabase';
 import OrderChatModal from '../../../components/OrderChatModal';
 import { isOrderDispatched } from '../../../lib/orderStatus';

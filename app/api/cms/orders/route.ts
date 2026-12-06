@@ -590,7 +590,7 @@ export async function POST(request: Request) {
       : `LPZ-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
     const resolvedPaymentMethod = isUpi
-      ? (isPickup ? 'Store Pickup (Online UPI QR)' : 'UPI Dynamic QR (GPay/PhonePe)')
+      ? (isPickup ? 'Store Pickup (Online UPI QR)' : 'UPI QR (GPay / PhonePe / Paytm)')
       : (isPickup ? 'Store Pickup (Cash at Counter)' : (isCod ? 'Cash on Delivery (COD)' : 'NetBanking'));
 
     const order = await prisma.$transaction(async (tx) => {

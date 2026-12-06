@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { GooglePlayIcon } from './GooglePlayIcon';
-import { QRCodeSVG } from 'qrcode.react';
+import { generateQrDataUrl } from '../lib/upiPayment';
 import { useStore } from '../context/StoreContext';
 import { BRAND_ASSETS } from '../data/storeData';
 
@@ -23,6 +23,20 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
   const [activeTab, setActiveTab] = useState<'download' | 'guide'>('download');
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstallable, setIsInstallable] = useState(false);
+  const [apkQrDataUrl, setApkQrDataUrl] = useState<string>('');
+
+  const downloadUrl = typeof window !== 'undefined'
+    ? `${window.location.origin}/api/download/app`
+    : 'https://www.lapiez.com/api/download/app';
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    generateQrDataUrl(downloadUrl, 160)
+      .then((url) => { if (active) setApkQrDataUrl(url); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [isOpen, downloadUrl]);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: any) => {
@@ -38,10 +52,6 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
   }, []);
 
   if (!isOpen || isApp) return null;
-
-  const downloadUrl = typeof window !== 'undefined' 
-    ? `${window.location.origin}/api/download/app`
-    : '/api/download/app';
 
   const handleDownloadApk = () => {
     setDownloadStarted(true);
@@ -209,13 +219,16 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ isOpen, onCl
 
               {/* QR Code Scan Section for Desktop users */}
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3.5">
-                <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs flex-shrink-0">
-                  <QRCodeSVG 
-                    value={downloadUrl} 
-                    size={76}
-                    level="M"
-                    includeMargin={false}
-                  />
+                <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs flex-shrink-0 w-[88px] h-[88px] flex items-center justify-center">
+                  {apkQrDataUrl ? (
+                    <img
+                      src={apkQrDataUrl}
+                      alt="Download Lapiez Android App QR"
+                      className="w-[76px] h-[76px] object-contain"
+                    />
+                  ) : (
+                    <QrCode className="w-8 h-8 text-blue-600" />
+                  )}
                 </div>
                 <div className="space-y-0.5">
                   <span className="text-xs font-bold text-gray-900 flex items-center gap-1">
