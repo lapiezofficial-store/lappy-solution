@@ -78,6 +78,8 @@ export default function CheckoutPage() {
     setSelectedAddressId(addr.id);
     setEditingAddressId(null);
     setIsAddressFormOpen(false);
+    setPinnedCoords(null);
+    setTrackedLocationLabel('');
     setCustomerName(addr.name);
     setPhone(addr.phone);
     setStreetAddress(addr.streetAddress);
@@ -171,6 +173,20 @@ export default function CheckoutPage() {
   const [distanceError, setDistanceError] = useState<string | null>(null);
   const [distanceDurationMin, setDistanceDurationMin] = useState<number | null>(null);
   const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
+  const [pinnedCoords, setPinnedCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [trackedLocationLabel, setTrackedLocationLabel] = useState<string>('');
+  const [osmSuggestions, setOsmSuggestions] = useState<Array<{
+    lat: number;
+    lng: number;
+    matchedLabel: string;
+    streetAddress: string;
+    city: string;
+    pincode: string;
+    source: string;
+  }>>([]);
+  const [showOsmSuggestions, setShowOsmSuggestions] = useState(false);
+  const [isSearchingOsm, setIsSearchingOsm] = useState(false);
+  const skipNextAutoGeocodeRef = React.useRef(false);
   const [smartQuote, setSmartQuote] = useState<{
     quoteId: string;
     quoteNumber: string;
@@ -179,6 +195,7 @@ export default function CheckoutPage() {
     roadDistanceKm: number;
     durationMin: number;
     distanceSource: string;
+    resolvedLabel?: string;
     requiresManualQuotation: boolean;
     manualQuotationReason?: string | null;
     adminNotes?: string | null;
@@ -429,13 +446,17 @@ export default function CheckoutPage() {
     .map((c) => `${c.product.id}:${c.variantId || ''}:${c.quantity}`)
     .join('|');
 
-  const calculateRoadDeliveryCharge = async (coords?: { lat: number; lng: number }, silent = false) => {
+  const calculateRoadDeliveryCharge = async (
+    coords?: { lat: number; lng: number },
+    silent = false,
+    autoFillFromGps = false,
+    overrideLabel?: string
+  ) => {
     if (cart.length === 0) return;
     try {
       setIsCalculatingDistance(true);
       setDistanceError(null);
-      const latToUse = coords?.lat ?? customerLocation?.lat;
-      const lngToUse = coords?.lng ?? customerLocation?.lng;
+      const effectiveCoords = coords || pinnedCoords;
 
       const res = await fetch('/api/delivery/quote', {
         method: 'POST',
@@ -446,9 +467,10 @@ export default function CheckoutPage() {
             variantId: item.variantId || null,
             quantity: item.quantity,
           })),
-          customerLat: !coords && streetAddress.trim() ? undefined : latToUse,
-          customerLng: !coords && streetAddress.trim() ? undefined : lngToUse,
-          addressText: `${streetAddress} ${landmark}`.trim(),
+          customerLat: effectiveCoords?.lat,
+          customerLng: effectiveCoords?.lng,
+          preferResolvedLabel: autoFillFromGps,
+          addressText: overrideLabel || `${streetAddress} ${landmark}`.trim(),
           city,
           pincode,
           customerName,
@@ -467,6 +489,29 @@ export default function CheckoutPage() {
         return;
       }
 
+      const resolvedAreaLabel = String(
+        overrideLabel || data.resolvedLabel || data.resolvedAddress?.matchedLabel || ''
+      ).trim();
+
+      if (autoFillFromGps && data.resolvedAddress) {
+        skipNextAutoGeocodeRef.current = true;
+        if (coords) setPinnedCoords(coords);
+        if (data.resolvedAddress.streetAddress) {
+          setStreetAddress(data.resolvedAddress.streetAddress);
+        }
+        if (data.resolvedAddress.city) {
+          setCity(data.resolvedAddress.city);
+        }
+        if (data.resolvedAddress.pincode) {
+          setPincode(data.resolvedAddress.pincode);
+        }
+        setShowOsmSuggestions(false);
+      }
+
+      if (resolvedAreaLabel) {
+        setTrackedLocationLabel(resolvedAreaLabel);
+      }
+
       setSmartQuote({
         quoteId: data.quoteId,
         quoteNumber: data.quoteNumber,
@@ -475,6 +520,7 @@ export default function CheckoutPage() {
         roadDistanceKm: data.roadDistanceKm,
         durationMin: data.durationMin,
         distanceSource: data.distanceSource,
+        resolvedLabel: resolvedAreaLabel,
         requiresManualQuotation: Boolean(data.requiresManualQuotation),
         manualQuotationReason: data.manualQuotationReason,
         isFreeDelivery: Boolean(data.isFreeDelivery),
@@ -484,13 +530,23 @@ export default function CheckoutPage() {
         breakdownLines: Array.isArray(data.breakdownLines) ? data.breakdownLines : [],
       });
 
-      setDistanceCalcSource(data.distanceSource || 'ors');
+      setDistanceCalcSource(data.distanceSource || 'osrm');
       setDistanceDurationMin(data.durationMin || null);
 
+      const finalArea = autoFillFromGps
+        ? (data.resolvedAddress?.streetAddress || resolvedAreaLabel || streetAddress.trim() || 'Pinned GPS Location')
+        : (streetAddress.trim() || resolvedAreaLabel || 'Garhwa Town');
+      const finalCity = autoFillFromGps
+        ? (data.resolvedAddress?.city || city.trim() || 'Garhwa')
+        : (city.trim() || 'Garhwa');
+      const finalPin = autoFillFromGps
+        ? (data.resolvedAddress?.pincode || pincode.trim() || '822114')
+        : (pincode.trim() || '822114');
+
       setCustomerDeliveryLocation({
-        area: streetAddress.trim() || data.resolvedLabel || 'Garhwa Town',
-        city: city.trim() || 'Garhwa',
-        pincode: pincode.trim() || '822114',
+        area: finalArea,
+        city: finalCity,
+        pincode: finalPin,
         landmark: landmark.trim() || undefined,
         distanceKm: data.roadDistanceKm,
         distanceSlab: data.selectedVehicle?.name || `${data.roadDistanceKm} km Road Distance`,
@@ -503,7 +559,8 @@ export default function CheckoutPage() {
           showToast('Special cargo load detected — request a manual delivery quotation below.');
         } else {
           showToast(
-            `✓ ${data.roadDistanceKm} km • ${data.selectedVehicle?.name || 'Auto'} • Delivery: ${data.chargesRupees.finalDeliveryCharge === 0 ? 'FREE' : `₹${data.chargesRupees.finalDeliveryCharge}`
+            `${autoFillFromGps ? 'GPS Address Autofetched' : 'Location Tracked'}: ${data.roadDistanceKm} km • ${
+              data.chargesRupees.finalDeliveryCharge === 0 ? 'FREE' : `₹${data.chargesRupees.finalDeliveryCharge}`
             }`
           );
         }
@@ -515,9 +572,38 @@ export default function CheckoutPage() {
     }
   };
 
-  // Auto-recalculate when cart items, variants, quantities, address, or delivery pricing rules change
+  // Free OpenStreetMap Address Suggestions while typing Street Address / Village / Mohalla
+  useEffect(() => {
+    if (!isAddressFormOpen || deliveryType !== 'delivery') return;
+    const query = streetAddress.trim();
+    if (query.length < 3 || skipNextAutoGeocodeRef.current) {
+      setOsmSuggestions([]);
+      return;
+    }
+    const searchTimer = setTimeout(async () => {
+      try {
+        setIsSearchingOsm(true);
+        const searchQ = [query, city.trim()].filter(Boolean).join(', ');
+        const res = await fetch(`/api/delivery/geocode?q=${encodeURIComponent(searchQ)}`);
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.success && Array.isArray(data.results)) {
+          setOsmSuggestions(data.results);
+        }
+      } catch {
+      } finally {
+        setIsSearchingOsm(false);
+      }
+    }, 450);
+    return () => clearTimeout(searchTimer);
+  }, [streetAddress, city, isAddressFormOpen, deliveryType]);
+
+  // Auto-track real location & recalculate road distance whenever address details change
   useEffect(() => {
     if (deliveryType !== 'delivery' || cart.length === 0) return;
+    if (skipNextAutoGeocodeRef.current) {
+      skipNextAutoGeocodeRef.current = false;
+      return;
+    }
     // Preserve active manual quote flow unless cart contents change
     if (
       smartQuote?.requiresManualQuotation &&
@@ -526,22 +612,17 @@ export default function CheckoutPage() {
       return;
     }
     const hasLocationInput =
-      Boolean(customerLocation?.lat && customerLocation?.lng) ||
+      Boolean(pinnedCoords) ||
       streetAddress.trim().length >= 3 ||
       pincode.trim().length >= 6;
     if (!hasLocationInput) return;
 
     const timer = setTimeout(() => {
-      calculateRoadDeliveryCharge(
-        customerLocation?.lat && customerLocation?.lng && !streetAddress.trim()
-          ? { lat: customerLocation.lat, lng: customerLocation.lng }
-          : undefined,
-        true
-      );
-    }, 550);
+      calculateRoadDeliveryCharge(pinnedCoords || undefined, true);
+    }, 700);
 
     return () => clearTimeout(timer);
-  }, [deliveryType, cartQuoteSignature, streetAddress, city, pincode]);
+  }, [deliveryType, cartQuoteSignature, streetAddress, landmark, city, pincode]);
 
   // Recalculate automatically if delivery settings update in another tab or quote expires
   useEffect(() => {
@@ -651,23 +732,38 @@ export default function CheckoutPage() {
 
   const handlePinCurrentGpsLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setDistanceError('Your browser does not support GPS location. Please calculate using your Address and Pincode.');
+      setDistanceError('Your browser does not support GPS location. Please enter your Street Address and tap "Check from Address".');
       return;
     }
     setIsCalculatingDistance(true);
     setDistanceError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        calculateRoadDeliveryCharge({
-          lat: pos.coords.latitude,
-          lng: pos.coords.longitude,
-        });
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setPinnedCoords(coords);
+        calculateRoadDeliveryCharge(coords, false, true);
       },
-      () => {
+      (err) => {
+        if (err && (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE)) {
+          // Retry with standard network/WiFi location if high-accuracy GPS timed out indoors
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+              setPinnedCoords(coords);
+              calculateRoadDeliveryCharge(coords, false, true);
+            },
+            () => {
+              setIsCalculatingDistance(false);
+              setDistanceError('GPS signal weak or permission denied. Enter your Street Address below to track via OpenStreetMap.');
+            },
+            { enableHighAccuracy: false, timeout: 12000, maximumAge: 120000 }
+          );
+          return;
+        }
         setIsCalculatingDistance(false);
-        setDistanceError('GPS permission denied. Please enter your Street Address and Pincode below and click "Check from Address".');
+        setDistanceError('GPS permission denied. Enter your Street Address and Pincode below to track via OpenStreetMap.');
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
 
@@ -800,8 +896,8 @@ export default function CheckoutPage() {
         sku: item.product.sku || item.product.id
       })),
       deliveryQuoteId: isPickup ? null : (smartQuote?.quoteId || null),
-      customerLat: isPickup ? null : (customerLocation?.lat ?? null),
-      customerLng: isPickup ? null : (customerLocation?.lng ?? null),
+      customerLat: isPickup ? null : (pinnedCoords?.lat ?? customerLocation?.lat ?? null),
+      customerLng: isPickup ? null : (pinnedCoords?.lng ?? customerLocation?.lng ?? null),
       pincode,
       city,
       totalAmount: finalTotal,
@@ -1233,6 +1329,11 @@ export default function CheckoutPage() {
                                 <strong className="font-bold block text-slate-900">
                                   Delivery Charge
                                 </strong>
+                                {(trackedLocationLabel || smartQuote?.resolvedLabel) && (
+                                  <span className="text-[11px] font-bold text-blue-700 block truncate max-w-[260px] sm:max-w-md">
+                                    Tracked: {smartQuote?.resolvedLabel || trackedLocationLabel}
+                                  </span>
+                                )}
                                 <span className="text-[11px] text-slate-600">
                                   {smartQuote
                                     ? `Road Distance: ${smartQuote.roadDistanceKm} km${distanceDurationMin ? ` (~${distanceDurationMin} min)` : ''}${smartQuote.selectedVehicle
@@ -1244,7 +1345,9 @@ export default function CheckoutPage() {
                                         ? 'FREE'
                                         : `₹${currentDeliveryFee}`
                                     }`
-                                    : 'Pin your location or enter your address to calculate delivery charge'}
+                                    : isCalculatingDistance
+                                      ? 'Tracking real location via OpenStreetMap...'
+                                      : 'Pin your live GPS or enter your address to track real distance'}
                                 </span>
                               </div>
                             </div>
@@ -1266,7 +1369,10 @@ export default function CheckoutPage() {
 
                               <button
                                 type="button"
-                                onClick={() => calculateRoadDeliveryCharge()}
+                                onClick={() => {
+                                  setPinnedCoords(null);
+                                  calculateRoadDeliveryCharge(undefined, false);
+                                }}
                                 disabled={isCalculatingDistance}
                                 className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-[11px] flex items-center gap-1 cursor-pointer disabled:opacity-50"
                               >
@@ -1372,16 +1478,67 @@ export default function CheckoutPage() {
                               </div>
                             </div>
 
-                            <div className="space-y-1">
-                              <label className="text-xs font-semibold text-slate-700">Street Address / Mohalla / Village *</label>
+                            <div className="space-y-1 relative">
+                              <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-semibold text-slate-700">Street Address / Mohalla / Village *</label>
+                                {isSearchingOsm && (
+                                  <span className="text-[10px] text-blue-600 font-semibold flex items-center gap-1">
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                    Searching OpenStreetMap...
+                                  </span>
+                                )}
+                              </div>
                               <input
                                 type="text"
                                 required
                                 placeholder="e.g. Near Bus Stand, Main Market, Ward No. 4"
                                 value={streetAddress}
-                                onChange={(e) => setStreetAddress(e.target.value)}
+                                onFocus={() => {
+                                  if (osmSuggestions.length > 0) setShowOsmSuggestions(true);
+                                }}
+                                onBlur={() => {
+                                  setTimeout(() => setShowOsmSuggestions(false), 180);
+                                }}
+                                onChange={(e) => {
+                                  setPinnedCoords(null);
+                                  setStreetAddress(e.target.value);
+                                  setShowOsmSuggestions(true);
+                                }}
                                 className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-blue-500"
                               />
+                              {showOsmSuggestions && osmSuggestions.length > 0 && (
+                                <div className="absolute left-0 right-0 top-full mt-1 z-30 bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
+                                  {osmSuggestions.map((s, idx) => (
+                                    <button
+                                      key={`${s.lat}-${s.lng}-${idx}`}
+                                      type="button"
+                                      onMouseDown={(e) => e.preventDefault()}
+                                      onClick={() => {
+                                        skipNextAutoGeocodeRef.current = true;
+                                        const coords = { lat: s.lat, lng: s.lng };
+                                        setPinnedCoords(coords);
+                                        setStreetAddress(s.streetAddress || s.matchedLabel);
+                                        if (s.city) setCity(s.city);
+                                        if (s.pincode) setPincode(s.pincode);
+                                        setTrackedLocationLabel(s.matchedLabel);
+                                        setShowOsmSuggestions(false);
+                                        calculateRoadDeliveryCharge(coords, false, false, s.matchedLabel);
+                                      }}
+                                      className="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors flex items-start gap-2 cursor-pointer"
+                                    >
+                                      <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
+                                      <div className="min-w-0">
+                                        <span className="text-xs font-bold text-slate-900 block truncate">
+                                          {s.streetAddress || s.matchedLabel}
+                                        </span>
+                                        <span className="text-[10.5px] text-slate-500 block truncate">
+                                          {s.matchedLabel}
+                                        </span>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1391,7 +1548,10 @@ export default function CheckoutPage() {
                                   type="text"
                                   placeholder="e.g. Near Shiv Mandir"
                                   value={landmark}
-                                  onChange={(e) => setLandmark(e.target.value)}
+                                  onChange={(e) => {
+                                    setPinnedCoords(null);
+                                    setLandmark(e.target.value);
+                                  }}
                                   className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-blue-500"
                                 />
                               </div>
@@ -1401,7 +1561,10 @@ export default function CheckoutPage() {
                                 <input
                                   type="text"
                                   value={city}
-                                  onChange={(e) => setCity(e.target.value)}
+                                  onChange={(e) => {
+                                    setPinnedCoords(null);
+                                    setCity(e.target.value);
+                                  }}
                                   className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-blue-500"
                                 />
                               </div>
@@ -1413,7 +1576,10 @@ export default function CheckoutPage() {
                                   required
                                   placeholder="822114"
                                   value={pincode}
-                                  onChange={(e) => setPincode(e.target.value)}
+                                  onChange={(e) => {
+                                    setPinnedCoords(null);
+                                    setPincode(e.target.value);
+                                  }}
                                   className="w-full h-11 px-3.5 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-blue-500 font-mono"
                                 />
                               </div>

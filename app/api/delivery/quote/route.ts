@@ -9,6 +9,7 @@ import {
   getOrSeedDeliveryVehicles,
   getRoadDistanceKm,
   RequestedQuoteLine,
+  reverseGeocodeCoords,
 } from '@/lib/smartDeliveryDb';
 import {
   calculateSmartDeliveryQuote,
@@ -143,7 +144,24 @@ export async function POST(req: NextRequest) {
       Math.abs(custLat) > 0 &&
       Math.abs(custLng) > 0;
 
-    if (!hasExplicitCoords) {
+    let resolvedAddress: { streetAddress: string; city: string; pincode: string; matchedLabel: string } | null = null;
+    let geocodeSource = hasExplicitCoords ? 'gps' : 'openstreetmap';
+
+    if (hasExplicitCoords) {
+      const rev = await reverseGeocodeCoords(custLat, custLng);
+      if (rev) {
+        resolvedAddress = {
+          streetAddress: rev.streetAddress,
+          city: rev.city,
+          pincode: rev.pincode,
+          matchedLabel: rev.matchedLabel,
+        };
+        if (!resolvedLabel || body.preferResolvedLabel) {
+          resolvedLabel = rev.matchedLabel;
+        }
+        geocodeSource = rev.source;
+      }
+    } else {
       const geo = await geocodeCustomerAddress(
         String(body.addressText || ''),
         typeof body.pincode === 'string' ? body.pincode : undefined,
@@ -153,14 +171,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Could not locate address coordinates. Please use the GPS Pin button or enter a valid address/pincode.',
+            error: 'Could not locate address coordinates on OpenStreetMap. Please tap "Pin Live GPS" or enter a nearby street/village name.',
           },
           { status: 400 }
         );
       }
       custLat = geo.lat;
       custLng = geo.lng;
-      if (!resolvedLabel) resolvedLabel = geo.matchedLabel;
+      resolvedLabel = geo.matchedLabel || resolvedLabel;
+      geocodeSource = geo.source || 'openstreetmap';
     }
 
     const road = await getRoadDistanceKm(config.storeLat, config.storeLng, custLat, custLng);
@@ -252,8 +271,10 @@ export async function POST(req: NextRequest) {
       roadDistanceKm: road.distanceKm,
       durationMin: road.durationMin,
       distanceSource: road.source,
+      geocodeSource,
       customerCoords: { lat: custLat, lng: custLng },
       resolvedLabel,
+      resolvedAddress,
       requiresManualQuotation: result.requiresManualQuotation,
       manualQuotationReason: result.manualQuotationReason || null,
       isFreeDelivery: result.isFreeDelivery,
