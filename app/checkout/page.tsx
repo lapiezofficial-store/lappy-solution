@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ShieldCheck, Truck, Store, Check, ArrowLeft,
-  ArrowRight, Smartphone,
+  ArrowRight,
   Copy, CheckCircle2, AlertCircle, Tag, Sparkles,
   MapPin, Navigation, Loader2, Clock, RotateCcw,
   Plus, Pencil, Trash2, UserPlus, User
@@ -13,10 +13,7 @@ import {
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
 import { subscribeToCmsUpdates } from '../../lib/adminApi';
-import {
-  resolveUpiMerchant,
-  buildUpiAppLinks,
-} from '../../lib/upiPayment';
+import { resolveUpiMerchant } from '../../lib/upiPayment';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function CheckoutPage() {
@@ -232,7 +229,6 @@ export default function CheckoutPage() {
   // Fresh UPI ID Payment + 5-Minute Security Timer State
   const [utrNumber, setUtrNumber] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
-  const [copiedAmount, setCopiedAmount] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingOrder = React.useRef(false);
   const [tempOrderId, setTempOrderId] = useState('');
@@ -300,20 +296,7 @@ export default function CheckoutPage() {
     finalTotal,
     tempOrderId ? `Order ${tempOrderId}` : 'Lapiez Order'
   );
-  const upiLinks = buildUpiAppLinks(
-    upiId,
-    upiName,
-    finalTotal,
-    tempOrderId ? `Order ${tempOrderId}` : 'Lapiez Order'
-  );
   const formattedUpiAmount = finalTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 });
-
-  const handleCopyAmount = () => {
-    navigator.clipboard?.writeText(String(Math.round(finalTotal * 100) / 100));
-    setCopiedAmount(true);
-    showToast(`Amount ₹${formattedUpiAmount} copied!`);
-    setTimeout(() => setCopiedAmount(false), 2000);
-  };
 
   const handleApplyCouponCode = (e?: React.FormEvent, codeToApply?: string) => {
     if (e) e.preventDefault();
@@ -1617,7 +1600,7 @@ export default function CheckoutPage() {
                         Pay via Official UPI ID
                       </h3>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        PhonePe, Google Pay, Paytm, BHIM &amp; all UPI apps
+                        Copy UPI ID below and pay exact ₹{formattedUpiAmount} from any UPI app
                       </p>
                     </div>
                     <span className="text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap">
@@ -1720,54 +1703,12 @@ export default function CheckoutPage() {
 
                       {/* Exact Payable Amount Row */}
                       <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2.5">
-                        <div>
-                          <span className="text-[10px] text-blue-700 font-bold uppercase block">Exact Payable Amount</span>
-                          <strong className="text-base sm:text-lg font-black text-slate-900 font-mono">
-                            ₹{formattedUpiAmount}
-                          </strong>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleCopyAmount}
-                          className="shrink-0 h-9 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          {copiedAmount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedAmount ? 'Copied' : 'Copy Amt'}</span>
-                        </button>
-                      </div>
-
-                      {/* Open UPI App + Direct App Shortcuts */}
-                      <a
-                        href={upiLinks.upi}
-                        target="_top"
-                        className="w-full h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm whitespace-nowrap"
-                      >
-                        <Smartphone className="w-4 h-4 shrink-0" />
-                        <span>Open UPI App to Pay (₹{formattedUpiAmount})</span>
-                      </a>
-
-                      <div className="grid grid-cols-3 gap-2">
-                        <a
-                          href={upiLinks.phonepe}
-                          target="_top"
-                          className="h-10 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 font-bold text-xs flex items-center justify-center whitespace-nowrap"
-                        >
-                          PhonePe
-                        </a>
-                        <a
-                          href={upiLinks.gpay}
-                          target="_top"
-                          className="h-10 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold text-xs flex items-center justify-center whitespace-nowrap"
-                        >
-                          Google Pay
-                        </a>
-                        <a
-                          href={upiLinks.paytm}
-                          target="_top"
-                          className="h-10 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-xs flex items-center justify-center whitespace-nowrap"
-                        >
-                          Paytm
-                        </a>
+                        <span className="text-xs text-blue-800 font-bold uppercase tracking-wide">
+                          Exact Payable Amount
+                        </span>
+                        <strong className="text-base sm:text-lg font-black text-slate-900 font-mono">
+                          ₹{formattedUpiAmount}
+                        </strong>
                       </div>
                     </div>
                   )}
@@ -1859,19 +1800,17 @@ export default function CheckoutPage() {
 
           {step === 3 && (
             <>
-              <a
-                href={upiLinks.upi}
-                target="_top"
-                className="h-12 px-4 sm:px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-xs shrink-0 whitespace-nowrap"
-              >
-                <Smartphone className="w-4 h-4 shrink-0" />
-                <span>Pay Now</span>
-              </a>
+              <div>
+                <span className="text-[10px] font-semibold text-slate-500 block leading-none mb-0.5">Total Payable</span>
+                <span className="text-lg sm:text-xl font-black text-slate-900 font-mono">
+                  ₹{formattedUpiAmount}
+                </span>
+              </div>
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleFinalOrderSubmit}
-                className="flex-1 h-12 px-4 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] disabled:opacity-50 text-slate-950 font-extrabold text-xs sm:text-base flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap"
+                className="h-12 px-5 sm:px-8 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] disabled:opacity-50 text-slate-950 font-extrabold text-xs sm:text-base flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap"
               >
                 {isSubmitting ? (
                   <span>Placing Order...</span>
