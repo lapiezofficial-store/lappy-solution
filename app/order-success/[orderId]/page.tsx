@@ -258,17 +258,34 @@ export default function OrderSuccessPage() {
   );
 
   return (
-    <div className="bg-[#F1F3F6] py-6 sm:py-10 min-h-[90vh]">
-      <div className="max-w-4xl mx-auto px-3 sm:px-6 space-y-6">
+    <div className="bg-[#F1F3F6] pb-24 sm:pb-10 min-h-[90vh]">
+      {/* Mobile Sticky Order Confirmation Header */}
+      <div className="sm:hidden sticky top-0 z-40 bg-white border-b border-slate-200 px-3 py-2.5 flex items-center justify-between gap-2 shadow-2xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-xs font-extrabold text-slate-900 truncate">Order Placed</div>
+            <div className="text-[10.5px] font-mono text-slate-500 truncate">#{order.orderId}</div>
+          </div>
+        </div>
+        <Link
+          href="/shop"
+          className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-bold shrink-0"
+        >
+          Shop More
+        </Link>
+      </div>
+
+      <div className="max-w-4xl mx-auto px-2.5 sm:px-6 pt-3 sm:pt-8 space-y-4 sm:space-y-6">
         
         {/* 1. SUCCESS HEADER BANNER */}
-        <div className="rounded-2xl bg-white border border-emerald-200 p-6 sm:p-9 shadow-sm text-center space-y-4">
-          <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 mx-auto animate-in zoom-in duration-300">
-            <CheckCircle2 className="w-10 h-10" />
+        <div className="rounded-2xl bg-white border border-emerald-200 p-4 sm:p-8 shadow-sm text-center space-y-3 sm:space-y-4">
+          <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 mx-auto">
+            <CheckCircle2 className="w-7 h-7 sm:w-10 sm:h-10" />
           </div>
 
           <div>
-            <span className={`text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-1 rounded-full inline-block mb-2 border ${
+            <span className={`text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full inline-block mb-2 border ${
               isApproved
                 ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
                 : 'text-amber-800 bg-amber-50 border-amber-200'
@@ -277,48 +294,48 @@ export default function OrderSuccessPage() {
                 ? (isPickup ? 'Store Pickup Approved • Official Bill Ready' : 'Payment Verified & Approved • Official Bill Ready')
                 : (isPickup ? 'Store Pickup Reserved • Pending Counter Approval' : 'Order Received • Awaiting Payment Approval')}
             </span>
-            <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">
+            <h1 className="text-xl sm:text-3xl font-black text-gray-900 tracking-tight">
               Thank You, {order.customerName}!
             </h1>
-            <p className="text-xs sm:text-sm text-gray-600 mt-2 max-w-xl mx-auto leading-relaxed">
+            <p className="text-xs sm:text-sm text-gray-600 mt-1.5 max-w-xl mx-auto leading-relaxed">
               {!isApproved ? (
                 <>
-                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> is received. This page updates automatically in real time as soon as our Showroom Manager/Admin approves your payment — your Official 18% GST Bill unlocks immediately below.
+                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> is received. This page updates automatically in real time as soon as our Showroom Manager/Admin approves your payment.
                 </>
               ) : (
                 <>
-                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> has been verified &amp; approved{order.approvedBy ? ` by ${order.approvedBy}` : ''}. Your official 18% GST Tax Invoice is ready to view, print, or download.
+                  Your order <strong className="text-gray-900 font-mono font-bold">#{order.orderId}</strong> has been verified &amp; approved{order.approvedBy ? ` by ${order.approvedBy}` : ''}. Your official 18% GST Tax Invoice is ready below.
                 </>
               )}
             </p>
           </div>
 
-          {/* Action CTAs: Direct A4 Invoice & WhatsApp */}
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+          {/* Action CTAs: Mobile Grid + Desktop Row */}
+          <div className="pt-1 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 sm:gap-3">
             <Link
               href={`/invoice/${encodeURIComponent(order.orderId)}`}
               target="_blank"
-              className="h-10 sm:h-11 px-5 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-xs transition-all cursor-pointer"
+              className="col-span-2 sm:col-span-1 h-11 px-4 rounded-xl bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
             >
-              <FileText className="w-4 h-4" />
-              <span>{!isApproved ? 'View Provisional Slip / Live Bill' : 'Download Official GST Invoice (PDF)'}</span>
-              <ExternalLink className="w-3.5 h-3.5 text-blue-200" />
+              <FileText className="w-4 h-4 shrink-0" />
+              <span className="truncate">{!isApproved ? 'View Live Bill / Slip' : 'Download GST Invoice'}</span>
+              <ExternalLink className="w-3.5 h-3.5 text-blue-200 shrink-0" />
             </Link>
 
             <button
               onClick={handlePrintA4}
-              className="h-10 sm:h-11 px-4 rounded-xl bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 font-bold text-xs sm:text-sm flex items-center gap-2 transition-colors shadow-2xs cursor-pointer"
+              className="h-10 sm:h-11 px-3 rounded-xl bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
             >
-              <Printer className="w-4 h-4 text-[#1A56DB]" />
-              <span>{!isApproved ? 'Print Provisional Slip' : 'Print Official Bill'}</span>
+              <Printer className="w-4 h-4 text-[#1A56DB] shrink-0" />
+              <span>{!isApproved ? 'Print Slip' : 'Print Bill'}</span>
             </button>
 
             <button
               onClick={handleWhatsApp}
-              className="h-10 sm:h-11 px-4 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white font-bold text-xs sm:text-sm flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+              className="h-10 sm:h-11 px-3 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer"
             >
-              <WhatsAppIcon variant="monochrome" className="w-4 h-4" />
-              <span>WhatsApp Store Desk</span>
+              <WhatsAppIcon variant="monochrome" className="w-4 h-4 shrink-0" />
+              <span>WhatsApp</span>
             </button>
           </div>
         </div>
@@ -362,7 +379,7 @@ export default function OrderSuccessPage() {
         </div>
 
         {/* 2. OFFICIAL GST TAX INVOICE PREVIEW CARD (CBIC RULE 46 COMPLIANT) */}
-        <div className="rounded-2xl bg-white border border-[#E5E7EB] p-5 sm:p-7 shadow-sm space-y-5">
+        <div className="rounded-2xl bg-white border border-[#E5E7EB] p-3.5 sm:p-7 shadow-sm space-y-4 sm:space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-gray-200 gap-3">
             <div>
               <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-blue-50 text-[#1A56DB] border border-blue-200 inline-block mb-1">
@@ -418,8 +435,28 @@ export default function OrderSuccessPage() {
             </div>
           </div>
 
-          {/* Itemized Products Table */}
-          <div className="overflow-x-auto">
+          {/* Mobile Item Cards (No cramped horizontal scroll on phones) */}
+          <div className="sm:hidden divide-y divide-gray-100 rounded-xl border border-gray-200 overflow-hidden">
+            {order.items?.map((it: any, idx: number) => {
+              const lineTotal = Number(it.price || 0) * Number(it.quantity || 1);
+              return (
+                <div key={idx} className="p-3 bg-white flex items-start justify-between gap-2 text-xs">
+                  <div className="min-w-0 space-y-0.5">
+                    <span className="font-bold text-gray-900 block leading-snug">{idx + 1}. {it.name}</span>
+                    <span className="text-[11px] text-gray-500 block font-mono">
+                      Qty: {it.quantity} • ₹{Number(it.price || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <span className="font-black text-gray-900 font-mono shrink-0">
+                    ₹{lineTotal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Desktop Itemized Products Table */}
+          <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="bg-gray-100/80 border-y border-gray-200 font-extrabold text-gray-700 text-[11px]">
@@ -540,28 +577,30 @@ export default function OrderSuccessPage() {
         </div>
 
         {/* 3. LIVE ORDER TRACKING PROGRESS STEPPER */}
-        <div className="rounded-2xl bg-white border border-gray-200 p-5 sm:p-7 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+        <div className="rounded-2xl bg-white border border-gray-200 p-4 sm:p-7 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-100">
             <h3 className="text-sm font-bold text-gray-900">
-              Showroom Delivery & Verification Status
+              Showroom Delivery &amp; Verification Status
             </h3>
-            <span className="text-xs font-bold text-[#1A56DB] bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100">
-              Expected Today (Garhwa Express)
+            <span className="text-[11px] font-bold text-[#1A56DB] bg-blue-50 px-2.5 py-1 rounded-full border border-blue-100">
+              Expected Today
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+          <div className="flex flex-col sm:grid sm:grid-cols-5 gap-2.5">
             {order.trackingSteps?.map((step: any, idx: number) => (
-              <div key={idx} className="flex flex-col items-center p-3 rounded-xl bg-gray-50 border border-gray-200/70">
-                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs mb-1.5 ${
+              <div key={idx} className="flex sm:flex-col items-center gap-3 sm:gap-1 p-3 rounded-xl bg-gray-50 border border-gray-200/70 sm:text-center">
+                <div className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs shrink-0 sm:mb-1 ${
                   step.done ? 'bg-emerald-600 text-white shadow-2xs' : 'bg-gray-200 text-gray-500'
                 }`}>
                   {step.done ? <Check className="w-3.5 h-3.5 stroke-[3]" /> : idx + 1}
                 </div>
-                <strong className={`text-[11px] block font-bold leading-tight ${step.done ? 'text-gray-900' : 'text-gray-400'}`}>
-                  {step.step}
-                </strong>
-                <span className="text-[9.5px] text-gray-500 mt-1">{step.time}</span>
+                <div className="flex-1 sm:flex-initial text-left sm:text-center">
+                  <strong className={`text-xs sm:text-[11px] block font-bold leading-tight ${step.done ? 'text-gray-900' : 'text-gray-400'}`}>
+                    {step.step}
+                  </strong>
+                  <span className="text-[10px] text-gray-500 block mt-0.5">{step.time}</span>
+                </div>
               </div>
             ))}
           </div>
@@ -622,8 +661,8 @@ export default function OrderSuccessPage() {
           />
         )}
 
-        {/* 4. RETURN TO SHOP CTA */}
-        <div className="text-center pt-2">
+        {/* 4. RETURN TO SHOP CTA (Desktop) */}
+        <div className="hidden sm:block text-center pt-2">
           <Link
             href="/shop"
             className="inline-flex items-center gap-2 text-xs font-bold text-[#1A56DB] hover:text-[#1E40AF]"
@@ -633,6 +672,30 @@ export default function OrderSuccessPage() {
           </Link>
         </div>
 
+      </div>
+
+      {/* Mobile Sticky Bottom Action Bar on Order Success */}
+      <div
+        className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 px-3 pt-2.5 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
+        style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
+      >
+        <div className="flex items-center gap-2.5">
+          <Link
+            href={`/invoice/${encodeURIComponent(order.orderId)}`}
+            target="_blank"
+            className="flex-1 h-11 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5"
+          >
+            <FileText className="w-4 h-4" />
+            <span>{!isApproved ? 'View Slip' : 'View Bill'}</span>
+          </Link>
+          <Link
+            href="/shop"
+            className="flex-1 h-11 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5"
+          >
+            <span>Continue Shopping</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
       </div>
     </div>
   );

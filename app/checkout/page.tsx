@@ -806,28 +806,42 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="bg-[#F8FAFC] py-6 sm:py-8 pb-28 min-h-screen">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6">
-
-        {/* Header Breadcrumbs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-200">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Checkout
-            </h1>
+    <div className="bg-[#F8FAFC] pb-28 min-h-screen">
+      {/* Flipkart-Style Sticky Checkout Header */}
+      <div className="sticky top-0 z-40 bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 shadow-2xs">
+        <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (step > 1) setStep((step - 1) as 1 | 2);
+                else router.push('/cart');
+              }}
+              className="p-1.5 -ml-1 rounded-full hover:bg-slate-100 text-slate-800 cursor-pointer shrink-0"
+              aria-label="Go Back"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-extrabold text-slate-900 truncate leading-tight">
+                {step === 1 ? 'Delivery Address' : step === 2 ? 'Order Summary' : 'Payments'}
+              </h1>
+              <span className="text-[10.5px] text-slate-500 font-medium block">
+                Step {step} of 3 • Ref #{tempOrderId}
+              </span>
+            </div>
           </div>
 
-          <Link
-            href="/cart"
-            className="text-xs font-semibold text-slate-600 hover:text-blue-600 flex items-center gap-1.5 w-fit"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Return to Cart</span>
-          </Link>
+          <span className="text-xs font-extrabold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg font-mono shrink-0">
+            ₹{formattedUpiAmount}
+          </span>
         </div>
+      </div>
 
-        {/* Modern 3-Step Checkout Stepper */}
-        <div className="flex items-center justify-between max-w-lg mx-auto mb-8 pb-2 px-2">
+      <div className="max-w-3xl mx-auto px-2.5 sm:px-6 pt-3 sm:pt-6">
+
+        {/* Compact Mobile-Friendly 3-Step Stepper */}
+        <div className="flex items-center justify-between max-w-md mx-auto mb-4 sm:mb-6 px-2">
           {([
             { num: 1 as const, label: 'Delivery Details' },
             { num: 2 as const, label: 'Order Review' },
@@ -982,7 +996,7 @@ export default function CheckoutPage() {
 
               {/* STEP 1: Customer & Delivery Address Form */}
               {step === 1 && (
-                <form id="checkout-step1-form" onSubmit={handleValidateStep1} className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+                <form id="checkout-step1-form" onSubmit={handleValidateStep1} className="rounded-2xl bg-white border border-slate-200 p-3.5 sm:p-6 shadow-xs space-y-5">
 
                   {/* Contact Information */}
                   <div>
@@ -1448,7 +1462,7 @@ export default function CheckoutPage() {
 
               {/* STEP 2: Order Review & Confirmation */}
               {step === 2 && (
-                <div className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+                <div className="rounded-2xl bg-white border border-slate-200 p-3.5 sm:p-6 shadow-xs space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <h3 className="text-base font-bold text-slate-900">
                       Review Your Order & Delivery Details
@@ -1593,230 +1607,200 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* STEP 3: UPI ID PAYMENT ONLY */}
+              {/* STEP 3: MOBILE-OPTIMIZED UPI ID PAYMENT */}
               {step === 3 && (
-                <div className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+                <div className="rounded-2xl bg-white border border-slate-200 p-3.5 sm:p-6 shadow-xs space-y-3.5">
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
-                        <span>Pay via Official UPI ID</span>
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                        Pay via Official UPI ID
                       </h3>
-                      <p className="text-xs text-slate-500 mt-1">
-                        Works smoothly with PhonePe, Google Pay, Paytm, BHIM &amp; all banking UPI apps.
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        PhonePe, Google Pay, Paytm, BHIM &amp; all UPI apps
                       </p>
                     </div>
-                    <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">
-                      Verified Merchant UPI ID
+                    <span className="text-[10.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-full shrink-0 whitespace-nowrap">
+                      Pay ₹{formattedUpiAmount}
                     </span>
                   </div>
 
-                  <div className="rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-50/40 to-white p-5 sm:p-6 space-y-5">
-                    <div className="text-center space-y-1">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100 px-3 py-1 rounded-full inline-block">
-                        Pay ₹{formattedUpiAmount}
-                      </span>
-                      <h4 className="text-lg sm:text-xl font-black text-slate-900">
-                        Pay to Official Showroom UPI ID
-                      </h4>
-                      <p className="text-xs text-slate-600">
-                        Copy the UPI ID below or tap Open UPI App — exact bill amount <strong className="text-slate-900">₹{formattedUpiAmount}</strong> will auto-fill.
-                      </p>
+                  {/* Compact 5-Minute UPI Security Countdown Bar */}
+                  <div className={`p-3 rounded-xl border transition-all ${isTimerExpired
+                    ? 'bg-rose-50 border-rose-300 text-rose-950'
+                    : paymentTimerSeconds <= 60
+                      ? 'bg-amber-50 border-amber-300 text-amber-950'
+                      : 'bg-emerald-50/90 border-emerald-300 text-emerald-950'
+                    }`}>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`relative flex h-2 w-2 shrink-0 ${isTimerExpired ? 'hidden' : ''}`}>
+                          <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${paymentTimerSeconds <= 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}></span>
+                          <span className={`relative inline-flex rounded-full h-2 w-2 ${paymentTimerSeconds <= 60 ? 'bg-amber-600' : 'bg-emerald-600'}`}></span>
+                        </span>
+                        <span className="text-xs font-extrabold truncate">
+                          {isTimerExpired ? 'Payment Session Expired' : 'UPI Security Window'}
+                        </span>
+                      </div>
+
+                      <div className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono font-black text-xs shrink-0 ${isTimerExpired
+                        ? 'bg-rose-950 text-rose-300'
+                        : paymentTimerSeconds <= 60
+                          ? 'bg-amber-950 text-amber-300 animate-pulse'
+                          : 'bg-emerald-950 text-emerald-300'
+                        }`}>
+                        <Clock className="w-3 h-3" />
+                        <span>{formatTimer(paymentTimerSeconds)}</span>
+                      </div>
                     </div>
 
-                    {/* Dynamic 5-Minute UPI Security Countdown Bar */}
-                    <div className={`p-4 rounded-2xl border transition-all ${isTimerExpired
-                      ? 'bg-rose-50 border-rose-300 text-rose-950 shadow-xs'
-                      : paymentTimerSeconds <= 60
-                        ? 'bg-amber-50 border-amber-300 text-amber-950 shadow-xs'
-                        : 'bg-emerald-50/90 border-emerald-300 text-emerald-950 shadow-xs'
-                      }`}>
-                      <div className="flex items-center justify-between gap-3 mb-2.5">
-                        <div className="flex items-center gap-2">
-                          <span className={`relative flex h-2.5 w-2.5 ${isTimerExpired ? 'hidden' : ''}`}>
-                            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${paymentTimerSeconds <= 60 ? 'bg-amber-500' : 'bg-emerald-500'
-                              }`}></span>
-                            <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${paymentTimerSeconds <= 60 ? 'bg-amber-600' : 'bg-emerald-600'
-                              }`}></span>
-                          </span>
-                          <span className="text-xs font-black tracking-tight">
-                            {isTimerExpired ? 'Payment Session Expired' : 'UPI Security Window'}
-                          </span>
-                        </div>
-
-                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full font-mono font-black text-xs sm:text-sm tracking-wider shadow-inner ${isTimerExpired
-                          ? 'bg-rose-950 text-rose-300'
+                    <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden mb-1.5">
+                      <div
+                        className={`h-full transition-all duration-1000 ease-linear rounded-full ${isTimerExpired
+                          ? 'w-0'
                           : paymentTimerSeconds <= 60
-                            ? 'bg-amber-950 text-amber-300 animate-pulse'
-                            : 'bg-emerald-950 text-emerald-300'
-                          }`}>
-                          <Clock className="w-3.5 h-3.5" />
-                          <span>{formatTimer(paymentTimerSeconds)}</span>
-                        </div>
-                      </div>
-
-                      <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden mb-2">
-                        <div
-                          className={`h-full transition-all duration-1000 ease-linear rounded-full ${isTimerExpired
-                            ? 'w-0'
-                            : paymentTimerSeconds <= 60
-                              ? 'bg-amber-500'
-                              : 'bg-emerald-600'
-                            }`}
-                          style={{
-                            width: `${Math.max(0, Math.min(100, (paymentTimerSeconds / 300) * 100))}%`
-                          }}
-                        />
-                      </div>
-
-                      <p className="text-[11px] opacity-85 leading-relaxed">
-                        {isTimerExpired
-                          ? 'This 5-minute payment window has expired for security. Please tap Refresh Session below to restart.'
-                          : 'Complete your UPI payment within 5 minutes and enter your UTR number below.'}
-                      </p>
-                    </div>
-
-                    {/* Official UPI ID Payment Card (No QR Code) */}
-                    <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-white border border-slate-200 shadow-md max-w-md mx-auto text-center">
-                      {isTimerExpired ? (
-                        <div className="py-4 space-y-4 w-full">
-                          <div className="w-16 h-16 rounded-2xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 mx-auto">
-                            <AlertCircle className="w-8 h-8" />
-                          </div>
-                          <div className="space-y-1">
-                            <h5 className="text-sm font-black text-slate-900">Payment Session Expired</h5>
-                            <p className="text-xs text-slate-500 max-w-[260px] mx-auto">
-                              The 5-minute payment window has ended. Restart timer to proceed safely.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleRegenerateUpiQr}
-                            className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-95"
-                          >
-                            <RotateCcw className="w-4 h-4" />
-                            <span>Refresh Session &amp; Restart Timer (5:00)</span>
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="flex items-center gap-2 mb-3 text-xs font-extrabold text-slate-900">
-                            <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-[11px] font-black">LS</div>
-                            <span>{upiName}</span>
-                          </div>
-
-                          {/* Official UPI ID Box */}
-                          <div className="w-full p-4 rounded-2xl bg-slate-50 border-2 border-slate-900 flex items-center justify-between gap-3 text-left">
-                            <div className="min-w-0">
-                              <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                                Official Showroom UPI ID
-                              </span>
-                              <strong className="text-base sm:text-lg font-black text-slate-900 font-mono select-all break-all">
-                                {upiId}
-                              </strong>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleCopyUpi}
-                              className="shrink-0 py-2 px-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-                            >
-                              {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                              <span>{copiedUpi ? 'Copied!' : 'Copy UPI ID'}</span>
-                            </button>
-                          </div>
-
-                          <div className="mt-3 w-full space-y-2">
-                            <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2 text-xs">
-                              <div className="text-left">
-                                <span className="text-[10px] text-blue-700 font-bold uppercase block">Exact Payable Amount</span>
-                                <strong className="text-base font-black text-slate-900 font-mono">
-                                  ₹{formattedUpiAmount}
-                                </strong>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={handleCopyAmount}
-                                className="py-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
-                              >
-                                {copiedAmount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                                <span>{copiedAmount ? 'Copied' : 'Copy Amt'}</span>
-                              </button>
-                            </div>
-
-                            <span className="text-[10.5px] text-slate-500 block">
-                              Order Reference: <strong className="font-mono text-slate-700">{tempOrderId}</strong>
-                            </span>
-                          </div>
-
-                          {/* Open UPI App CTA */}
-                          <a
-                            href={upiLinks.upi}
-                            target="_top"
-                            className="w-full mt-3 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/25 transition-all cursor-pointer text-center"
-                          >
-                            <Smartphone className="w-4 h-4 shrink-0" />
-                            <span>Open UPI App to Pay (₹{formattedUpiAmount})</span>
-                          </a>
-
-                          {/* Direct App Shortcuts (Mobile) */}
-                          <div className="grid grid-cols-3 gap-1.5 w-full mt-2">
-                            <a
-                              href={upiLinks.phonepe}
-                              target="_top"
-                              className="py-2 px-2 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 font-bold text-[11px] text-center transition-colors"
-                            >
-                              PhonePe
-                            </a>
-                            <a
-                              href={upiLinks.gpay}
-                              target="_top"
-                              className="py-2 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold text-[11px] text-center transition-colors"
-                            >
-                              Google Pay
-                            </a>
-                            <a
-                              href={upiLinks.paytm}
-                              target="_top"
-                              className="py-2 px-2 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-[11px] text-center transition-colors"
-                            >
-                              Paytm
-                            </a>
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    {/* Verification Step: Enter UTR / Transaction Ref */}
-                    <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3 max-w-md mx-auto">
-                      <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="delivery-upi-utr" className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                          <span>UPI Transaction Reference / UTR (12 Digits) *</span>
-                        </label>
-                        {isTimerExpired && (
-                          <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                            Session Expired
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500">
-                        After paying ₹{formattedUpiAmount} in GPay / PhonePe / Paytm, enter the UTR / UPI Ref ID shown in your app receipt.
-                      </p>
-                      <input
-                        id="delivery-upi-utr"
-                        type="text"
-                        required
-                        disabled={isTimerExpired}
-                        placeholder="e.g. 428172918273"
-                        value={utrNumber}
-                        onChange={(e) => setUtrNumber(e.target.value.trim())}
-                        className={`w-full h-11 px-3.5 rounded-xl border text-xs sm:text-sm font-mono tracking-wider focus:outline-none ${isTimerExpired
-                          ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                          : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-600'
                           }`}
+                        style={{
+                          width: `${Math.max(0, Math.min(100, (paymentTimerSeconds / 300) * 100))}%`
+                        }}
                       />
                     </div>
+
+                    <p className="text-[11px] opacity-85 leading-snug">
+                      {isTimerExpired
+                        ? 'Session expired. Tap Refresh Session below to restart.'
+                        : 'Pay within 5 minutes and enter your UTR number below.'}
+                    </p>
+                  </div>
+
+                  {/* Flat Clean UPI ID & Direct Pay Actions */}
+                  {isTimerExpired ? (
+                    <div className="py-5 px-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-3">
+                      <div className="w-12 h-12 rounded-2xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 mx-auto">
+                        <AlertCircle className="w-6 h-6" />
+                      </div>
+                      <div className="space-y-1">
+                        <h5 className="text-sm font-black text-slate-900">Payment Session Expired</h5>
+                        <p className="text-xs text-slate-500">
+                          The 5-minute window has ended. Restart timer to proceed safely.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleRegenerateUpiQr}
+                        className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span>Refresh Session &amp; Restart Timer (5:00)</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {/* Official Showroom UPI ID Row (Never wraps UPI ID awkwardly) */}
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 flex items-center justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
+                            Official UPI ID ({upiName})
+                          </span>
+                          <strong className="text-[14px] sm:text-base font-black text-slate-900 font-mono select-all whitespace-nowrap block mt-0.5">
+                            {upiId}
+                          </strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyUpi}
+                          className="shrink-0 h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedUpi ? 'Copied' : 'Copy ID'}</span>
+                        </button>
+                      </div>
+
+                      {/* Exact Payable Amount Row */}
+                      <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2.5">
+                        <div>
+                          <span className="text-[10px] text-blue-700 font-bold uppercase block">Exact Payable Amount</span>
+                          <strong className="text-base sm:text-lg font-black text-slate-900 font-mono">
+                            ₹{formattedUpiAmount}
+                          </strong>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCopyAmount}
+                          className="shrink-0 h-9 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          {copiedAmount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedAmount ? 'Copied' : 'Copy Amt'}</span>
+                        </button>
+                      </div>
+
+                      {/* Open UPI App + Direct App Shortcuts */}
+                      <a
+                        href={upiLinks.upi}
+                        target="_top"
+                        className="w-full h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm whitespace-nowrap"
+                      >
+                        <Smartphone className="w-4 h-4 shrink-0" />
+                        <span>Open UPI App to Pay (₹{formattedUpiAmount})</span>
+                      </a>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <a
+                          href={upiLinks.phonepe}
+                          target="_top"
+                          className="h-10 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 font-bold text-xs flex items-center justify-center whitespace-nowrap"
+                        >
+                          PhonePe
+                        </a>
+                        <a
+                          href={upiLinks.gpay}
+                          target="_top"
+                          className="h-10 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 font-bold text-xs flex items-center justify-center whitespace-nowrap"
+                        >
+                          Google Pay
+                        </a>
+                        <a
+                          href={upiLinks.paytm}
+                          target="_top"
+                          className="h-10 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-xs flex items-center justify-center whitespace-nowrap"
+                        >
+                          Paytm
+                        </a>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Verification Step: Enter UTR / Transaction Ref */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="delivery-upi-utr" className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>UTR / UPI Reference No. (12 Digits) *</span>
+                      </label>
+                      {isTimerExpired && (
+                        <span className="text-[10px] font-bold text-rose-600 bg-rose-100 px-2 py-0.5 rounded-full shrink-0">
+                          Expired
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 leading-snug">
+                      After paying ₹{formattedUpiAmount}, enter the 12-digit UTR / Ref ID from your UPI app receipt.
+                    </p>
+                    <input
+                      id="delivery-upi-utr"
+                      type="text"
+                      required
+                      disabled={isTimerExpired}
+                      placeholder="e.g. 428172918273"
+                      value={utrNumber}
+                      onChange={(e) => setUtrNumber(e.target.value.trim())}
+                      className={`w-full h-11 px-3.5 rounded-xl border text-sm font-mono tracking-wider focus:outline-none ${isTimerExpired
+                        ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                        : 'bg-white border-slate-300 text-slate-900 focus:border-blue-600'
+                        }`}
+                    />
                   </div>
 
                 </div>
@@ -1829,16 +1813,16 @@ export default function CheckoutPage() {
 
       </div>
 
-      {/* Flipkart-Style Fixed Bottom Checkout Action Bar */}
+      {/* Flipkart-Style Fixed Bottom Checkout Action Bar (No Back button clutter) */}
       <div
         className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
         style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
       >
-        <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-2.5 flex items-center justify-between gap-3">
+        <div className="max-w-3xl mx-auto px-3 sm:px-6 pt-2.5 flex items-center justify-between gap-2.5">
           {step === 1 && (
             <>
               <div>
-                <span className="text-[10.5px] font-semibold text-slate-500 block leading-none mb-0.5">Total Payable</span>
+                <span className="text-[10px] font-semibold text-slate-500 block leading-none mb-0.5">Total Payable</span>
                 <span className="text-lg sm:text-xl font-black text-slate-900 font-mono">
                   ₹{finalTotal.toLocaleString('en-IN')}
                 </span>
@@ -1846,7 +1830,7 @@ export default function CheckoutPage() {
               <button
                 type="submit"
                 form="checkout-step1-form"
-                className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+                className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap"
               >
                 <span>Continue</span>
                 <ArrowRight className="w-4 h-4" />
@@ -1856,25 +1840,16 @@ export default function CheckoutPage() {
 
           {step === 2 && (
             <>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer"
-                >
-                  Back
-                </button>
-                <div>
-                  <span className="text-[10.5px] font-semibold text-slate-500 block leading-none mb-0.5">Total Payable</span>
-                  <span className="text-base sm:text-xl font-black text-slate-900 font-mono">
-                    ₹{finalTotal.toLocaleString('en-IN')}
-                  </span>
-                </div>
+              <div>
+                <span className="text-[10px] font-semibold text-slate-500 block leading-none mb-0.5">Total Payable</span>
+                <span className="text-lg sm:text-xl font-black text-slate-900 font-mono">
+                  ₹{finalTotal.toLocaleString('en-IN')}
+                </span>
               </div>
               <button
                 type="button"
                 onClick={handleProceedToPayment}
-                className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+                className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap"
               >
                 <span>Continue</span>
                 <ArrowRight className="w-4 h-4" />
@@ -1884,28 +1859,19 @@ export default function CheckoutPage() {
 
           {step === 3 && (
             <>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer shrink-0"
-                >
-                  Back
-                </button>
-                <a
-                  href={upiLinks.upi}
-                  target="_top"
-                  className="h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-xs shrink-0"
-                >
-                  <Smartphone className="w-4 h-4 shrink-0" />
-                  <span>Pay Now</span>
-                </a>
-              </div>
+              <a
+                href={upiLinks.upi}
+                target="_top"
+                className="h-12 px-4 sm:px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-xs shrink-0 whitespace-nowrap"
+              >
+                <Smartphone className="w-4 h-4 shrink-0" />
+                <span>Pay Now</span>
+              </a>
               <button
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleFinalOrderSubmit}
-                className="flex-1 sm:flex-none sm:px-8 h-12 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] disabled:opacity-50 text-slate-950 font-extrabold text-xs sm:text-base flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+                className="flex-1 h-12 px-4 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] disabled:opacity-50 text-slate-950 font-extrabold text-xs sm:text-base flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap"
               >
                 {isSubmitting ? (
                   <span>Placing Order...</span>
