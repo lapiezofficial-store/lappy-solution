@@ -438,10 +438,10 @@ function AccountContent() {
   };
 
   return (
-    <div className="bg-[#F8FAFC] min-h-screen pb-20 font-sans">
+    <div className="bg-[#F8FAFC] min-h-screen pb-20 font-sans print:bg-white print:min-h-0 print:pb-0">
 
       {/* 1. FLIPKART STYLE BREADCRUMB BAR */}
-      <div className="bg-white border-b border-[#E5E7EB] py-2 px-3 sm:px-6 shadow-2xs">
+      <div className={`bg-white border-b border-[#E5E7EB] py-2 px-3 sm:px-6 shadow-2xs ${invoiceOrder ? 'print:hidden' : ''}`}>
         <div className="max-w-7xl mx-auto flex items-center gap-1.5 text-[11px] sm:text-xs text-[#6B7280]">
           <Link href="/" className="hover:text-[#1A56DB] transition-colors">Home</Link>
           <span>›</span>
@@ -452,7 +452,7 @@ function AccountContent() {
       </div>
 
       {/* 2. MAIN 2-COLUMN CONTAINER */}
-      <div className="max-w-7xl mx-auto px-2.5 sm:px-6 pt-4 sm:pt-6">
+      <div className={`max-w-7xl mx-auto px-2.5 sm:px-6 pt-4 sm:pt-6 ${invoiceOrder ? 'print:hidden' : ''}`}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-start">
 
           {/* ========================================================= */}
@@ -2114,47 +2114,51 @@ function AccountContent() {
       {/* MODAL: 18% GST TAX INVOICE (PRINTABLE / DOWNLOADABLE)     */}
       {/* ========================================================= */}
       {invoiceOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-7 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200 print:static print:inset-auto print:block print:bg-white print:backdrop-blur-none print:p-0">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-2xl print:max-w-none print:max-h-none print:overflow-visible print:rounded-none print:shadow-none">
 
-            {/* Header & Print controls */}
-            <div className="flex items-center justify-between pb-3 border-b border-gray-200 print:hidden">
-              <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-[#1A56DB]" />
-                <h3 className="font-extrabold text-base text-gray-900">
+            {/* Sticky Header & Print controls */}
+            <div className="sticky top-0 z-10 bg-white flex flex-wrap items-center justify-between gap-2 px-4 sm:px-7 py-3.5 border-b border-gray-200 rounded-t-2xl print:hidden">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="w-4 h-4 sm:w-5 sm:h-5 text-[#1A56DB] shrink-0" />
+                <h3 className="font-extrabold text-sm sm:text-base text-gray-900 truncate">
                   Tax Invoice / Bill of Supply
                 </h3>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <Link
                   href={`/invoice/${invoiceOrder.orderId}`}
                   target="_blank"
-                  className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors"
+                  className="h-8 px-2.5 sm:px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   <span>Full A4 Invoice</span>
                 </Link>
                 <button
+                  type="button"
                   onClick={() => window.print()}
-                  className="h-8 px-3 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs"
+                  className="h-8 px-2.5 sm:px-3 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-[11px] sm:text-xs flex items-center gap-1.5 shadow-2xs cursor-pointer whitespace-nowrap"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print / PDF</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setInvoiceOrder(null)}
-                  className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-900"
+                  className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 hover:text-gray-900 cursor-pointer shrink-0"
+                  aria-label="Close Invoice"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
+            <div className="p-3 sm:p-7 print:p-0">
             {/* Printable Invoice Sheet */}
-            <div className="p-4 sm:p-6 border border-gray-200 rounded-xl space-y-5 text-xs bg-white">
+            <div className="p-3.5 sm:p-6 border border-gray-200 rounded-xl space-y-4 sm:space-y-5 text-xs bg-white print:border-0 print:rounded-none print:p-2">
 
               {/* Store Biller & GSTIN */}
-              <div className="flex justify-between items-start border-b border-gray-200 pb-4">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 border-b border-gray-200 pb-4">
                 <div>
                   <h2 className="text-lg font-black text-gray-900 tracking-tight">
                     {siteSettings?.siteName || STORE_INFO.name}
@@ -2168,7 +2172,7 @@ function AccountContent() {
                   </p>
                 </div>
 
-                <div className="text-right">
+                <div className="sm:text-right">
                   <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200 inline-block">
                     ORIGINAL FOR RECIPIENT
                   </span>
@@ -2183,7 +2187,7 @@ function AccountContent() {
               </div>
 
               {/* Bill To Customer */}
-              <div className="grid grid-cols-2 gap-4 pb-3 border-b border-gray-200 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 pb-3 border-b border-gray-200 text-xs">
                 <div>
                   <span className="font-bold text-gray-400 uppercase text-[10px] block">BILLED TO (CUSTOMER)</span>
                   <strong className="font-extrabold text-sm text-gray-900 block mt-0.5">
@@ -2193,7 +2197,7 @@ function AccountContent() {
                   <span className="text-gray-500 block text-[11px]">{invoiceOrder.shippingAddress || 'Garhwa Showroom Counter Pickup'}</span>
                 </div>
 
-                <div className="text-right">
+                <div className="sm:text-right">
                   <span className="font-bold text-gray-400 uppercase text-[10px] block">PAYMENT & SETTLEMENT</span>
                   <strong className="font-bold text-emerald-700 block mt-0.5">
                     {invoiceOrder.paymentStatus || 'Verified'}
@@ -2242,7 +2246,7 @@ function AccountContent() {
 
               {/* Totals Calculation */}
               <div className="pt-3 border-t border-gray-200 flex justify-end">
-                <div className="w-64 space-y-1.5 text-xs">
+                <div className="w-full sm:w-64 space-y-1.5 text-xs">
                   {(() => {
                     const rawTotal = Number(invoiceOrder.totalAmount) || 0;
                     const fallbackItemsSum = Array.isArray(invoiceOrder.items)
@@ -2303,6 +2307,7 @@ function AccountContent() {
                 <span className="font-bold text-gray-600">Lapiez Garhwa</span>
               </div>
 
+            </div>
             </div>
 
           </div>
