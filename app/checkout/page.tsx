@@ -7,7 +7,7 @@ import {
   ShieldCheck, Truck, Store, Check, ArrowLeft,
   ArrowRight,
   Copy, CheckCircle2, AlertCircle, Tag, Sparkles,
-  MapPin, Navigation, Loader2, Clock, RotateCcw,
+  MapPin, Navigation, Loader2,
   Plus, Pencil, Trash2, UserPlus, User
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
@@ -66,27 +66,6 @@ export default function CheckoutPage() {
   const [isAddressFormOpen, setIsAddressFormOpen] = useState<boolean>(true);
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [addressLabel, setAddressLabel] = useState<'Home' | 'Work' | 'Other'>('Home');
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem('ls_checkout_addresses');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setSavedAddresses(parsed);
-          const first = parsed[0];
-          setSelectedAddressId(first.id);
-          setStreetAddress((prev) => prev || first.streetAddress || '');
-          setLandmark((prev) => prev || first.landmark || '');
-          setCity((prev) => prev || first.city || 'Garhwa');
-          setPincode((prev) => prev || first.pincode || '822114');
-          setCustomerName((prev) => prev || first.name || '');
-          setPhone((prev) => prev || first.phone || '');
-          setIsAddressFormOpen(false);
-        }
-      }
-    } catch { }
-  }, []);
 
   const persistSavedAddresses = (list: SavedCheckoutAddress[]) => {
     setSavedAddresses(list);
@@ -150,12 +129,18 @@ export default function CheckoutPage() {
       showToast('Please enter Name, Mobile, Street Address, and Pincode to save address.');
       return;
     }
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      showToast('Please enter a valid 10-digit Indian mobile number (starting with 6-9).');
+      return;
+    }
+    setPhone(cleanPhone);
     const addrId = editingAddressId || `addr-${Date.now()}`;
     const newEntry: SavedCheckoutAddress = {
       id: addrId,
       label: addressLabel,
       name: customerName.trim(),
-      phone: phone.trim(),
+      phone: cleanPhone,
       streetAddress: streetAddress.trim(),
       landmark: landmark.trim(),
       city: city.trim() || 'Garhwa',
@@ -226,58 +211,129 @@ export default function CheckoutPage() {
   const [businessName, setBusinessName] = useState('');
   const [poNumber, setPoNumber] = useState('');
 
-  // Fresh UPI ID Payment + 5-Minute Security Timer State
+  // Direct UPI ID Payment State (no session expiry timer)
   const [utrNumber, setUtrNumber] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingOrder = React.useRef(false);
+  const hasRestoredDraftRef = React.useRef(false);
   const [tempOrderId, setTempOrderId] = useState('');
   const [inputCouponCode, setInputCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
-  const [paymentTimerSeconds, setPaymentTimerSeconds] = useState(300);
-  const [isTimerExpired, setIsTimerExpired] = useState(false);
 
-  // Generate unique order ID on mount
+  // Restore saved addresses & persisted checkout draft (preserves state when switching to UPI app)
   useEffect(() => {
-    const randomDigits = Math.floor(10000 + Math.random() * 90000);
-    setTempOrderId(`LPZ-${randomDigits}`);
-  }, []);
+    let parsedAddresses: SavedCheckoutAddress[] = [];
+    try {
+      const rawAddr = localStorage.getItem('ls_checkout_addresses');
+      if (rawAddr) {
+        const parsed = JSON.parse(rawAddr);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          parsedAddresses = parsed;
+          setSavedAddresses(parsedAddresses);
+        }
+      }
+    } catch { }
 
-  // 5-minute (300s) Countdown Timer Effect for UPI QR Payment
-  useEffect(() => {
-    if (step !== 3) return;
-    if (paymentTimerSeconds <= 0) {
-      setIsTimerExpired(true);
-      return;
+    let restoredDraft = false;
+    try {
+      const rawDraft = localStorage.getItem('ls_checkout_draft') || sessionStorage.getItem('ls_checkout_draft');
+      if (rawDraft) {
+        const draft = JSON.parse(rawDraft);
+        if (draft && typeof draft === 'object') {
+          restoredDraft = true;
+          if (draft.step === 1 || draft.step === 2 || draft.step === 3) setStep(draft.step);
+          if (typeof draft.customerName === 'string' && draft.customerName) setCustomerName(draft.customerName);
+          if (typeof draft.phone === 'string' && draft.phone) setPhone(draft.phone);
+          if (typeof draft.email === 'string') setEmail(draft.email);
+          if (draft.deliveryType === 'delivery' || draft.deliveryType === 'pickup') setDeliveryType(draft.deliveryType);
+          if (typeof draft.streetAddress === 'string' && draft.streetAddress) setStreetAddress(draft.streetAddress);
+          if (typeof draft.landmark === 'string') setLandmark(draft.landmark);
+          if (typeof draft.city === 'string' && draft.city) setCity(draft.city);
+          if (typeof draft.pincode === 'string' && draft.pincode) setPincode(draft.pincode);
+          if (typeof draft.orderNotes === 'string') setOrderNotes(draft.orderNotes);
+          if (typeof draft.needGst === 'boolean') setNeedGst(draft.needGst);
+          if (typeof draft.gstin === 'string') setGstin(draft.gstin);
+          if (typeof draft.businessName === 'string') setBusinessName(draft.businessName);
+          if (typeof draft.poNumber === 'string') setPoNumber(draft.poNumber);
+          if (typeof draft.utrNumber === 'string') setUtrNumber(draft.utrNumber);
+          if (typeof draft.selectedAddressId === 'string') {
+            setSelectedAddressId(draft.selectedAddressId);
+            setIsAddressFormOpen(false);
+          }
+          if (typeof draft.tempOrderId === 'string' && draft.tempOrderId) {
+            setTempOrderId(draft.tempOrderId);
+          } else {
+            const randomDigits = Math.floor(10000 + Math.random() * 90000);
+            setTempOrderId(`LPZ-${randomDigits}`);
+          }
+        }
+      }
+    } catch { }
+
+    if (!restoredDraft) {
+      const randomDigits = Math.floor(10000 + Math.random() * 90000);
+      setTempOrderId(`LPZ-${randomDigits}`);
+      if (parsedAddresses.length > 0) {
+        const first = parsedAddresses[0];
+        setSelectedAddressId(first.id);
+        setStreetAddress((prev) => prev || first.streetAddress || '');
+        setLandmark((prev) => prev || first.landmark || '');
+        setCity((prev) => prev || first.city || 'Garhwa');
+        setPincode((prev) => prev || first.pincode || '822114');
+        setCustomerName((prev) => prev || first.name || '');
+        setPhone((prev) => prev || first.phone || '');
+        setIsAddressFormOpen(false);
+      }
     }
 
-    const interval = setInterval(() => {
-      setPaymentTimerSeconds((prev) => {
-        if (prev <= 1) {
-          setIsTimerExpired(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    hasRestoredDraftRef.current = true;
+  }, []);
 
-    return () => clearInterval(interval);
-  }, [step, paymentTimerSeconds]);
-
-  const handleRegenerateUpiQr = () => {
-    const randomDigits = Math.floor(10000 + Math.random() * 90000);
-    setTempOrderId(`LPZ-${randomDigits}`);
-    setPaymentTimerSeconds(300);
-    setIsTimerExpired(false);
-    setUtrNumber('');
-    showToast('Payment session refreshed. The 5-minute timer has restarted.');
-  };
-
-  const formatTimer = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
+  // Auto-persist checkout draft so switching to PhonePe/GPay/Paytm & back never wipes form or UTR
+  useEffect(() => {
+    if (!hasRestoredDraftRef.current) return;
+    const saveDraft = () => {
+      try {
+        const payload = JSON.stringify({
+          step,
+          customerName,
+          phone,
+          email,
+          deliveryType,
+          streetAddress,
+          landmark,
+          city,
+          pincode,
+          orderNotes,
+          needGst,
+          gstin,
+          businessName,
+          poNumber,
+          utrNumber,
+          tempOrderId,
+          selectedAddressId,
+          updatedAt: Date.now(),
+        });
+        localStorage.setItem('ls_checkout_draft', payload);
+        sessionStorage.setItem('ls_checkout_draft', payload);
+      } catch { }
+    };
+    saveDraft();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') saveDraft();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', saveDraft);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', saveDraft);
+    };
+  }, [
+    step, customerName, phone, email, deliveryType, streetAddress,
+    landmark, city, pincode, orderNotes, needGst, gstin, businessName,
+    poNumber, utrNumber, tempOrderId, selectedAddressId,
+  ]);
 
   const isPickupOrder = deliveryType === 'pickup';
   const currentDeliveryFee = isPickupOrder
@@ -357,6 +413,7 @@ export default function CheckoutPage() {
       id: `usr-${Date.now()}`,
       name: fastSignInName.trim(),
       email: emailToUse,
+      phone: cleanPhone,
     });
     setCustomerName(fastSignInName.trim());
     setPhone(cleanPhone);
@@ -617,9 +674,15 @@ export default function CheckoutPage() {
   const handleValidateStep1 = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !phone.trim()) {
-      showToast('Please enter your full name and phone number');
+      showToast('Please enter your full name and 10-digit mobile number');
       return;
     }
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      showToast('Please enter a valid 10-digit Indian mobile number (starting with 6-9)');
+      return;
+    }
+    if (cleanPhone !== phone) setPhone(cleanPhone);
     if (deliveryType === 'delivery') {
       if (!streetAddress.trim() || !pincode.trim()) {
         showToast('Please enter your delivery street address and pincode');
@@ -667,25 +730,36 @@ export default function CheckoutPage() {
   };
 
   const handleProceedToPayment = () => {
-    setPaymentTimerSeconds(300);
-    setIsTimerExpired(false);
     setStep(3);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleFinalOrderSubmit = async () => {
     if (submittingOrder.current) return;
-    if (isTimerExpired) {
-      showToast('UPI payment session timed out. Please tap "Refresh Session & Restart Timer" to proceed.');
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    if (!customerName.trim() || !/^[6-9]\d{9}$/.test(cleanPhone)) {
+      showToast('Please enter your Name and valid 10-digit mobile number in Step 1.');
+      setStep(1);
+      setIsAddressFormOpen(true);
       return;
     }
+    if (deliveryType === 'delivery' && (!streetAddress.trim() || !pincode.trim())) {
+      showToast('Please enter your delivery address and pincode in Step 1.');
+      setStep(1);
+      setIsAddressFormOpen(true);
+      return;
+    }
+
     const isPickup = deliveryType === 'pickup';
     const effectiveUtr = utrNumber.trim();
 
     if (!effectiveUtr || !/^[A-Za-z0-9-]{6,40}$/.test(effectiveUtr)) {
       showToast('Please enter your 12-digit UPI Transaction Reference (UTR) after completing payment.');
       const el = document.getElementById('delivery-upi-utr');
-      if (el) el.focus();
+      if (el) {
+        el.focus();
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 200);
+      }
       return;
     }
 
@@ -705,8 +779,8 @@ export default function CheckoutPage() {
     const newOrder = {
       orderId: tempOrderId,
       customerId: customer?.id || `cust-${Date.now()}`,
-      customerName,
-      phone,
+      customerName: customerName.trim(),
+      phone: cleanPhone,
       email: email || customer?.email || 'customer@lapiez.com',
       address: fullAddress,
       deliveryType: isPickup ? 'pickup' : 'delivery',
@@ -758,6 +832,10 @@ export default function CheckoutPage() {
 
     try {
       const createdInvoice = await placeOrder(newOrder);
+      try {
+        localStorage.removeItem('ls_checkout_draft');
+        sessionStorage.removeItem('ls_checkout_draft');
+      } catch { }
       const confirmedOrderId = createdInvoice?.orderId || tempOrderId;
       router.push(`/order-success/${encodeURIComponent(confirmedOrderId)}`);
     } catch (error) {
@@ -789,7 +867,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="bg-[#F8FAFC] pb-28 min-h-screen">
+    <div className="bg-[#F8FAFC] pb-64 sm:pb-32 min-h-screen">
       {/* Flipkart-Style Sticky Checkout Header */}
       <div className="sticky top-0 z-40 bg-white border-b border-slate-200 px-3 sm:px-6 py-2.5 shadow-2xs">
         <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
@@ -1608,139 +1686,64 @@ export default function CheckoutPage() {
                     </span>
                   </div>
 
-                  {/* Compact 5-Minute UPI Security Countdown Bar */}
-                  <div className={`p-3 rounded-xl border transition-all ${isTimerExpired
-                    ? 'bg-rose-50 border-rose-300 text-rose-950'
-                    : paymentTimerSeconds <= 60
-                      ? 'bg-amber-50 border-amber-300 text-amber-950'
-                      : 'bg-emerald-50/90 border-emerald-300 text-emerald-950'
-                    }`}>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className={`relative flex h-2 w-2 shrink-0 ${isTimerExpired ? 'hidden' : ''}`}>
-                          <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${paymentTimerSeconds <= 60 ? 'bg-amber-500' : 'bg-emerald-500'}`}></span>
-                          <span className={`relative inline-flex rounded-full h-2 w-2 ${paymentTimerSeconds <= 60 ? 'bg-amber-600' : 'bg-emerald-600'}`}></span>
+                  {/* Direct UPI ID & Exact Amount Card */}
+                  <div className="space-y-3">
+                    {/* Official Showroom UPI ID Row (Never wraps UPI ID awkwardly) */}
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 flex items-center justify-between gap-2.5">
+                      <div className="min-w-0">
+                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
+                          Official UPI ID ({upiName})
                         </span>
-                        <span className="text-xs font-extrabold truncate">
-                          {isTimerExpired ? 'Payment Session Expired' : 'UPI Security Window'}
-                        </span>
-                      </div>
-
-                      <div className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono font-black text-xs shrink-0 ${isTimerExpired
-                        ? 'bg-rose-950 text-rose-300'
-                        : paymentTimerSeconds <= 60
-                          ? 'bg-amber-950 text-amber-300 animate-pulse'
-                          : 'bg-emerald-950 text-emerald-300'
-                        }`}>
-                        <Clock className="w-3 h-3" />
-                        <span>{formatTimer(paymentTimerSeconds)}</span>
-                      </div>
-                    </div>
-
-                    <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden mb-1.5">
-                      <div
-                        className={`h-full transition-all duration-1000 ease-linear rounded-full ${isTimerExpired
-                          ? 'w-0'
-                          : paymentTimerSeconds <= 60
-                            ? 'bg-amber-500'
-                            : 'bg-emerald-600'
-                          }`}
-                        style={{
-                          width: `${Math.max(0, Math.min(100, (paymentTimerSeconds / 300) * 100))}%`
-                        }}
-                      />
-                    </div>
-
-                    <p className="text-[11px] opacity-85 leading-snug">
-                      {isTimerExpired
-                        ? 'Session expired. Tap Refresh Session below to restart.'
-                        : 'Pay within 5 minutes and enter your UTR number below.'}
-                    </p>
-                  </div>
-
-                  {/* Flat Clean UPI ID & Direct Pay Actions */}
-                  {isTimerExpired ? (
-                    <div className="py-5 px-4 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-3">
-                      <div className="w-12 h-12 rounded-2xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 mx-auto">
-                        <AlertCircle className="w-6 h-6" />
-                      </div>
-                      <div className="space-y-1">
-                        <h5 className="text-sm font-black text-slate-900">Payment Session Expired</h5>
-                        <p className="text-xs text-slate-500">
-                          The 5-minute window has ended. Restart timer to proceed safely.
-                        </p>
+                        <strong className="text-[14px] sm:text-base font-black text-slate-900 font-mono select-all whitespace-nowrap block mt-0.5">
+                          {upiId}
+                        </strong>
                       </div>
                       <button
                         type="button"
-                        onClick={handleRegenerateUpiQr}
-                        className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                        onClick={handleCopyUpi}
+                        className="shrink-0 h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                       >
-                        <RotateCcw className="w-4 h-4" />
-                        <span>Refresh Session &amp; Restart Timer (5:00)</span>
+                        {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedUpi ? 'Copied' : 'Copy ID'}</span>
                       </button>
                     </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {/* Official Showroom UPI ID Row (Never wraps UPI ID awkwardly) */}
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 flex items-center justify-between gap-2.5">
-                        <div className="min-w-0">
-                          <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                            Official UPI ID ({upiName})
-                          </span>
-                          <strong className="text-[14px] sm:text-base font-black text-slate-900 font-mono select-all whitespace-nowrap block mt-0.5">
-                            {upiId}
-                          </strong>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleCopyUpi}
-                          className="shrink-0 h-9 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedUpi ? 'Copied' : 'Copy ID'}</span>
-                        </button>
-                      </div>
 
-                      {/* Exact Payable Amount Row */}
-                      <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2.5">
-                        <span className="text-xs text-blue-800 font-bold uppercase tracking-wide">
-                          Exact Payable Amount
-                        </span>
-                        <strong className="text-base sm:text-lg font-black text-slate-900 font-mono">
-                          ₹{formattedUpiAmount}
-                        </strong>
-                      </div>
+                    {/* Exact Payable Amount Row */}
+                    <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2.5">
+                      <span className="text-xs text-blue-800 font-bold uppercase tracking-wide">
+                        Exact Payable Amount
+                      </span>
+                      <strong className="text-base sm:text-lg font-black text-slate-900 font-mono">
+                        ₹{formattedUpiAmount}
+                      </strong>
                     </div>
-                  )}
+                  </div>
 
-                  {/* Verification Step: Enter UTR / Transaction Ref */}
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="delivery-upi-utr" className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>UTR / UPI Reference No. (12 Digits) *</span>
-                      </label>
-                      {isTimerExpired && (
-                        <span className="text-[10px] font-bold text-rose-600 bg-rose-100 px-2 py-0.5 rounded-full shrink-0">
-                          Expired
-                        </span>
-                      )}
-                    </div>
+                  {/* Verification Step: Enter UTR / Transaction Ref (Auto-scrolls above mobile keyboard) */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2 scroll-mt-24">
+                    <label htmlFor="delivery-upi-utr" className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>UTR / UPI Reference No. (12 Digits) *</span>
+                    </label>
                     <p className="text-[11px] text-slate-500 leading-snug">
-                      After paying ₹{formattedUpiAmount}, enter the 12-digit UTR / Ref ID from your UPI app receipt.
+                      After paying ₹{formattedUpiAmount} on {upiId}, enter the 12-digit UTR / Ref ID from your UPI app receipt.
                     </p>
                     <input
                       id="delivery-upi-utr"
                       type="text"
                       required
-                      disabled={isTimerExpired}
+                      autoComplete="off"
+                      spellCheck={false}
                       placeholder="e.g. 428172918273"
                       value={utrNumber}
-                      onChange={(e) => setUtrNumber(e.target.value.trim())}
-                      className={`w-full h-11 px-3.5 rounded-xl border text-sm font-mono tracking-wider focus:outline-none ${isTimerExpired
-                        ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                        : 'bg-white border-slate-300 text-slate-900 focus:border-blue-600'
-                        }`}
+                      onFocus={(e) => {
+                        const el = e.currentTarget;
+                        setTimeout(() => {
+                          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }, 250);
+                      }}
+                      onChange={(e) => setUtrNumber(e.target.value.replace(/\s+/g, ''))}
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-300 bg-white text-base sm:text-sm font-mono tracking-wider text-slate-900 focus:outline-none focus:border-blue-600 scroll-mt-24"
                     />
                   </div>
 
