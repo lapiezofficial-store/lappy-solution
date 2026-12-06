@@ -10513,134 +10513,23 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Payment Methods Activation Panel */}
+        {/* Fresh UPI QR Mode Summary */}
         <div className="pt-3 border-t border-gray-100 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-bold text-gray-900 text-xs">
-                Active Customer Checkout Payment Methods
-              </h4>
-              <p className="text-[11px] text-gray-500">
-                Enable or disable any payment option. Only active methods will appear on the customer checkout page.
-              </p>
+          <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <QrCode className="w-5 h-5 text-[#1A56DB] shrink-0 mt-0.5" />
+              <div>
+                <h4 className="font-bold text-gray-900 text-xs">
+                  Checkout Payment Mode: Fresh Standard UPI QR Only
+                </h4>
+                <p className="text-[11px] text-gray-600 mt-0.5">
+                  All legacy payment tabs (NetBanking, COD, Store Pickup cash, and high-risk locked-amount timers) are removed. Customers scan your clean UPI QR (<strong className="font-mono">{upiId}</strong>) and submit their UTR reference.
+                </p>
+              </div>
             </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
-              {[enableUPI, enableBankTransfer, enableStorePickup, enableCOD].filter(Boolean).length} / 4 Active
+            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+              Active
             </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Option 1: UPI Dynamic QR */}
-            <div className={`p-3.5 rounded-xl border transition-all ${enableUPI ? 'bg-blue-50/50 border-blue-300 shadow-2xs' : 'bg-gray-50/80 border-gray-200 opacity-60'
-              }`}>
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-2">
-                  <QrCode className={`w-4 h-4 ${enableUPI ? 'text-blue-600' : 'text-gray-400'}`} />
-                  <strong className="text-xs font-bold text-gray-900">UPI Dynamic QR Code</strong>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={enableUPI}
-                    onChange={(e) => setEnableUPI(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
-                </label>
-              </div>
-              <p className="text-[11px] text-gray-600">
-                Live QR generation (GPay, PhonePe, Paytm, BHIM) with 5m timer.
-              </p>
-              <span className={`inline-block mt-2 text-[10px] font-bold px-2 py-0.5 rounded-md ${enableUPI ? 'bg-blue-100 text-blue-800' : 'bg-gray-200 text-gray-600'
-                }`}>
-                {enableUPI ? 'Enabled in Checkout' : 'Disabled / Hidden'}
-              </span>
-            </div>
-
-            {/* Option 2: Bank Transfer / IMPS */}
-            <div className={`p-3.5 rounded-xl border transition-all ${enableBankTransfer ? 'bg-emerald-50/50 border-emerald-300 shadow-2xs' : 'bg-gray-50/80 border-gray-200 opacity-60'
-              }`}>
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-2">
-                  <Building2 className={`w-4 h-4 ${enableBankTransfer ? 'text-emerald-600' : 'text-gray-400'}`} />
-                  <strong className="text-xs font-bold text-gray-900">Bank Transfer / IMPS / NEFT</strong>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={enableBankTransfer}
-                    onChange={(e) => setEnableBankTransfer(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
-                </label>
-              </div>
-              <p className="text-[11px] text-gray-600">
-                Displays official showroom bank account (Union Bank) for direct settlement.
-              </p>
-              <span className={`inline-block mt-2 text-[10px] font-bold px-2 py-0.5 rounded-md ${enableBankTransfer ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-600'
-                }`}>
-                {enableBankTransfer ? 'Enabled in Checkout' : 'Disabled / Hidden'}
-              </span>
-            </div>
-
-            {/* Option 3: Pickup from Store */}
-            <div className={`p-3.5 rounded-xl border transition-all ${enableStorePickup ? 'bg-purple-50/50 border-purple-300 shadow-2xs' : 'bg-gray-50/80 border-gray-200 opacity-60'
-              }`}>
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-2">
-                  <Store className={`w-4 h-4 ${enableStorePickup ? 'text-purple-600' : 'text-gray-400'}`} />
-                  <strong className="text-xs font-bold text-gray-900">Pickup from Store (Counter Pay)</strong>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={enableStorePickup}
-                    onChange={(e) => setEnableStorePickup(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
-                </label>
-              </div>
-              <p className="text-[11px] text-gray-600">
-                Customer inspects hardware at Chiniya Road showroom counter and pays in person.
-              </p>
-              <span className={`inline-block mt-2 text-[10px] font-bold px-2 py-0.5 rounded-md ${enableStorePickup ? 'bg-purple-100 text-purple-800' : 'bg-gray-200 text-gray-600'
-                }`}>
-                {enableStorePickup ? 'Enabled in Checkout' : 'Disabled / Hidden'}
-              </span>
-            </div>
-
-            {/* Option 4: Cash on Delivery (COD) */}
-            <div className={`p-3.5 rounded-xl border transition-all ${enableCOD ? 'bg-amber-50/50 border-amber-300 shadow-2xs' : 'bg-gray-50/80 border-gray-200 opacity-60'
-              }`}>
-              <div className="flex items-center justify-between mb-1.5">
-                <div className="flex items-center gap-2">
-                  <Banknote className={`w-4 h-4 ${enableCOD ? 'text-amber-600' : 'text-gray-400'}`} />
-                  <strong className="text-xs font-bold text-gray-900">Cash on Delivery (COD)</strong>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    id="codEnabled"
-                    checked={enableCOD}
-                    onChange={(e) => {
-                      setEnableCOD(e.target.checked);
-                      setCodEnabled(e.target.checked);
-                    }}
-                    className="sr-only peer"
-                  />
-                  <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-600"></div>
-                </label>
-              </div>
-              <p className="text-[11px] text-gray-600">
-                Zero advance required; customer pays cash or QR to delivery agent in Garhwa.
-              </p>
-              <span className={`inline-block mt-2 text-[10px] font-bold px-2 py-0.5 rounded-md ${enableCOD ? 'bg-amber-100 text-amber-800' : 'bg-gray-200 text-gray-600'
-                }`}>
-                {enableCOD ? 'Enabled in Checkout' : 'Disabled / Hidden'}
-              </span>
-            </div>
           </div>
         </div>
       </div>

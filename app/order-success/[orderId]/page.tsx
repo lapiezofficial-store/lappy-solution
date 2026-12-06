@@ -12,6 +12,8 @@ import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { useStore } from '../../../context/StoreContext';
 import { STORE_INFO, getCleanWhatsAppNumber } from '../../../data/storeData';
 import { getHsnCodeForCategory, convertAmountToWords } from '../../../lib/invoiceUtils';
+import { buildSafeUpiUri } from '../../../lib/upi';
+import { QRCodeSVG } from 'qrcode.react';
 import { supabase } from '../../../lib/supabase';
 import OrderChatModal from '../../../components/OrderChatModal';
 import { isOrderDispatched } from '../../../lib/orderStatus';
@@ -235,7 +237,7 @@ export default function OrderSuccessPage() {
   const totalTax = Math.round((itemsNetTotal - taxableValue) * 100) / 100;
   const cgst = Math.round((totalTax / 2) * 100) / 100;
   const sgst = Math.round((totalTax - cgst) * 100) / 100;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(`upi://pay?pa=${paymentSettings?.upiId || 'lappy.solution@ybl'}&pn=LAPIEZ%20GARHWA&am=${grandTotal}&cu=INR&tn=Invoice%20${order.orderId}`)}`;
+  const safeUpiUri = buildSafeUpiUri(paymentSettings?.upiId, paymentSettings?.upiName);
 
   // Pickup & approval detection
   const isPickup = Boolean(
@@ -455,15 +457,20 @@ export default function OrderSuccessPage() {
           {/* Tax Calculation & UPI QR Box */}
           <div className="pt-3 border-t border-gray-200 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs">
             <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 w-full sm:w-auto">
-              <img
-                src={qrUrl}
-                alt="UPI Payment QR"
-                className="w-16 h-16 rounded-lg border border-gray-300 bg-white p-1 flex-shrink-0"
-              />
+              <div className="rounded-lg border border-gray-300 bg-white p-1 flex-shrink-0">
+                <QRCodeSVG
+                  value={safeUpiUri}
+                  size={64}
+                  level="M"
+                  includeMargin={true}
+                  bgColor="#ffffff"
+                  fgColor="#0f172a"
+                />
+              </div>
               <div className="space-y-0.5 text-[11px]">
                 <span className="font-bold text-gray-900 block flex items-center gap-1">
                   <QrCode className="w-3.5 h-3.5 text-[#1A56DB]" />
-                  <span>Dynamic UPI Payment QR</span>
+                  <span>Official UPI Payment QR</span>
                 </span>
                 <span className="text-gray-500 font-mono block">VPA: {paymentSettings?.upiId || 'lappy.solution@ybl'}</span>
                 <span className="text-emerald-700 font-bold block">Amount: ₹{grandTotal.toLocaleString('en-IN')}</span>

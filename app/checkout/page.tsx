@@ -5,14 +5,15 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ShieldCheck, Truck, Store, Check, ArrowLeft,
-  ArrowRight, QrCode, CreditCard, Banknote, Smartphone,
-  Copy, CheckCircle2, Lock, Building, UploadCloud, AlertCircle, Tag,
-  User, UserCheck, LogIn, LogOut, Clock, RotateCcw, Sparkles, ExternalLink, MapPin, Navigation, Loader2
+  ArrowRight, QrCode, Smartphone,
+  Copy, CheckCircle2, AlertCircle, Tag, Sparkles,
+  MapPin, Navigation, Loader2, Download
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
 import { subscribeToCmsUpdates } from '../../lib/adminApi';
+import { buildSafeUpiUri } from '../../lib/upi';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function CheckoutPage() {
@@ -23,9 +24,6 @@ export default function CheckoutPage() {
     showToast,
     siteSettings,
     paymentSettings,
-    paymentMethodsConfig,
-    bankAccounts,
-    invoiceSettings,
     coupons,
     appliedCoupon,
     couponDiscount,
@@ -106,84 +104,16 @@ export default function CheckoutPage() {
   const [businessName, setBusinessName] = useState('');
   const [poNumber, setPoNumber] = useState('');
 
-  // Payment State
-  const [paymentMethod, setPaymentMethod] = useState<'upi_qr' | 'cod' | 'netbanking' | 'store_pickup'>('upi_qr');
-  const [pickupPaymentMode, setPickupPaymentMode] = useState<'cash' | 'online'>('cash');
-  const [pickupHandedBy, setPickupHandedBy] = useState('');
-  const [staffCodeInput, setStaffCodeInput] = useState('');
-  const [isVerifyingStaff, setIsVerifyingStaff] = useState(false);
-  const [verifiedStaff, setVerifiedStaff] = useState<{ id: string; name: string; staffCode: string; role: string } | null>(null);
-  const [staffVerifyError, setStaffVerifyError] = useState<string | null>(null);
-
-  const handleVerifyStaff = async (codeToVerify?: string) => {
-    const code = (codeToVerify ?? staffCodeInput).trim();
-    if (!code) {
-      setStaffVerifyError('Please enter Staff Code, ID, or PIN.');
-      return;
-    }
-    setIsVerifyingStaff(true);
-    setStaffVerifyError(null);
-    try {
-      const res = await fetch('/api/staff/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
-      });
-      const data = await res.json();
-      if (res.ok && data.valid && data.staff) {
-        setVerifiedStaff(data.staff);
-        setPickupHandedBy(`${data.staff.name} (${data.staff.staffCode})`);
-        setStaffVerifyError(null);
-        showToast(`Staff Verified: ${data.staff.name} (${data.staff.staffCode})`);
-      } else {
-        setVerifiedStaff(null);
-        setPickupHandedBy('');
-        setStaffVerifyError(data.error || 'Invalid Staff Code or PIN.');
-      }
-    } catch (e: any) {
-      setStaffVerifyError('Could not verify staff code. Try again.');
-    } finally {
-      setIsVerifyingStaff(false);
-    }
-  };
+  // Fresh UPI QR Payment State
   const [utrNumber, setUtrNumber] = useState('');
-  const [selectedBank, setSelectedBank] = useState('State Bank of India (SBI)');
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingOrder = React.useRef(false);
+  const qrContainerRef = React.useRef<HTMLDivElement | null>(null);
   const [tempOrderId, setTempOrderId] = useState('');
   const [inputCouponCode, setInputCouponCode] = useState('');
   const [couponError, setCouponError] = useState('');
-
-  // Fallback if current payment method is disabled by admin in CMS
-  useEffect(() => {
-    const isUpiActive = paymentMethodsConfig?.enableUPI !== false;
-    const isBankActive = paymentMethodsConfig?.enableBankTransfer !== false;
-    const isPickupActive = paymentMethodsConfig?.enableStorePickup !== false;
-    const isCodActive = paymentMethodsConfig?.enableCOD !== false && paymentSettings?.codEnabled !== false;
-
-    if (paymentMethod === 'upi_qr' && !isUpiActive) {
-      if (isCodActive) setPaymentMethod('cod');
-      else if (isBankActive) setPaymentMethod('netbanking');
-      else if (isPickupActive) setPaymentMethod('store_pickup');
-    } else if (paymentMethod === 'cod' && !isCodActive) {
-      if (isUpiActive) setPaymentMethod('upi_qr');
-      else if (isBankActive) setPaymentMethod('netbanking');
-      else if (isPickupActive) setPaymentMethod('store_pickup');
-    } else if (paymentMethod === 'netbanking' && !isBankActive) {
-      if (isUpiActive) setPaymentMethod('upi_qr');
-      else if (isCodActive) setPaymentMethod('cod');
-      else if (isPickupActive) setPaymentMethod('store_pickup');
-    } else if (paymentMethod === 'store_pickup' && !isPickupActive) {
-      if (isUpiActive) setPaymentMethod('upi_qr');
-      else if (isCodActive) setPaymentMethod('cod');
-      else if (isBankActive) setPaymentMethod('netbanking');
-    }
-  }, [paymentMethodsConfig, paymentSettings, paymentMethod]);
-
-  // 5-minute (300s) Dynamic Transaction Countdown Timer State
-  const [paymentTimerSeconds, setPaymentTimerSeconds] = useState(300);
-  const [isTimerExpired, setIsTimerExpired] = useState(false);
 
   // Generate unique order ID on mount
   useEffect(() => {
@@ -191,44 +121,7 @@ export default function CheckoutPage() {
     setTempOrderId(`LPZ-${randomDigits}`);
   }, []);
 
-  // 5-minute (300s) Countdown Timer Effect for UPI QR Payment
-  useEffect(() => {
-    if (step !== 3 || paymentMethod !== 'upi_qr') return;
-
-    if (paymentTimerSeconds <= 0) {
-      setIsTimerExpired(true);
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setPaymentTimerSeconds((prev) => {
-        if (prev <= 1) {
-          setIsTimerExpired(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [step, paymentMethod, paymentTimerSeconds]);
-
-  const handleRegenerateUpiQr = () => {
-    const randomDigits = Math.floor(10000 + Math.random() * 90000);
-    setTempOrderId(`LPZ-${randomDigits}`);
-    setPaymentTimerSeconds(300);
-    setIsTimerExpired(false);
-    setUtrNumber('');
-    showToast('UPI QR refreshed. The 5-minute timer has restarted.');
-  };
-
-  const formatTimer = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const isPickupOrder = deliveryType === 'pickup' || paymentMethod === 'store_pickup';
+  const isPickupOrder = deliveryType === 'pickup';
   const currentDeliveryFee = isPickupOrder
     ? 0
     : smartQuote
@@ -239,10 +132,57 @@ export default function CheckoutPage() {
   const subtotal = cart.reduce((sum, item) => sum + (item.product.price * item.quantity), 0);
   const finalTotal = Math.max(0, subtotal - (couponDiscount || 0) + currentDeliveryFee);
 
-  const upiId = paymentSettings.upiId || 'lappy.solution@ybl';
-  const upiName = paymentSettings.upiName || 'LAPIEZ GARHWA';
-  const upiPaymentUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${finalTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Order ' + tempOrderId)}`;
+  const upiId = (paymentSettings?.upiId || 'lappy.solution@ybl').trim();
+  const upiName = (paymentSettings?.upiName || 'LAPIEZ GARHWA').trim();
+  const upiPaymentUri = buildSafeUpiUri(upiId, upiName);
   const formattedUpiAmount = finalTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+
+  const handleCopyAmount = () => {
+    navigator.clipboard?.writeText(String(Math.round(finalTotal * 100) / 100));
+    setCopiedAmount(true);
+    showToast(`Amount ₹${formattedUpiAmount} copied!`);
+    setTimeout(() => setCopiedAmount(false), 2000);
+  };
+
+  const handleDownloadQrPng = () => {
+    const svg = qrContainerRef.current?.querySelector('svg');
+    if (!svg) return;
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(svgBlob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 400;
+      canvas.height = 470;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(upiName, canvas.width / 2, 42);
+        ctx.drawImage(img, 50, 62, 300, 300);
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(upiId, canvas.width / 2, 396);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText(`Pay ₹${formattedUpiAmount} • Ref ${tempOrderId}`, canvas.width / 2, 430);
+        const pngUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = pngUrl;
+        link.download = `lapiez-upi-qr-${tempOrderId}.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        showToast('UPI QR image saved! You can scan it from your UPI app gallery.');
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  };
 
   const handleApplyCouponCode = (e?: React.FormEvent, codeToApply?: string) => {
     if (e) e.preventDefault();
@@ -587,30 +527,13 @@ export default function CheckoutPage() {
 
   const handleFinalOrderSubmit = async () => {
     if (submittingOrder.current) return;
-    const isPickup = deliveryType === 'pickup' || paymentMethod === 'store_pickup';
-
-    // Strict mandatory staff verification check for showroom pickup orders
-    if (isPickup) {
-      if (!verifiedStaff && !pickupHandedBy.trim()) {
-        showToast('Store Pickup requires verified Staff Code / PIN to cut bill!');
-        const el = document.getElementById('pickup-staff-code');
-        if (el) el.focus();
-        return;
-      }
-    }
-
-    const isOnlineUpiFlow =
-      paymentMethod === 'upi_qr' || (paymentMethod === 'store_pickup' && pickupPaymentMode === 'online');
-
+    const isPickup = deliveryType === 'pickup';
     const effectiveUtr = utrNumber.trim();
 
-    if (paymentMethod === 'upi_qr' && isTimerExpired) {
-      showToast('UPI payment session timed out. Please tap "Regenerate QR & Restart Timer" to proceed.');
-      return;
-    }
-
-    if (isOnlineUpiFlow && !effectiveUtr) {
-      showToast('Enter the UPI transaction reference (UTR) after completing payment.');
+    if (!effectiveUtr || !/^[A-Za-z0-9-]{6,40}$/.test(effectiveUtr)) {
+      showToast('Please enter your 12-digit UPI Transaction Reference (UTR) after scanning & paying.');
+      const el = document.getElementById('delivery-upi-utr');
+      if (el) el.focus();
       return;
     }
 
@@ -618,9 +541,8 @@ export default function CheckoutPage() {
     setIsSubmitting(true);
 
     const showroomAddr = siteSettings?.address || `${STORE_INFO.address}, ${STORE_INFO.city}, ${STORE_INFO.state} - ${STORE_INFO.pincode}`;
-    const pickupStaffText = pickupHandedBy.trim() ? ` • Handed Over By: ${pickupHandedBy.trim()}` : '';
     const fullAddress = isPickup
-      ? `Showroom Counter Pickup (${showroomAddr})${pickupStaffText}`
+      ? `Showroom Counter Pickup (${showroomAddr})`
       : `${streetAddress}${landmark ? `, Near ${landmark}` : ''}, ${city}, Jharkhand - ${pincode}`;
 
     const now = new Date();
@@ -636,9 +558,6 @@ export default function CheckoutPage() {
       email: email || customer?.email || 'customer@lapiez.com',
       address: fullAddress,
       deliveryType: isPickup ? 'pickup' : 'delivery',
-      pickupHandedBy: pickupHandedBy.trim() || null,
-      staffCode: verifiedStaff?.staffCode || null,
-      staffId: verifiedStaff?.id || null,
       billedAt,
       billedDate: dateStr,
       billedTime: timeStr,
@@ -666,15 +585,8 @@ export default function CheckoutPage() {
       distanceSlab: isPickup ? 'Showroom Counter Pickup' : (smartQuote?.selectedVehicle?.name || customerLocation?.distanceSlab || 'Smart Delivery'),
       couponCode: appliedCoupon?.code || null,
       couponDiscount: couponDiscount || 0,
-      paymentMethod:
-        paymentMethod === 'upi_qr'
-          ? 'UPI Dynamic QR (GPay/PhonePe)'
-          : paymentMethod === 'cod'
-            ? 'Cash on Delivery (COD)'
-            : paymentMethod === 'store_pickup'
-              ? (pickupPaymentMode === 'online' ? 'Store Pickup (Online UPI QR)' : 'Store Pickup (Cash at Counter)')
-              : `NetBanking / Bank Transfer (${selectedBank})`,
-      utrNumber: effectiveUtr || null,
+      paymentMethod: isPickup ? 'Store Pickup (Online UPI QR)' : 'UPI QR (GPay / PhonePe / Paytm)',
+      utrNumber: effectiveUtr,
       orderDate: billedAt,
       date: dateStr,
       gstin: needGst ? gstin : null,
@@ -1299,597 +1211,139 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* STEP 3: Integrated Payment Systems (Dynamic QR Code + UPI + COD) */}
+              {/* STEP 3: FRESH STANDARD UPI QR CODE PAYMENT */}
               {step === 3 && (
                 <div className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
 
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900 pb-2 border-b border-slate-100 flex items-center gap-2">
-                      <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
-                      <span>Select Payment Option</span>
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Choose dynamic UPI QR code scanning, Cash on Delivery, or NetBanking.
-                    </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
+                        <span>Scan &amp; Pay via UPI QR</span>
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-1">
+                        Works smoothly with PhonePe, Google Pay, Paytm, BHIM &amp; all banking UPI apps.
+                      </p>
+                    </div>
+                    <span className="text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full">
+                      Verified Merchant UPI QR
+                    </span>
                   </div>
 
-                  {/* Dynamic Payment Method Selection Tabs */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    {/* Option 1: UPI Dynamic QR */}
-                    {paymentMethodsConfig?.enableUPI !== false && (
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('upi_qr')}
-                        className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'upi_qr'
-                          ? 'border-blue-600 bg-blue-50/50 shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <QrCode className="w-6 h-6 text-blue-600" />
-                          <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">Fastest</span>
-                        </div>
-                        <strong className="block text-xs font-bold text-slate-900">UPI Dynamic QR</strong>
-                        <span className="text-[10px] text-slate-500">PhonePe, GPay, Paytm</span>
-                      </button>
-                    )}
+                  <div className="rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-50/40 to-white p-5 sm:p-6 space-y-5">
+                    <div className="text-center space-y-1">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100 px-3 py-1 rounded-full inline-block">
+                        Pay ₹{formattedUpiAmount}
+                      </span>
+                      <h4 className="text-lg sm:text-xl font-black text-slate-900">
+                        Scan Official Showroom UPI QR
+                      </h4>
+                      <p className="text-xs text-slate-600">
+                        Scan the QR code below in your UPI app and enter <strong className="text-slate-900">₹{formattedUpiAmount}</strong>.
+                      </p>
+                    </div>
 
-                    {/* Option 2: Bank Transfer / IMPS */}
-                    {paymentMethodsConfig?.enableBankTransfer !== false && (
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('netbanking')}
-                        className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'netbanking'
-                          ? 'border-blue-600 bg-blue-50/50 shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <Building className="w-6 h-6 text-slate-700" />
-                          <span className="text-[10px] font-bold bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full">NEFT/IMPS</span>
-                        </div>
-                        <strong className="block text-xs font-bold text-slate-900">Bank Transfer</strong>
-                        <span className="text-[10px] text-slate-500">Union Bank of India</span>
-                      </button>
-                    )}
-
-                    {/* Option 3: Pickup from Store */}
-                    {paymentMethodsConfig?.enableStorePickup !== false && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPaymentMethod('store_pickup');
-                          setDeliveryType('pickup');
-                        }}
-                        className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'store_pickup'
-                          ? 'border-purple-600 bg-purple-50/50 shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <Store className="w-6 h-6 text-purple-600" />
-                          <span className="text-[10px] font-bold bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">Garhwa Counter</span>
-                        </div>
-                        <strong className="block text-xs font-bold text-slate-900">Pickup from Store</strong>
-                        <span className="text-[10px] text-slate-500">Inspect & Pay at Showroom</span>
-                      </button>
-                    )}
-
-                    {/* Option 4: Cash on Delivery (COD) */}
-                    {paymentMethodsConfig?.enableCOD !== false && paymentSettings?.codEnabled !== false && (
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('cod')}
-                        className={`p-4 rounded-2xl border-2 text-left transition-all ${paymentMethod === 'cod'
-                          ? 'border-amber-600 bg-amber-50/50 shadow-sm'
-                          : 'border-slate-200 hover:border-slate-300 bg-slate-50'
-                          }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <Banknote className="w-6 h-6 text-amber-700" />
-                          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Doorstep</span>
-                        </div>
-                        <strong className="block text-xs font-bold text-slate-900">Cash on Delivery (COD)</strong>
-                        <span className="text-[10px] text-slate-500">Pay when receiving item</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* PAYMENT METHOD A: DYNAMIC UPI QR CODE SYSTEM WITH 5-MINUTE TRANSACTION TIMER */}
-                  {paymentMethod === 'upi_qr' && (
-                    <div className="rounded-2xl border-2 border-blue-500 bg-gradient-to-b from-blue-50/30 to-white p-6 space-y-6">
-
-                      <div className="text-center space-y-1">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-blue-700 bg-blue-100 px-3 py-1 rounded-full inline-block">
-                          UPI Payment
-                        </span>
-                        <h4 className="text-lg font-black text-slate-900">
-                          Scan to Pay ₹{finalTotal.toLocaleString('en-IN')}
-                        </h4>
-                        <p className="text-xs text-slate-500">
-                          Use PhonePe, Google Pay, Paytm, BHIM, or any banking UPI app.
-                        </p>
+                    {/* Clean NPCI-Safe Standard Static QR Card */}
+                    <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-white border border-slate-200 shadow-md max-w-sm mx-auto text-center">
+                      <div className="flex items-center gap-2 mb-3 text-xs font-extrabold text-slate-900">
+                        <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-[11px] font-black">LS</div>
+                        <span>{upiName}</span>
                       </div>
 
-                      {/* Sleek Dynamic 5-Minute UPI Security Countdown Bar */}
-                      <div className={`p-4 rounded-2xl border transition-all ${isTimerExpired
-                        ? 'bg-rose-50 border-rose-300 text-rose-950 shadow-xs'
-                        : paymentTimerSeconds <= 60
-                          ? 'bg-amber-50 border-amber-300 text-amber-950 shadow-xs'
-                          : 'bg-emerald-50/90 border-emerald-300 text-emerald-950 shadow-xs'
-                        }`}>
-                        {/* Top Header Row: Status on left, Clock countdown on right */}
-                        <div className="flex items-center justify-between gap-3 mb-2.5">
-                          <div className="flex items-center gap-2">
-                            <span className={`relative flex h-2.5 w-2.5 ${isTimerExpired ? 'hidden' : ''}`}>
-                              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${paymentTimerSeconds <= 60 ? 'bg-amber-500' : 'bg-emerald-500'
-                                }`}></span>
-                              <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${paymentTimerSeconds <= 60 ? 'bg-amber-600' : 'bg-emerald-600'
-                                }`}></span>
-                            </span>
-                            <span className="text-xs font-black tracking-tight">
-                              {isTimerExpired ? 'Payment Session Expired' : 'UPI Security Window'}
-                            </span>
-                          </div>
-
-                          {/* Digital Timer Badge */}
-                          <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full font-mono font-black text-xs sm:text-sm tracking-wider shadow-inner ${isTimerExpired
-                            ? 'bg-rose-950 text-rose-300'
-                            : paymentTimerSeconds <= 60
-                              ? 'bg-amber-950 text-amber-300 animate-pulse'
-                              : 'bg-emerald-950 text-emerald-300'
-                            }`}>
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>{formatTimer(paymentTimerSeconds)}</span>
-                          </div>
-                        </div>
-
-                        {/* Visual Progress Bar */}
-                        <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden mb-2">
-                          <div
-                            className={`h-full transition-all duration-1000 ease-linear rounded-full ${isTimerExpired
-                              ? 'w-0'
-                              : paymentTimerSeconds <= 60
-                                ? 'bg-amber-500'
-                                : 'bg-emerald-600'
-                              }`}
-                            style={{
-                              width: `${Math.max(0, Math.min(100, (paymentTimerSeconds / 300) * 100))}%`
-                            }}
-                          />
-                        </div>
-
-                        <p className="text-[11px] opacity-85 leading-relaxed">
-                          {isTimerExpired
-                            ? 'This 5-minute payment window has expired for security. Please tap Regenerate QR below to restart.'
-                            : 'Scan the QR in your UPI app to pay.'}
-                        </p>
-                      </div>
-
-                      {/* Dynamic QR Code Card with Direct "Pay Money" Button */}
-                      <div className="flex flex-col items-center justify-center p-6 rounded-3xl bg-white border border-slate-200 shadow-md max-w-xs mx-auto text-center relative overflow-hidden">
-                        {isTimerExpired ? (
-                          <div className="py-4 space-y-4 animate-in fade-in zoom-in-95 duration-200 w-full">
-                            <div className="w-16 h-16 rounded-2xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 mx-auto">
-                              <AlertCircle className="w-8 h-8" />
-                            </div>
-                            <div className="space-y-1">
-                              <h5 className="text-sm font-black text-slate-900">QR Code Expired</h5>
-                              <p className="text-xs text-slate-500 max-w-[240px] mx-auto">
-                                The 5-minute payment window has ended to prevent duplicate or stalled transactions.
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={handleRegenerateUpiQr}
-                              className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer active:scale-95"
-                            >
-                              <RotateCcw className="w-4 h-4" />
-                              <span>Regenerate QR & Restart Timer (5:00)</span>
-                            </button>
-                          </div>
-                        ) : (
-                          <>
-                            {/* Merchant Logo Badge */}
-                            <div className="flex items-center gap-1.5 mb-2.5 text-xs font-bold text-slate-900">
-                              <div className="w-5 h-5 rounded-md bg-blue-600 text-white flex items-center justify-center text-[10px] font-black">LS</div>
-                              <span>LAPIEZ GARHWA</span>
-                            </div>
-
-                            {/* Live Generated QR Code */}
-                            <div className="p-3 bg-white border-2 border-slate-900 rounded-2xl shadow-xs">
-                              <QRCodeSVG
-                                value={upiPaymentUri}
-                                size={180}
-                                level="H"
-                                includeMargin={false}
-                              />
-                            </div>
-
-                            <div className="mt-2.5 text-center space-y-0.5">
-                              <span className="text-xs font-black text-slate-900 block font-mono">
-                                Payable: ₹{formattedUpiAmount}
-                              </span>
-                              <span className="text-[10px] text-slate-500 block">
-                                Order Ref: {tempOrderId}
-                              </span>
-                            </div>
-
-                            {/* Direct "Pay Money" Button Directly Below QR Code */}
-                            <a
-                              href={upiPaymentUri}
-                              target="_top"
-                              className="w-full mt-3.5 py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/25 transition-all cursor-pointer text-center"
-                            >
-                              <Smartphone className="w-4 h-4 shrink-0" />
-                              <span>Pay Money (₹{formattedUpiAmount})</span>
-                            </a>
-                          </>
-                        )}
-                      </div>
-
-                      {/* Copy UPI ID Box */}
-                      <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs max-w-md mx-auto">
-                        <div>
-                          <span className="text-[10px] text-slate-400 block font-semibold uppercase">Official Showroom UPI ID</span>
-                          <strong className="text-slate-900 font-mono text-sm">{upiId}</strong>
-                        </div>
-                        <button
-                          onClick={handleCopyUpi}
-                          className="py-1.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition-colors"
-                        >
-                          {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedUpi ? 'Copied' : 'Copy ID'}</span>
-                        </button>
-                      </div>
-
-                      {/* Verification Step: Enter UTR / Transaction Ref */}
-                      <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <label htmlFor="delivery-upi-utr" className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            <span>UPI Transaction Reference (UTR) *</span>
-                          </label>
-                          {isTimerExpired && (
-                            <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                              Session Expired
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500">
-                          Enter the reference from your UPI app so the showroom can verify your payment.
-                        </p>
-                        <input
-                          id="delivery-upi-utr"
-                          type="text"
-                          required
-                          disabled={isTimerExpired}
-                          placeholder="e.g. 428172918273"
-                          value={utrNumber}
-                          onChange={(e) => setUtrNumber(e.target.value.trim())}
-                          className={`w-full h-11 px-3.5 rounded-xl border text-xs sm:text-sm font-mono tracking-wider focus:outline-none ${isTimerExpired
-                            ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                            : 'bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white'
-                            }`}
+                      <div
+                        ref={qrContainerRef}
+                        className="p-2 bg-white border-2 border-slate-900 rounded-2xl shadow-xs"
+                      >
+                        <QRCodeSVG
+                          value={upiPaymentUri}
+                          size={200}
+                          level="M"
+                          includeMargin={true}
+                          bgColor="#ffffff"
+                          fgColor="#0f172a"
                         />
                       </div>
 
-                    </div>
-                  )}
-
-                  {/* PAYMENT METHOD B: CASH ON DELIVERY (COD) */}
-                  {paymentMethod === 'cod' && (
-                    <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-3 text-xs">
-                      <div className="flex items-center gap-2 font-bold text-slate-900 text-sm">
-                        <Banknote className="w-5 h-5 text-emerald-600" />
-                        <span>Zero Advance Required • Pay When Product Reaches You</span>
-                      </div>
-                      <p className="text-slate-600 leading-relaxed">
-                        You can pay ₹{finalTotal.toLocaleString('en-IN')} by Cash, UPI QR on delivery agent's scanner, or card swipe when your order is delivered to your doorstep in Garhwa.
-                      </p>
-                      <div className="flex items-center gap-2 text-emerald-700 font-bold pt-1">
-                        <Check className="w-4 h-4" />
-                        <span>Pay by cash, UPI QR, or card when delivered to your address.</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* PAYMENT METHOD C: NETBANKING / DIRECT IMPS */}
-                  {paymentMethod === 'netbanking' && (
-                    <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-4 text-xs">
-                      <div className="space-y-1">
-                        <label className="font-bold text-slate-900 block">Select Your Bank</label>
-                        <select
-                          value={selectedBank}
-                          onChange={(e) => setSelectedBank(e.target.value)}
-                          className="w-full h-10 px-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-900 font-medium"
-                        >
-                          <option>State Bank of India (SBI)</option>
-                          <option>HDFC Bank</option>
-                          <option>ICICI Bank</option>
-                          <option>Bank of India (Garhwa Main Branch)</option>
-                          <option>Punjab National Bank</option>
-                          <option>Axis Bank</option>
-                        </select>
-                      </div>
-
-                      {(() => {
-                        const activeBank = bankAccounts?.find((b: any) => b.isPrimary) || bankAccounts?.[0] || {
-                          accountHolderName: invoiceSettings?.accountHolderName || 'lappy solutions',
-                          bankName: invoiceSettings?.bankName || 'Union Bank of India',
-                          branch: invoiceSettings?.branch || 'GARHWA',
-                          accountNumber: invoiceSettings?.accountNumber || '638301010050261',
-                          ifscCode: invoiceSettings?.ifscCode || 'UBIN0563838',
-                          accountType: 'Current'
-                        };
-                        return (
-                          <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2 text-[11px] text-slate-600">
-                            <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-                              <strong className="text-slate-900 text-xs">Official Bank Account Details (IMPS / RTGS / NEFT):</strong>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const details = `BANK DETAILS\nName: ${activeBank.accountHolderName}\nBank: ${activeBank.bankName}${activeBank.branch ? `, ${activeBank.branch}` : ''}\nAccount No: ${activeBank.accountNumber}\nIFSC Code: ${activeBank.ifscCode}`;
-                                  navigator.clipboard?.writeText(details);
-                                  alert('Bank details copied to clipboard!');
-                                }}
-                                className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold transition-colors cursor-pointer"
-                              >
-                                Copy Details
-                              </button>
-                            </div>
-                            <p>Account Name: <strong className="text-slate-900 font-semibold">{activeBank.accountHolderName}</strong></p>
-                            <p>Bank: <strong className="text-slate-900 font-semibold">{activeBank.bankName}{activeBank.branch ? `, ${activeBank.branch}` : ''}</strong></p>
-                            <p>Account No: <strong className="text-slate-900 font-mono font-bold tracking-wider">{activeBank.accountNumber}</strong></p>
-                            <p>IFSC Code: <strong className="text-slate-900 font-mono font-bold">{activeBank.ifscCode}</strong></p>
-                            {activeBank.accountType && <p>Account Type: <strong className="text-slate-900 font-semibold">{activeBank.accountType} Account</strong></p>}
-                          </div>
-                        );
-                      })()}
-                    </div>
-                  )}
-
-                  {/* PAYMENT METHOD D: PICKUP FROM STORE (COUNTER CASH OR ONLINE UPI) */}
-                  {paymentMethod === 'store_pickup' && (
-                    <div className="p-6 rounded-2xl bg-purple-50/40 border-2 border-purple-300 space-y-5 text-xs">
-                      <div className="flex items-center justify-between pb-3 border-b border-purple-200">
-                        <div className="flex items-center gap-2">
-                          <Store className="w-5 h-5 text-purple-700" />
-                          <div>
-                            <strong className="text-sm font-black text-slate-900 block">
-                              Pickup from Showroom (Chiniya Road, Garhwa)
+                      <div className="mt-3 w-full space-y-2">
+                        <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between gap-2 text-xs">
+                          <div className="text-left">
+                            <span className="text-[10px] text-blue-700 font-bold uppercase block">Exact Payable Amount</span>
+                            <strong className="text-base font-black text-slate-900 font-mono">
+                              ₹{formattedUpiAmount}
                             </strong>
-                            <span className="text-[11px] text-slate-500">
-                              Collect at store counter with official invoice.
-                            </span>
                           </div>
+                          <button
+                            type="button"
+                            onClick={handleCopyAmount}
+                            className="py-1.5 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            {copiedAmount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            <span>{copiedAmount ? 'Copied' : 'Copy Amt'}</span>
+                          </button>
                         </div>
-                        <span className="text-[10px] font-bold px-2.5 py-1 bg-purple-100 text-purple-900 rounded-full flex-shrink-0">
-                          Ready for Handover
+
+                        <span className="text-[10.5px] text-slate-500 block">
+                          Order Reference: <strong className="font-mono text-slate-700">{tempOrderId}</strong>
                         </span>
                       </div>
 
-                      {/* Choose Payment Mode: Cash vs Online */}
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold text-slate-900 block uppercase tracking-wider">
-                          Choose Counter Payment Mode
-                        </label>
-                        <div className="grid grid-cols-2 gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setPickupPaymentMode('cash')}
-                            className={`p-3.5 rounded-xl border-2 text-left flex items-start gap-2.5 transition-all cursor-pointer ${pickupPaymentMode === 'cash'
-                              ? 'border-emerald-600 bg-emerald-50/80 shadow-xs ring-2 ring-emerald-200'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                              }`}
-                          >
-                            <Banknote className={`w-5 h-5 flex-shrink-0 mt-0.5 ${pickupPaymentMode === 'cash' ? 'text-emerald-700' : 'text-slate-400'}`} />
-                            <div>
-                              <strong className="block text-xs font-extrabold text-slate-900">Cash at Counter</strong>
-                              <span className="text-[10.5px] text-slate-500">Pay cash upon item inspection</span>
-                            </div>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setPickupPaymentMode('online')}
-                            className={`p-3.5 rounded-xl border-2 text-left flex items-start gap-2.5 transition-all cursor-pointer ${pickupPaymentMode === 'online'
-                              ? 'border-blue-600 bg-blue-50/80 shadow-xs ring-2 ring-blue-200'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                              }`}
-                          >
-                            <QrCode className={`w-5 h-5 flex-shrink-0 mt-0.5 ${pickupPaymentMode === 'online' ? 'text-blue-700' : 'text-slate-400'}`} />
-                            <div>
-                              <strong className="block text-xs font-extrabold text-slate-900">Online UPI QR</strong>
-                              <span className="text-[10.5px] text-slate-500">GPay, PhonePe, Paytm, BHIM</span>
-                            </div>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* If Online is selected: Show QR Code & Direct Pay Money button */}
-                      {pickupPaymentMode === 'online' && (
-                        <div className="p-5 rounded-2xl bg-white border border-blue-200 space-y-4 animate-in fade-in">
-                          <div className="flex items-center justify-between pb-2 border-b border-gray-100">
-                            <span className="font-extrabold text-xs text-blue-900 flex items-center gap-1.5">
-                              <Smartphone className="w-4 h-4 text-blue-600" />
-                              <span>Showroom Online UPI Payment</span>
-                            </span>
-                            <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md">Zero Convenience Fee</span>
-                          </div>
-
-                          {/* Centered QR code with Pay Money button below */}
-                          <div className="flex flex-col items-center justify-center p-5 rounded-2xl bg-slate-50 border border-slate-200 max-w-xs mx-auto text-center w-full">
-                            <div className="p-3 bg-white border-2 border-slate-900 rounded-2xl shadow-xs mb-2">
-                              <QRCodeSVG
-                                value={upiPaymentUri}
-                                size={160}
-                                level="H"
-                              />
-                            </div>
-
-                            <span className="text-xs font-black text-slate-900 block font-mono mb-3">
-                              ₹{formattedUpiAmount}
-                            </span>
-
-                            <a
-                              href={upiPaymentUri}
-                              target="_top"
-                              className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer text-center"
-                            >
-                              <Smartphone className="w-4 h-4" />
-                              <span>Pay Money (₹{formattedUpiAmount})</span>
-                            </a>
-                          </div>
-
-                          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-xs max-w-sm mx-auto w-full">
-                            <div>
-                              <span className="text-[10px] text-gray-500 block">UPI ID</span>
-                              <span className="font-mono font-bold text-gray-900">{paymentSettings?.upiId || 'lappy.solution@ybl'}</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(paymentSettings?.upiId || 'lappy.solution@ybl');
-                                setCopiedUpi(true);
-                                setTimeout(() => setCopiedUpi(false), 2000);
-                              }}
-                              className="px-2.5 py-1 rounded bg-blue-600 text-white font-bold text-[10px] cursor-pointer"
-                            >
-                              {copiedUpi ? 'Copied!' : 'Copy'}
-                            </button>
-                          </div>
-
-                          <div className="max-w-sm mx-auto w-full">
-                            <label htmlFor="pickup-upi-utr" className="text-[11px] font-bold text-slate-800 block mb-1">
-                              UPI Transaction Reference (UTR) *
-                            </label>
-                            <input
-                              id="pickup-upi-utr"
-                              type="text"
-                              required
-                              placeholder="Reference from your UPI app"
-                              value={utrNumber}
-                              onChange={(e) => setUtrNumber(e.target.value.trim())}
-                              className="w-full bg-[#F8FAFC] border border-gray-300 rounded-lg px-3 py-2 text-xs font-mono text-gray-900 focus:bg-white focus:border-blue-600 focus:outline-none"
-                            />
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Handed Over By / Staff Passcode Verification (STRICTLY MANDATORY) */}
-                      <div className="p-4 rounded-xl bg-white border border-purple-200 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <UserCheck className="w-4 h-4 text-purple-700 flex-shrink-0" />
-                            <label htmlFor="pickup-staff-code" className="text-xs font-black text-slate-900">
-                              Staff Verification / Passcode <span className="text-rose-600">*</span>
-                            </label>
-                          </div>
-                          <span className="text-[10px] font-black uppercase tracking-wider bg-purple-700 text-white px-2 py-0.5 rounded-full">
-                            STAFF PIN REQUIRED
-                          </span>
-                        </div>
-
-                        {verifiedStaff ? (
-                          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
-                                <Check className="w-4 h-4" />
-                              </div>
-                              <div>
-                                <div className="text-xs font-extrabold text-emerald-900">
-                                  {verifiedStaff.name} <span className="text-emerald-700 font-mono">({verifiedStaff.staffCode})</span>
-                                </div>
-                                <div className="text-[10px] text-emerald-700 font-medium">
-                                  Role: {verifiedStaff.role} • Authorized Counter Bill
-                                </div>
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setVerifiedStaff(null);
-                                setPickupHandedBy('');
-                                setStaffCodeInput('');
-                              }}
-                              className="text-xs font-bold text-slate-500 hover:text-rose-600 underline cursor-pointer"
-                            >
-                              Change
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            <div className="flex items-center gap-2">
-                              <input
-                                id="pickup-staff-code"
-                                type="password"
-                                autoComplete="off"
-                                value={staffCodeInput}
-                                onChange={(e) => {
-                                  setStaffCodeInput(e.target.value);
-                                  if (staffVerifyError) setStaffVerifyError(null);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleVerifyStaff();
-                                  }
-                                }}
-                                placeholder="Enter Staff Code / Password / PIN (e.g. STF-01)"
-                                className="flex-1 bg-[#F8FAFC] border border-gray-300 rounded-lg px-3 py-2 text-xs text-gray-900 focus:bg-white focus:border-purple-600 focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleVerifyStaff()}
-                                disabled={isVerifyingStaff || !staffCodeInput.trim()}
-                                className="h-9 px-4 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold transition-all cursor-pointer disabled:opacity-50"
-                              >
-                                {isVerifyingStaff ? 'Verifying...' : 'Verify Staff'}
-                              </button>
-                            </div>
-                            {staffVerifyError && (
-                              <p className="text-[11px] font-bold text-rose-600 flex items-center gap-1">
-                                <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-                                <span>{staffVerifyError}</span>
-                              </p>
-                            )}
-                            <p className="text-[10.5px] text-slate-500">
-                              Only authorized showroom staff with valid PIN can finalize counter pickup orders &amp; print tax invoice.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Showroom Details */}
-                      <div className="p-3.5 rounded-xl bg-white/80 border border-purple-100 space-y-1.5 text-slate-700 text-[11.5px]">
-                        <div className="flex items-start gap-2">
-                          <span className="font-bold text-slate-900 min-w-[110px]">Showroom Address:</span>
-                          <span>{siteSettings?.address || `${STORE_INFO.address}, ${STORE_INFO.city}, ${STORE_INFO.state} - ${STORE_INFO.pincode}`}</span>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <span className="font-bold text-slate-900 min-w-[110px]">Store Timings:</span>
-                          <span>{siteSettings?.timings || STORE_INFO.timings}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                        <div className="flex items-center gap-1.5 text-emerald-700 font-bold">
-                          <Check className="w-4 h-4" />
-                          <span>Pre-flight hardware diagnostic &amp; 18% GST bill ready upon arrival</span>
-                        </div>
-                        <a
-                          href={siteSettings?.googleMapsUrl || siteSettings?.twitterUrl || STORE_INFO.mapsUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-bold text-purple-700 hover:text-purple-900 underline inline-flex items-center gap-1"
+                      {/* Save QR for Mobile Gallery Scan + Copy UPI ID */}
+                      <div className="grid grid-cols-2 gap-2 w-full mt-3">
+                        <button
+                          type="button"
+                          onClick={handleDownloadQrPng}
+                          className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                         >
-                          <span>Open Showroom in Google Maps</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Save QR</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCopyUpi}
+                          className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedUpi ? 'Copied!' : 'Copy UPI ID'}</span>
+                        </button>
                       </div>
                     </div>
-                  )}
+
+                    {/* Official UPI ID Strip */}
+                    <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs max-w-md mx-auto">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block font-semibold uppercase">Official Showroom UPI ID</span>
+                        <strong className="text-slate-900 font-mono text-sm select-all">{upiId}</strong>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyUpi}
+                        className="py-1.5 px-3 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        {copiedUpi ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                        <span>{copiedUpi ? 'Copied' : 'Copy ID'}</span>
+                      </button>
+                    </div>
+
+                    {/* Verification Step: Enter UTR / Transaction Ref */}
+                    <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3 max-w-md mx-auto">
+                      <label htmlFor="delivery-upi-utr" className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>UPI Transaction Reference / UTR (12 Digits) *</span>
+                      </label>
+                      <p className="text-[11px] text-slate-500">
+                        After paying ₹{formattedUpiAmount} in GPay / PhonePe / Paytm, enter the UTR / UPI Ref ID shown in your app receipt.
+                      </p>
+                      <input
+                        id="delivery-upi-utr"
+                        type="text"
+                        required
+                        placeholder="e.g. 428172918273"
+                        value={utrNumber}
+                        onChange={(e) => setUtrNumber(e.target.value.trim())}
+                        className="w-full h-11 px-3.5 rounded-xl border bg-slate-50 border-slate-300 text-slate-900 focus:border-blue-600 focus:bg-white text-xs sm:text-sm font-mono tracking-wider focus:outline-none"
+                      />
+                    </div>
+                  </div>
 
                   {/* Final Order Confirmation CTA */}
                   <div className="pt-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3">
@@ -1912,7 +1366,7 @@ export default function CheckoutPage() {
                       ) : (
                         <>
                           <ShieldCheck className="w-5 h-5 shrink-0" />
-                          <span>Place Order #{tempOrderId} (₹{finalTotal.toLocaleString('en-IN')})</span>
+                          <span>Confirm Payment &amp; Place Order (₹{formattedUpiAmount})</span>
                         </>
                       )}
                     </button>

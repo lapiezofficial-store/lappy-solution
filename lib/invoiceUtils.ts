@@ -1,5 +1,6 @@
 // Lapiez - Dynamic GST Tax Invoice & Billing Engine
 // Compliant with CBIC Rule 46 (GST Tax Invoice Rules)
+import { buildSafeUpiUri, buildSafeUpiQrImageUrl } from './upi';
 
 export interface InvoiceItem {
   id: string;
@@ -255,19 +256,16 @@ export function convertAmountToWords(amount: number): string {
   return 'INR ' + result + ' Only';
 }
 
-// Generate dynamic UPI URI and QR Code URL
+// Generate NPCI-safe standard UPI URI and QR Code URL (no unsigned amount lock to prevent High-Risk QR blocks)
 export function generateUpiData(params: {
   upiId: string;
   upiName: string;
   amount: number;
   invoiceNumber: string;
 }): { upiUri: string; qrCodeUrl: string } {
-  const { upiId, upiName, amount, invoiceNumber } = params;
-  const formattedAmount = amount.toFixed(2);
-  const note = `Invoice ${invoiceNumber}`;
-
-  const upiUri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${formattedAmount}&cu=INR&tn=${encodeURIComponent(note)}`;
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(upiUri)}&margin=4`;
+  const { upiId, upiName } = params;
+  const upiUri = buildSafeUpiUri(upiId, upiName);
+  const qrCodeUrl = buildSafeUpiQrImageUrl(upiId, upiName, 220);
 
   return { upiUri, qrCodeUrl };
 }
