@@ -238,7 +238,9 @@ export default function OrderSuccessPage() {
   const sgst = Math.round((totalTax - cgst) * 100) / 100;
   const { upiId: displayUpiId, upiUri: safeUpiUri } = resolveUpiMerchant(
     paymentSettings?.upiId,
-    paymentSettings?.upiName
+    paymentSettings?.upiName,
+    grandTotal,
+    `Invoice ${order.orderId}`
   );
   const upiQrDataUrl = generateQrSvgDataUrl(safeUpiUri, 180);
 

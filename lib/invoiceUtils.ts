@@ -256,15 +256,15 @@ export function convertAmountToWords(amount: number): string {
   return 'INR ' + result + ' Only';
 }
 
-// Generate live NPCI-safe UPI URI and crisp QR directly from merchant UPI ID
+// Generate live UPI URI with auto-filled locked bill amount (`am` + `mam`) and crisp QR
 export function generateUpiData(params: {
   upiId: string;
   upiName: string;
   amount: number;
   invoiceNumber: string;
 }): { upiUri: string; qrCodeUrl: string } {
-  const { upiId, upiName } = params;
-  const { upiUri } = resolveUpiMerchant(upiId, upiName);
+  const { upiId, upiName, amount, invoiceNumber } = params;
+  const { upiUri } = resolveUpiMerchant(upiId, upiName, amount, `Invoice ${invoiceNumber}`);
   const qrCodeUrl = generateQrSvgDataUrl(upiUri, 220);
 
   return { upiUri, qrCodeUrl };

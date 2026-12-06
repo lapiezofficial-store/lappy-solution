@@ -176,7 +176,9 @@ export default function CheckoutPage() {
 
   const { upiId, upiName, upiUri } = resolveUpiMerchant(
     paymentSettings?.upiId,
-    paymentSettings?.upiName
+    paymentSettings?.upiName,
+    finalTotal,
+    tempOrderId ? `Order ${tempOrderId}` : 'Lapiez Order'
   );
   const instantSvgQr = generateQrSvgDataUrl(upiUri, 260);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -188,7 +190,12 @@ export default function CheckoutPage() {
     return () => { active = false; };
   }, [upiUri]);
   const qrImageSrc = qrDataUrl || instantSvgQr;
-  const upiLinks = buildUpiAppLinks(upiId, upiName);
+  const upiLinks = buildUpiAppLinks(
+    upiId,
+    upiName,
+    finalTotal,
+    tempOrderId ? `Order ${tempOrderId}` : 'Lapiez Order'
+  );
   const formattedUpiAmount = finalTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 
   const handleCopyAmount = () => {
@@ -1293,7 +1300,7 @@ export default function CheckoutPage() {
                         Scan Official Showroom UPI QR
                       </h4>
                       <p className="text-xs text-slate-600">
-                        Scan the QR code below in your UPI app and enter <strong className="text-slate-900">₹{formattedUpiAmount}</strong>.
+                        Scan the QR code below or tap Open UPI App — exact bill amount <strong className="text-slate-900">₹{formattedUpiAmount}</strong> will auto-fill automatically.
                       </p>
                     </div>
 

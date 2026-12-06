@@ -3,7 +3,12 @@ import QRCode from 'qrcode';
 export const OFFICIAL_UPI_ID = 'lappy.solution@ybl';
 export const OFFICIAL_UPI_NAME = 'LAPIEZ GARHWA';
 
-export function resolveUpiMerchant(rawUpiId?: string | null, rawUpiName?: string | null) {
+export function resolveUpiMerchant(
+  rawUpiId?: string | null,
+  rawUpiName?: string | null,
+  amount?: number | null,
+  note?: string | null
+) {
   const upiId = (rawUpiId || OFFICIAL_UPI_ID).trim() || OFFICIAL_UPI_ID;
   const rawName = (rawUpiName || OFFICIAL_UPI_NAME).trim() || OFFICIAL_UPI_NAME;
   const safeName =
@@ -12,7 +17,24 @@ export function resolveUpiMerchant(rawUpiId?: string | null, rawUpiName?: string
       .replace(/\s+/g, ' ')
       .trim() || OFFICIAL_UPI_NAME;
 
-  const upiUri = `upi://pay?pa=${upiId}&pn=${encodeURIComponent(safeName)}&cu=INR`;
+  const params: string[] = [
+    `pa=${upiId}`,
+    `pn=${encodeURIComponent(safeName)}`,
+  ];
+
+  if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) {
+    const fixedAmt = amount.toFixed(2);
+    params.push(`am=${fixedAmt}`);
+    params.push(`mam=${fixedAmt}`);
+  }
+
+  params.push('cu=INR');
+
+  if (note && note.trim()) {
+    params.push(`tn=${encodeURIComponent(note.trim())}`);
+  }
+
+  const upiUri = `upi://pay?${params.join('&')}`;
 
   return {
     upiId,
@@ -21,8 +43,13 @@ export function resolveUpiMerchant(rawUpiId?: string | null, rawUpiName?: string
   };
 }
 
-export function buildUpiAppLinks(rawUpiId?: string | null, rawUpiName?: string | null) {
-  const { upiUri } = resolveUpiMerchant(rawUpiId, rawUpiName);
+export function buildUpiAppLinks(
+  rawUpiId?: string | null,
+  rawUpiName?: string | null,
+  amount?: number | null,
+  note?: string | null
+) {
+  const { upiUri } = resolveUpiMerchant(rawUpiId, rawUpiName, amount, note);
   const query = upiUri.replace(/^upi:\/\/pay\?/, '');
   return {
     upi: upiUri,
