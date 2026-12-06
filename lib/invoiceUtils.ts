@@ -1,6 +1,6 @@
 // Lapiez - Dynamic GST Tax Invoice & Billing Engine
 // Compliant with CBIC Rule 46 (GST Tax Invoice Rules)
-import { resolveUpiMerchant, getOfficialPaymentQrUrl } from './upiPayment';
+import { resolveUpiMerchant, generateQrSvgDataUrl } from './upiPayment';
 
 export interface InvoiceItem {
   id: string;
@@ -256,7 +256,7 @@ export function convertAmountToWords(amount: number): string {
   return 'INR ' + result + ' Only';
 }
 
-// Generate NPCI-safe standard UPI URI and official PhonePe QR image
+// Generate live NPCI-safe UPI URI and crisp QR directly from merchant UPI ID
 export function generateUpiData(params: {
   upiId: string;
   upiName: string;
@@ -265,7 +265,7 @@ export function generateUpiData(params: {
 }): { upiUri: string; qrCodeUrl: string } {
   const { upiId, upiName } = params;
   const { upiUri } = resolveUpiMerchant(upiId, upiName);
-  const qrCodeUrl = getOfficialPaymentQrUrl();
+  const qrCodeUrl = generateQrSvgDataUrl(upiUri, 220);
 
   return { upiUri, qrCodeUrl };
 }

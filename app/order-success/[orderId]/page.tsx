@@ -12,7 +12,7 @@ import { WhatsAppIcon } from '../../../components/WhatsAppIcon';
 import { useStore } from '../../../context/StoreContext';
 import { STORE_INFO, getCleanWhatsAppNumber } from '../../../data/storeData';
 import { getHsnCodeForCategory, convertAmountToWords } from '../../../lib/invoiceUtils';
-import { OFFICIAL_UPI_QR_IMAGE, OFFICIAL_UPI_ID } from '../../../lib/upiPayment';
+import { resolveUpiMerchant, generateQrSvgDataUrl } from '../../../lib/upiPayment';
 import { supabase } from '../../../lib/supabase';
 import OrderChatModal from '../../../components/OrderChatModal';
 import { isOrderDispatched } from '../../../lib/orderStatus';
@@ -236,10 +236,11 @@ export default function OrderSuccessPage() {
   const totalTax = Math.round((itemsNetTotal - taxableValue) * 100) / 100;
   const cgst = Math.round((totalTax / 2) * 100) / 100;
   const sgst = Math.round((totalTax - cgst) * 100) / 100;
-  const displayUpiId =
-    !paymentSettings?.upiId || paymentSettings.upiId.trim().toLowerCase() === 'lappy.solution@ybl'
-      ? OFFICIAL_UPI_ID
-      : paymentSettings.upiId;
+  const { upiId: displayUpiId, upiUri: safeUpiUri } = resolveUpiMerchant(
+    paymentSettings?.upiId,
+    paymentSettings?.upiName
+  );
+  const upiQrDataUrl = generateQrSvgDataUrl(safeUpiUri, 180);
 
   // Pickup & approval detection
   const isPickup = Boolean(
@@ -461,7 +462,7 @@ export default function OrderSuccessPage() {
             <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 w-full sm:w-auto">
               <div className="rounded-lg border border-gray-300 bg-white p-0.5 flex-shrink-0">
                 <img
-                  src={OFFICIAL_UPI_QR_IMAGE}
+                  src={upiQrDataUrl}
                   alt="Official UPI Payment QR"
                   className="w-16 h-16 object-contain rounded-md bg-white"
                 />
