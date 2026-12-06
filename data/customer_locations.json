@@ -1,0 +1,50 @@
+[
+  {
+    "id": "loc_1796554986331_yozrh",
+    "area": "garhwa",
+    "city": "Garhwa",
+    "pincode": "822124",
+    "distanceKm": 3.7,
+    "distanceSlab": "3.7 km Road Distance",
+    "deliveryFee": 16,
+    "ip": "::1",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E1",
+    "timestamp": "2026-12-06T11:03:06.331Z"
+  },
+  {
+    "id": "loc_1796554930680_hmoej",
+    "area": "garhwa",
+    "city": "Garhwa",
+    "pincode": "822124",
+    "distanceKm": 3.7,
+    "distanceSlab": "3.7 km Road Distance",
+    "deliveryFee": 16,
+    "ip": "::1",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E1",
+    "timestamp": "2026-12-06T11:02:10.680Z"
+  },
+  {
+    "id": "loc_1796554910835_ffhwz",
+    "area": "garhwa",
+    "city": "Garhwa",
+    "pincode": "822124",
+    "distanceKm": 2,
+    "distanceSlab": "2.0 km Road Distance",
+    "deliveryFee": 2,
+    "ip": "::1",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E1",
+    "timestamp": "2026-12-06T11:01:50.835Z"
+  },
+  {
+    "id": "loc_1796554881690_fm8j6",
+    "area": "Garhwa, Jharkhand, 822114",
+    "city": "Garhwa",
+    "pincode": "822114",
+    "distanceKm": 1.9,
+    "distanceSlab": "1.9 km Road Distance",
+    "deliveryFee": 2,
+    "ip": "::1",
+    "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E1",
+    "timestamp": "2026-12-06T11:01:21.690Z"
+  }
+]

@@ -43,22 +43,6 @@ export function resolveUpiMerchant(
   };
 }
 
-export function buildUpiAppLinks(
-  rawUpiId?: string | null,
-  rawUpiName?: string | null,
-  amount?: number | null,
-  note?: string | null
-) {
-  const { upiUri } = resolveUpiMerchant(rawUpiId, rawUpiName, amount, note);
-  const query = upiUri.replace(/^upi:\/\/pay\?/, '');
-  return {
-    upi: upiUri,
-    phonepe: `phonepe://pay?${query}`,
-    gpay: `tez://upi/pay?${query}`,
-    paytm: `paytmmp://pay?${query}`,
-  };
-}
-
 /**
  * Generates a crisp SVG QR data URI synchronously from any UPI URI.
  */

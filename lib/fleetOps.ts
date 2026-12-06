@@ -184,40 +184,21 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   return Math.round(R * c * 10) / 10;
 }
 
+import { geocodeCustomerAddress } from './smartDeliveryDb';
+
 /**
- * Resolves known regional hubs/localities instantly before optionally calling OpenStreetMap Nominatim.
+ * Resolves customer coordinates dynamically via OpenStreetMap Nominatim/Photon.
  */
 export async function resolveOrderCoordinates(address: string): Promise<{ lat: number; lng: number; matchedLocality: string }> {
-  const clean = (address || '').toLowerCase();
-  const knownLocalities: Array<{ match: string[]; lat: number; lng: number; label: string }> = [
-    { match: ['ranchi', '834'], lat: 23.3441, lng: 85.3096, label: 'Ranchi' },
-    { match: ['delhi', '110', 'nehru place'], lat: 28.6139, lng: 77.2090, label: 'Delhi NCR' },
-    { match: ['daltonganj', 'medininagar', 'palamu', '822101'], lat: 24.0394, lng: 84.0706, label: 'Medininagar' },
-    { match: ['nagar untari', 'banshidhar', '822121', '822128'], lat: 24.2878, lng: 83.5042, label: 'Nagar Untari' },
-    { match: ['majhiaon'], lat: 24.3247, lng: 83.8168, label: 'Majhiaon' },
-    { match: ['meral', '822133'], lat: 24.1753, lng: 83.6939, label: 'Meral' },
-    { match: ['ranka', '822125'], lat: 23.9806, lng: 83.7997, label: 'Ranka' },
-    { match: ['rehla', 'bishrampur', '822124'], lat: 24.1856, lng: 83.9511, label: 'Rehla' },
-    { match: ['sahijana'], lat: 24.1578, lng: 83.8152, label: 'Sahijana, Garhwa' },
-    { match: ['chiniya', 'g p plaza', 'garhwa', '822114'], lat: 24.1611, lng: 83.8055, label: 'Garhwa Town' },
-  ];
-
-  for (const loc of knownLocalities) {
-    if (loc.match.some((k) => clean.includes(k))) {
-      // Deterministic micro-offset from text hash so multiple orders in town don't stack on top of each other
-      let hash = 0;
-      for (let i = 0; i < clean.length; i++) hash = (hash * 31 + clean.charCodeAt(i)) % 1000;
-      const offsetLat = ((hash % 21) - 10) * 0.0008;
-      const offsetLng = (((hash >> 3) % 21) - 10) * 0.0008;
-      return {
-        lat: Number((loc.lat + offsetLat).toFixed(5)),
-        lng: Number((loc.lng + offsetLng).toFixed(5)),
-        matchedLocality: loc.label,
-      };
-    }
+  const geo = await geocodeCustomerAddress(address);
+  if (geo) {
+    return {
+      lat: Number(geo.lat.toFixed(5)),
+      lng: Number(geo.lng.toFixed(5)),
+      matchedLocality: geo.matchedLabel,
+    };
   }
-
-  return { lat: 24.1645, lng: 83.8082, matchedLocality: 'Garhwa Area' };
+  return { lat: 24.1611, lng: 83.8055, matchedLocality: 'Garhwa' };
 }
 
 /**

@@ -8,7 +8,7 @@ import {
   ArrowRight, Banknote, Building, Smartphone, UserCheck, ExternalLink,
   Copy, CheckCircle2, AlertCircle, Tag, Sparkles,
   MapPin, Navigation, Loader2,
-  Plus, Pencil, Trash2, UserPlus, User
+  Plus, Pencil, Trash2
 } from 'lucide-react';
 import { useStore } from '../../context/StoreContext';
 import { STORE_INFO } from '../../data/storeData';
@@ -44,20 +44,9 @@ export default function CheckoutPage() {
     deliverySettings,
     deliveryFee,
     deliveryQuote,
-    isCustomerLoading,
-    signInWithGoogle,
-    loginCustomerManually,
-    signOutCustomer
   } = useStore();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-
-  // Fast Sign-In / Create New ID & Profile Edit States
-  const [fastSignInName, setFastSignInName] = useState('');
-  const [fastSignInPhone, setFastSignInPhone] = useState('');
-  const [fastSignInEmail, setFastSignInEmail] = useState('');
-  const [fastSignInError, setFastSignInError] = useState('');
-  const [isCreatingNewId, setIsCreatingNewId] = useState(false);
 
   // Saved Delivery Addresses State (Add / Select / Edit)
   interface SavedCheckoutAddress {
@@ -518,37 +507,6 @@ export default function CheckoutPage() {
       }
     }
   }, [customer]);
-
-  // Google GSI removed for direct frictionless checkout
-
-  const handleFastCustomerSignIn = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFastSignInError('');
-    if (!fastSignInName.trim() || !fastSignInPhone.trim()) {
-      setFastSignInError('Please enter your full name and 10-digit mobile number');
-      return;
-    }
-    const cleanPhone = fastSignInPhone.trim().replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
-      setFastSignInError('Please enter a valid 10-digit Indian mobile number (starting with 6, 7, 8 or 9)');
-      return;
-    }
-    const emailToUse = fastSignInEmail.trim() || `${cleanPhone}@customer.lapiez.com`;
-    loginCustomerManually({
-      id: `usr-${Date.now()}`,
-      name: fastSignInName.trim(),
-      email: emailToUse,
-      phone: cleanPhone,
-    });
-    setCustomerName(fastSignInName.trim());
-    setPhone(cleanPhone);
-    if (fastSignInEmail.trim()) setEmail(fastSignInEmail.trim());
-    setFastSignInName('');
-    setFastSignInPhone('');
-    setFastSignInEmail('');
-    setIsCreatingNewId(false);
-    showToast(`New Customer ID created for ${fastSignInName.trim()}!`);
-  };
 
   const cartQuoteSignature = cart
     .map((c) => `${c.product.id}:${c.variantId || ''}:${c.quantity}`)

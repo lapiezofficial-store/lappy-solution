@@ -12,24 +12,6 @@ import {
   SmartDeliveryResult,
 } from './smartDeliveryEngine';
 
-const KNOWN_LOCALITIES: Array<{ keywords: string[]; lat: number; lng: number; label: string; isPincode?: boolean }> = [
-  { keywords: ['chiniya road', 'gp plaza', 'g p plaza', 'bishunpur', 'main market', 'sahijana', 'tandwa', 'bus stand', 'kachahri'], lat: 24.1618, lng: 83.8065, label: 'Garhwa Town Core' },
-  { keywords: ['dipauwa', 'unari', 'sonpurwa', 'tildag'], lat: 24.1725, lng: 83.8172, label: 'Garhwa North / Dipauwa' },
-  { keywords: ['garhwa road', 'station', 'rehla'], lat: 24.1982, lng: 83.8548, label: 'Garhwa Road / Rehla' },
-  { keywords: ['meral'], lat: 24.1696, lng: 83.6948, label: 'Meral' },
-  { keywords: ['ranka'], lat: 23.9978, lng: 83.7768, label: 'Ranka' },
-  { keywords: ['majhiaon', 'manjhiaon'], lat: 24.3075, lng: 83.8214, label: 'Majhiaon' },
-  { keywords: ['nagar untari', 'banshidhar'], lat: 24.2815, lng: 83.5042, label: 'Nagar Untari' },
-  { keywords: ['ramna'], lat: 24.2421, lng: 83.6311, label: 'Ramna' },
-  { keywords: ['bhawanathpur', 'bhawnathpur'], lat: 24.3821, lng: 83.5625, label: 'Bhawanathpur' },
-  { keywords: ['daltonganj', 'medininagar', 'palamu'], lat: 24.0419, lng: 84.0702, label: 'Medininagar (Daltonganj)' },
-  { keywords: ['ranchi'], lat: 23.3441, lng: 85.3096, label: 'Ranchi' },
-  { keywords: ['822114'], lat: 24.1645, lng: 83.8095, label: 'Garhwa (822114)', isPincode: true },
-  { keywords: ['822124'], lat: 24.1982, lng: 83.8548, label: 'Rehla (822124)', isPincode: true },
-  { keywords: ['822121'], lat: 24.2815, lng: 83.5042, label: 'Nagar Untari (822121)', isPincode: true },
-  { keywords: ['822101', '822102'], lat: 24.0419, lng: 84.0702, label: 'Medininagar', isPincode: true },
-];
-
 const SMART_CACHE_TTL_MS = 60 * 1000;
 let cachedSmartConfig: { value: SmartDeliveryConfigInput; cachedAt: number } | null = null;
 let cachedSmartVehicles: { value: DeliveryVehicleInput[]; cachedAt: number } | null = null;
@@ -415,16 +397,7 @@ export async function geocodeCustomerAddress(
       };
     }
 
-    // 2. Exact known town street/landmark check (e.g. Chiniya Road, GP Plaza, Main Market, Bus Stand)
-    // before broad Photon village fuzzy-matching jumps to same-named rural blocks 25 km away
-    const addrLower = cleanAddr.toLowerCase();
-    for (const loc of KNOWN_LOCALITIES) {
-      if (!loc.isPincode && loc.keywords.some((kw) => addrLower.includes(kw))) {
-        return { lat: loc.lat, lng: loc.lng, matchedLabel: loc.label, source: 'locality-fallback' };
-      }
-    }
-
-    // 3. Clean landmark/house noise and check Nominatim & Photon in parallel (requiring distinctive token match)
+    // 2. Clean landmark/house noise and check OpenStreetMap Nominatim & Photon in parallel
     const simplified = stripAddressNoise(cleanAddr);
     const secondaryQuery = [simplified || cleanAddr, cleanCity || 'Garhwa', isJharkhandPin ? 'Jharkhand' : '', 'India']
       .filter(Boolean)
@@ -446,7 +419,7 @@ export async function geocodeCustomerAddress(
       };
     }
 
-    // 4. General OpenStreetMap / Photon match if no specific local keyword matched
+    // 3. General OpenStreetMap / Photon match if simplified query matched
     const generalHit = nomPrimary[0] || nomNoPin[0] || nom2[0] || photonHits[0];
     if (generalHit) {
       return {
@@ -458,7 +431,7 @@ export async function geocodeCustomerAddress(
     }
   }
 
-  // 5. City + Pincode lookup via OpenStreetMap before static pincode fallback
+  // 4. City + Pincode lookup via OpenStreetMap
   if (cleanPin.length === 6 || cleanCity.length >= 2) {
     const areaQuery = [cleanCity, isJharkhandPin ? 'Jharkhand' : '', cleanPin, 'India']
       .filter(Boolean)
@@ -471,14 +444,6 @@ export async function geocodeCustomerAddress(
         matchedLabel: areaHits[0].matchedLabel,
         source: areaHits[0].source,
       };
-    }
-  }
-
-  // 6. Final resilient fallback if offline or OpenStreetMap rate-limited
-  const combined = `${cleanAddr} ${cleanCity} ${cleanPin}`.toLowerCase().trim();
-  for (const loc of KNOWN_LOCALITIES) {
-    if (loc.keywords.some((kw) => combined.includes(kw))) {
-      return { lat: loc.lat, lng: loc.lng, matchedLabel: loc.label, source: 'locality-fallback' };
     }
   }
 
