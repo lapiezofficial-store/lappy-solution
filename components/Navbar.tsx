@@ -216,17 +216,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
       {/* ========================================================= */}
       {!isCategoriesPage && (
       <div className="lg:hidden bg-white border-b border-gray-200 shadow-2xs">
-        {/* LINE 1: Top Strip */}
-        <div className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] py-1.5 px-3 flex items-center justify-between">
-          <span className="font-medium truncate">
-            {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
-              .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
-              .replace(/\s*•\s*•\s*/g, ' • ')
-              .trim()}
-          </span>
-        </div>
-
-        {/* LINE 2: Brand Logo (Left) + Notification Bell & Hamburger Menu (Right) */}
+        {/* LINE 1: Brand Logo (Left) + Notification Bell & Hamburger Menu (Right) */}
         <div className="px-3.5 py-2.5 flex items-center justify-between">
           {/* Left: Brand Logo */}
           <Link href="/" className="flex items-center gap-2 group">
@@ -487,39 +477,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
       {/* DESKTOP HEADER (hidden lg:block)                           */}
       {/* ========================================================= */}
       <div className="hidden lg:block">
-        {/* 1. Top Slim Bar */}
-        <div className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs py-1.5 px-4 sm:px-8">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-            <span className="font-medium truncate">
-              {(siteSettings?.announcementText || 'Official Warranty • Lapiez Garhwa')
-                .replace(/\s*•?\s*18%\s*GST\s*(Bill|Invoice|ITC)?/gi, '')
-                .replace(/\s*•\s*•\s*/g, ' • ')
-                .trim()}
-            </span>
-
-            <div className="flex items-center gap-4 text-xs">
-              {!isApp && (
-                <button
-                  type="button"
-                  onClick={() => setIsAppModalOpen(true)}
-                  className="flex items-center gap-1.5 text-slate-700 hover:text-[#2563EB] font-medium transition-colors cursor-pointer"
-                  title="Download App"
-                >
-                  <GooglePlayIcon className="w-3.5 h-3.5" />
-                  <span>App</span>
-                </button>
-              )}
-              <Link
-                href="/account"
-                className="text-slate-700 hover:text-[#2563EB] font-medium transition-colors"
-              >
-                Track Order
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        {/* 2. Main Header */}
+        {/* Main Header */}
         <div className="border-b border-slate-200 bg-white px-4 sm:px-8 py-3">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-4 xl:gap-8">
 

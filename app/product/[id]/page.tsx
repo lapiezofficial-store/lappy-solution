@@ -298,7 +298,7 @@ export default function ProductDetailPage() {
   };
 
   return (
-    <div className="bg-[#F8FAFC] py-6 sm:py-10">
+    <div className="bg-[#F8FAFC] py-6 sm:py-10 pb-24 sm:pb-28">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
         
         {/* Responsive Breadcrumb Navigation (Mobile & Desktop) */}
@@ -503,52 +503,12 @@ export default function ProductDetailPage() {
                 </div>
               </div>
 
-              {/* Primary Call-to-Actions (Flipkart / Amazon Style) */}
-              <div className="space-y-2.5 pt-1">
-                {isOutOfStock ? (
-                  <div className="space-y-2">
-                    <button
-                      disabled
-                      className="w-full h-11 px-4 rounded-lg bg-gray-100 border border-gray-300 text-gray-400 font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 cursor-not-allowed select-none"
-                    >
-                      <span>OUT OF STOCK</span>
-                    </button>
-                    <p className="text-[11.5px] text-gray-500 text-center">
-                      This item is temporarily out of stock. Contact us below to inquire about restock date or pre-order.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      onClick={handleAddToCart}
-                      className="h-11 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <ShoppingCart className="w-4 h-4" />
-                      <span>Add to Cart</span>
-                    </button>
-
-                    <button
-                      onClick={handleBuyNow}
-                      className="h-11 px-4 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#2563EB] border border-blue-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <Zap className="w-4 h-4" />
-                      <span>Buy Now</span>
-                    </button>
-                  </div>
-                )}
-
-                <button
-                  onClick={handleWhatsApp}
-                  className={`w-full h-10 px-4 rounded-lg font-bold text-xs sm:text-[13px] flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.98] cursor-pointer ${
-                    isOutOfStock
-                      ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                      : 'bg-[#25D366] hover:bg-[#1EBE5B] text-white'
-                  }`}
-                >
-                  <WhatsAppIcon variant="monochrome" className="w-4 h-4" />
-                  <span>{isOutOfStock ? 'Inquire Restock on WhatsApp' : 'Chat on WhatsApp'}</span>
-                </button>
-              </div>
+              {/* Stock Notice (Actions pinned fixed at bottom like Flipkart) */}
+              {isOutOfStock && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                  Currently Out of Stock — tap below to inquire about restock date on WhatsApp.
+                </div>
+              )}
 
               {/* Showroom Direct Pick-up Box */}
               <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2.5">
@@ -812,6 +772,53 @@ export default function ProductDetailPage() {
           </div>
         )}
 
+      </div>
+
+      {/* Flipkart-Style Fixed Bottom Action Bar */}
+      <div
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
+        style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom, 8px))' }}
+      >
+        <div className="max-w-5xl mx-auto px-3 pt-2.5 pb-1">
+          {isOutOfStock ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled
+                className="h-12 rounded-xl bg-slate-100 border border-slate-300 text-slate-400 font-bold text-xs sm:text-sm cursor-not-allowed"
+              >
+                Out of Stock
+              </button>
+              <button
+                type="button"
+                onClick={handleWhatsApp}
+                className="h-12 rounded-xl bg-[#25D366] hover:bg-[#1EBE5B] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <WhatsAppIcon variant="monochrome" className="w-4 h-4" />
+                <span>Ask on WhatsApp</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="h-12 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.98]"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>Add to cart</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleBuyNow}
+                className="h-12 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+              >
+                <Zap className="w-4 h-4" />
+                <span>Buy now</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -21,8 +21,8 @@ const MobileBottomNavContent: React.FC = () => {
   const isCartActive = pathname.startsWith('/cart') || Boolean(isCartOpen);
   const isAccountActive = pathname.startsWith('/account') || pathname.startsWith('/portal-access') || pathname.startsWith('/auth');
 
-  // Don't render on checkout page to avoid clutter during sensitive payment flow
-  if (pathname === '/checkout') return null;
+  // Hide bottom tab bar on checkout, cart, and product detail pages where fixed action bars live
+  if (pathname === '/checkout' || pathname === '/cart' || pathname.startsWith('/product/')) return null;
 
   return (
     <nav 

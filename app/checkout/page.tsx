@@ -651,7 +651,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="bg-[#F8FAFC] py-6 sm:py-8 pb-14 min-h-screen">
+    <div className="bg-[#F8FAFC] py-6 sm:py-8 pb-28 min-h-screen">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
 
         {/* Header Breadcrumbs */}
@@ -772,7 +772,7 @@ export default function CheckoutPage() {
 
               {/* STEP 1: Customer & Delivery Address Form */}
               {step === 1 && (
-                <form onSubmit={handleValidateStep1} className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
+                <form id="checkout-step1-form" onSubmit={handleValidateStep1} className="rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6">
 
                   {/* Contact Information */}
                   <div>
@@ -1112,15 +1112,6 @@ export default function CheckoutPage() {
                     />
                   </div>
 
-                  {/* Next Step Button */}
-                  <button
-                    type="submit"
-                    className="w-full h-13 min-h-[50px] rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-500/25 shrink-0 active:scale-[0.98] cursor-pointer"
-                  >
-                    <span>Continue to Order Review</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-
                 </form>
               )}
 
@@ -1202,24 +1193,6 @@ export default function CheckoutPage() {
                         </div>
                       ))}
                     </div>
-                  </div>
-
-                  <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="w-full sm:w-auto h-12 min-h-[48px] px-6 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                    >
-                      Back to Address
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleProceedToPayment}
-                      className="w-full sm:flex-1 h-13 min-h-[50px] rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-md shadow-blue-500/25 shrink-0 active:scale-[0.98] cursor-pointer"
-                    >
-                      <span>Proceed to Payment</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
                   </div>
 
                 </div>
@@ -1451,33 +1424,6 @@ export default function CheckoutPage() {
                     </div>
                   </div>
 
-                  {/* Final Order Confirmation CTA */}
-                  <div className="pt-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setStep(2)}
-                      className="w-full sm:w-auto h-12 min-h-[48px] px-6 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-                    >
-                      ← Back to Review
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isSubmitting}
-                      onClick={handleFinalOrderSubmit}
-                      className="w-full sm:flex-1 h-13 sm:h-14 min-h-[52px] rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/25 shrink-0 active:scale-[0.98] cursor-pointer"
-                    >
-                      {isSubmitting ? (
-                        <span>Placing Order...</span>
-                      ) : (
-                        <>
-                          <ShieldCheck className="w-5 h-5 shrink-0" />
-                          <span>Confirm Payment &amp; Place Order (₹{formattedUpiAmount})</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-
                 </div>
               )}
             </>
@@ -1681,6 +1627,98 @@ export default function CheckoutPage() {
 
         </div>
 
+      </div>
+
+      {/* Flipkart-Style Fixed Bottom Checkout Action Bar */}
+      <div
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
+        style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
+      >
+        <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-2.5 flex items-center justify-between gap-3">
+          {step === 1 && (
+            <>
+              <div>
+                <span className="text-[10.5px] font-semibold text-slate-500 block leading-none mb-0.5">Total Payable</span>
+                <span className="text-lg sm:text-xl font-black text-slate-900 font-mono">
+                  ₹{finalTotal.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <button
+                type="submit"
+                form="checkout-step1-form"
+                className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+              >
+                <span>Continue</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="h-11 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer"
+                >
+                  Back
+                </button>
+                <div>
+                  <span className="text-[10.5px] font-semibold text-slate-500 block leading-none mb-0.5">Total Payable</span>
+                  <span className="text-base sm:text-xl font-black text-slate-900 font-mono">
+                    ₹{finalTotal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleProceedToPayment}
+                className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+              >
+                <span>Continue</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </>
+          )}
+
+          {step === 3 && (
+            <>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer shrink-0"
+                >
+                  Back
+                </button>
+                <a
+                  href={upiLinks.upi}
+                  target="_top"
+                  className="h-11 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 shadow-xs shrink-0"
+                >
+                  <Smartphone className="w-4 h-4 shrink-0" />
+                  <span>Pay Now</span>
+                </a>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleFinalOrderSubmit}
+                className="flex-1 sm:flex-none sm:px-8 h-12 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] disabled:opacity-50 text-slate-950 font-extrabold text-xs sm:text-base flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+              >
+                {isSubmitting ? (
+                  <span>Placing Order...</span>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-4 h-4 shrink-0" />
+                    <span>Confirm Order (₹{formattedUpiAmount})</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

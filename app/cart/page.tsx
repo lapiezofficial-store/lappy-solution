@@ -57,7 +57,7 @@ export default function CartPage() {
   };
 
   return (
-    <div className="bg-[#F8FAFC] py-6 sm:py-10 min-h-[75vh]">
+    <div className="bg-[#F8FAFC] py-6 sm:py-10 pb-24 sm:pb-28 min-h-[75vh]">
       <div className="max-w-7xl mx-auto px-3 sm:px-6">
         
         {/* Page Title */}
@@ -317,22 +317,11 @@ export default function CartPage() {
                   )}
                 </div>
 
-                {/* Primary Checkout CTA (Orange button like Flipkart / Amazon) */}
-                <div className="space-y-2 pt-2">
-                  <button
-                    onClick={() => router.push('/checkout')}
-                    className="w-full h-11 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <span>Proceed to Checkout</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-
-                  <div className="text-center">
-                    <span className="text-[11px] text-gray-500 font-medium flex items-center justify-center gap-1">
-                      <Lock className="w-3 h-3 text-emerald-600" />
-                      <span>Secure Checkout</span>
-                    </span>
-                  </div>
+                <div className="pt-2 text-center">
+                  <span className="text-[11px] text-gray-500 font-medium flex items-center justify-center gap-1">
+                    <Lock className="w-3 h-3 text-emerald-600" />
+                    <span>Secure Checkout • Continue button fixed below</span>
+                  </span>
                 </div>
 
               </div>
@@ -343,6 +332,35 @@ export default function CartPage() {
         )}
 
       </div>
+
+      {/* Flipkart-Style Fixed Bottom Continue Bar */}
+      {cart.length > 0 && (
+        <div
+          className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
+          style={{ paddingBottom: 'max(10px, env(safe-area-inset-bottom, 10px))' }}
+        >
+          <div className="max-w-5xl mx-auto px-4 pt-2.5 flex items-center justify-between gap-4">
+            <div>
+              {totalSavings > 0 && (
+                <span className="text-[11px] text-emerald-700 font-bold block leading-none mb-0.5">
+                  You save ₹{totalSavings.toLocaleString('en-IN')}
+                </span>
+              )}
+              <span className="text-lg sm:text-xl font-black text-slate-900 font-mono">
+                ₹{finalTotal.toLocaleString('en-IN')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => router.push('/checkout')}
+              className="h-12 px-8 sm:px-10 rounded-xl bg-[#FFC200] hover:bg-[#F5B800] text-slate-950 font-extrabold text-sm sm:text-base flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer active:scale-[0.98]"
+            >
+              <span>Continue</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

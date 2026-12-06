@@ -175,7 +175,7 @@ export const CartDrawer: React.FC = () => {
                   }}
                   className="w-full py-3 px-4 rounded-lg bg-[#FB641B] hover:bg-[#E0530F] text-white font-bold text-[13px] flex items-center justify-center gap-2 transition-all shadow-xs active:scale-[0.98]"
                 >
-                  <span>Proceed to Checkout</span>
+                  <span>Continue</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 

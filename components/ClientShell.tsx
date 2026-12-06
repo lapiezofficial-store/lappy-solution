@@ -11,7 +11,6 @@ import { CustomerAccountModal } from './CustomerAccountModal';
 import { CustomerAuthModal } from './CustomerAuthModal';
 import { MobileBottomNav } from './MobileBottomNav';
 import { AppDownloadModal } from './AppDownloadModal';
-import { ChatBotWidget } from './ChatBotWidget';
 import { VisitorTracker } from './VisitorTracker';
 import { CheckCircle2 } from 'lucide-react';
 
@@ -93,14 +92,12 @@ export const ClientShell: React.FC<{ children: React.ReactNode }> = ({ children 
         <Navbar />
 
         {/* Page Content */}
-        <main className={`flex-1 ${pathname === '/categories' ? 'pb-0' : 'pb-16 md:pb-0'}`}>
+        <main className={`flex-1 ${pathname === '/categories' ? 'pb-0' : pathname?.startsWith('/product/') || pathname === '/cart' ? 'pb-24' : 'pb-16 md:pb-0'}`}>
           {children}
         </main>
 
-        {/* Global Footer (Hidden on mobile for dedicated Category Explorer) */}
-        <div className={pathname === '/categories' ? 'hidden md:block' : ''}>
-          <Footer />
-        </div>
+        {/* Footer shown ONLY on Home Page */}
+        {pathname === '/' && <Footer />}
 
         {/* Mobile Fixed Bottom Navigation Bar (Phone Optimized) */}
         <MobileBottomNav />
@@ -111,7 +108,6 @@ export const ClientShell: React.FC<{ children: React.ReactNode }> = ({ children 
         <CustomerAccountModal />
         <CustomerAuthModal />
         <AppDownloadModalContainer />
-        <ChatBotWidget />
         <VisitorTracker />
         <ToastNotification />
       </div>
