@@ -37,7 +37,6 @@ import { VisitorInsightsPanel } from '../../components/admin/VisitorInsightsPane
 import { DeliveryManager } from '../../components/admin/DeliveryManager';
 import { ProductShippingSection, ProductShippingState, DEFAULT_PRODUCT_SHIPPING } from '../../components/admin/ProductShippingSection';
 import { FleetOpsConsole } from '../../components/admin/FleetOpsConsole';
-import { UpiAutomationManager } from '../../components/admin/UpiAutomationManager';
 import { WhatsAppIcon } from '../../components/WhatsAppIcon';
 import { BulkSerialNumberInput } from '../../components/admin/BulkSerialNumberInput';
 import { StoreListingSelector } from '../../components/admin/StoreListingSelector';
@@ -10181,11 +10180,6 @@ export default function AdminPage() {
                     ))}
       </div>
     </div>
-
-                {/* UPILerify Zero-Fee Auto Verification Engine */ }
-                <SectionErrorBoundary title="UPILerify Auto Verification">
-                  <UpiAutomationManager />
-                </SectionErrorBoundary>
 
                 {/* Integration Notice Card */ }
   <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3 text-xs text-blue-900">
