@@ -86,6 +86,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
   const pathname = usePathname();
   const isShopPage = pathname === '/shop';
   const isCategoriesPage = pathname === '/categories';
+  const isCartPage = pathname === '/cart';
   const router = useRouter();
   const {
     cart,
@@ -209,12 +210,12 @@ export const Navbar: React.FC<NavbarProps> = () => {
     : [];
 
   return (
-    <header ref={headerRef} className={`sticky top-0 z-50 w-full bg-white shadow-xs ${isCategoriesPage ? 'hidden lg:block' : ''}`}>
+    <header ref={headerRef} className={`sticky top-0 z-50 w-full bg-white shadow-xs ${isCategoriesPage || isCartPage ? 'hidden lg:block' : ''}`}>
 
       {/* ========================================================= */}
       {/* MOBILE HEADER (lg:hidden) - Completely removed on /categories */}
       {/* ========================================================= */}
-      {!isCategoriesPage && (
+      {!isCategoriesPage && !isCartPage && (
       <div className="lg:hidden bg-white border-b border-gray-200 shadow-2xs">
         {/* LINE 1: Brand Logo (Left) + Notification Bell & Hamburger Menu (Right) */}
         <div className="px-3.5 py-2.5 flex items-center justify-between">

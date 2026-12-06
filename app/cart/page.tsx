@@ -57,11 +57,26 @@ export default function CartPage() {
   };
 
   return (
-    <div className="bg-[#F8FAFC] py-6 sm:py-10 pb-24 sm:pb-28 min-h-[75vh]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6">
+    <div className="bg-[#F8FAFC] pb-24 sm:pb-28 min-h-[75vh]">
+      {/* Mobile Flipkart-Style Sticky Cart Top Bar */}
+      <div className="lg:hidden sticky top-0 z-40 bg-white border-b border-slate-200 px-3.5 py-3 flex items-center gap-3 shadow-2xs">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="p-1.5 -ml-1 rounded-full hover:bg-slate-100 text-slate-800 cursor-pointer"
+          aria-label="Back"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <h1 className="text-base font-bold text-slate-900">
+          My Cart ({cart.reduce((s, i) => s + i.quantity, 0)})
+        </h1>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-10">
         
-        {/* Page Title */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-3 border-b border-gray-200">
+        {/* Desktop Page Title */}
+        <div className="hidden lg:flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-3 border-b border-gray-200">
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-[#111827] tracking-tight">
               Shopping Cart ({cart.reduce((s, i) => s + i.quantity, 0)} items)
@@ -199,22 +214,6 @@ export default function CartPage() {
 
                   </div>
                 ))}
-              </div>
-
-              {/* Store Info */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                <div className="p-3 rounded-lg bg-white border border-[#E5E7EB] text-xs flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#15803D] flex-shrink-0" />
-                  <span className="text-gray-700 font-semibold">Official Warranty</span>
-                </div>
-                <div className="p-3 rounded-lg bg-white border border-[#E5E7EB] text-xs flex items-center gap-2">
-                  <Check className="w-4 h-4 text-[#1A56DB] flex-shrink-0" />
-                  <span className="text-gray-700 font-semibold">Tax Invoice</span>
-                </div>
-                <div className="p-3 rounded-lg bg-white border border-[#E5E7EB] text-xs flex items-center gap-2">
-                  <Store className="w-4 h-4 text-[#D97706] flex-shrink-0" />
-                  <span className="text-gray-700 font-semibold">Garhwa Showroom</span>
-                </div>
               </div>
 
             </div>
