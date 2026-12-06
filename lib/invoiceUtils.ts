@@ -162,7 +162,7 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
   financialYear: '2026-27',
   nextNumber: 1,
 
-  upiId: 'lappy.solution@ibl',
+  upiId: 'lappy.solution@ybl',
   upiName: 'LAPPY SOLUTIONS',
   accountHolderName: 'lappy solutions',
   bankName: 'Union Bank of India',

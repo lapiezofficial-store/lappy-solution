@@ -130,7 +130,7 @@ export const DEFAULT_BANK_ACCOUNTS: BankAccount[] = [
     accountNumber: '638301010050261',
     ifscCode: 'UBIN0563838',
     accountType: 'Current',
-    upiId: 'lappy.solution@ibl',
+    upiId: 'lappy.solution@ybl',
     isPrimary: true,
     status: 'active',
     createdAt: '2026-01-01T00:00:00.000Z'
@@ -569,7 +569,7 @@ const defaultThemeSettings: ThemeSettings = {
 };
 
 const defaultPaymentSettings: PaymentSettings = {
-  upiId: 'lappy.solution@ibl',
+  upiId: 'lappy.solution@ybl',
   upiName: 'LAPPY SOLUTIONS',
   codEnabled: true,
   gstRate: 18,
@@ -1186,8 +1186,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (initData.paymentSettings) {
             const payment = {
               ...initData.paymentSettings,
-              upiId: initData.paymentSettings.upiId && initData.paymentSettings.upiId !== 'lappy.solution@ybl' ? initData.paymentSettings.upiId : 'lappy.solution@ibl',
-              upiName: initData.paymentSettings.upiName && initData.paymentSettings.upiName !== 'LAPIEZ GARHWA' ? initData.paymentSettings.upiName : 'LAPPY SOLUTIONS',
+              upiId: initData.paymentSettings.upiId && initData.paymentSettings.upiId !== 'lappy.solution@ibl' ? initData.paymentSettings.upiId : 'lappy.solution@ybl',
+              upiName: initData.paymentSettings.upiName || 'LAPPY SOLUTIONS',
             };
             setPaymentSettings(payment);
             try {

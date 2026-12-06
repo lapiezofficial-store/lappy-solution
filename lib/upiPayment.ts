@@ -1,30 +1,27 @@
 import QRCode from 'qrcode';
 
 export const OFFICIAL_UPI_QR_IMAGE = '/images/official-upi-qr.jpg?v=20261206';
-export const OFFICIAL_UPI_ID = 'lappy.solution@ibl';
+export const OFFICIAL_UPI_ID = 'lappy.solution@ybl';
 export const OFFICIAL_UPI_NAME = 'LAPPY SOLUTIONS';
 export const OFFICIAL_PHONEPE_UPI_URI =
-  'upi://pay?pa=lappy.solution@ibl&pn=LAPPY%20SOLUTIONS&mc=0000&mode=02&purpose=00&x_meta=c1kpYZs4Zl2pGQEppPy7dw';
+  'upi://pay?pa=lappy.solution@ybl&pn=LAPPY%20SOLUTIONS&cu=INR';
 
 export function resolveUpiMerchant(rawUpiId?: string | null, rawUpiName?: string | null) {
   const trimmedId = (rawUpiId || '').trim();
   const isDefault =
     !trimmedId ||
     trimmedId.toLowerCase() === OFFICIAL_UPI_ID ||
-    trimmedId.toLowerCase() === 'lappy.solution@ybl';
+    trimmedId.toLowerCase() === 'lappy.solution@ibl';
 
   const upiId = isDefault ? OFFICIAL_UPI_ID : trimmedId;
   const trimmedName = (rawUpiName || '').trim();
-  const upiName =
-    !trimmedName || trimmedName.toUpperCase() === 'LAPIEZ GARHWA'
-      ? OFFICIAL_UPI_NAME
-      : trimmedName;
+  const upiName = trimmedName || OFFICIAL_UPI_NAME;
 
   if (isDefault) {
     return {
       upiId,
       upiName,
-      upiUri: OFFICIAL_PHONEPE_UPI_URI,
+      upiUri: `upi://pay?pa=${OFFICIAL_UPI_ID}&pn=${encodeURIComponent(upiName)}&cu=INR`,
       isOfficialPhonePeQr: true,
     };
   }

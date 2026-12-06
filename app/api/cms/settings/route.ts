@@ -39,8 +39,8 @@ export async function GET() {
 
     const cleanPaymentSettings = paymentSettings ? {
       id: paymentSettings.id,
-      upiId: paymentSettings.upiId && paymentSettings.upiId !== 'lappy.solution@ybl' ? paymentSettings.upiId : 'lappy.solution@ibl',
-      upiName: paymentSettings.upiName && paymentSettings.upiName !== 'LAPIEZ GARHWA' ? paymentSettings.upiName : 'LAPPY SOLUTIONS',
+      upiId: paymentSettings.upiId && paymentSettings.upiId !== 'lappy.solution@ibl' ? paymentSettings.upiId : 'lappy.solution@ybl',
+      upiName: paymentSettings.upiName || 'LAPPY SOLUTIONS',
       codEnabled: Boolean(paymentSettings.codEnabled),
       gstRate: paymentSettings.gstRate ?? 18,
       gstin: paymentSettings.gstin || '',

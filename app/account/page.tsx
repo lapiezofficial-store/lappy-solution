@@ -2013,13 +2013,13 @@ function AccountContent() {
                       </span>
                     </div>
                     <span className="font-mono font-extrabold text-sm text-blue-900 block">
-                      {paymentSettings?.upiId || 'lappy.solution@ibl'}
+                      {paymentSettings?.upiId || 'lappy.solution@ybl'}
                     </span>
                     <span className="text-gray-600 block">
                       Payee: {paymentSettings?.upiName || 'LAPPY SOLUTIONS'}
                     </span>
                     <button
-                      onClick={() => copyToClipboard(paymentSettings?.upiId || 'lappy.solution@ibl', 'UPI ID')}
+                      onClick={() => copyToClipboard(paymentSettings?.upiId || 'lappy.solution@ybl', 'UPI ID')}
                       className="mt-2 text-[#1A56DB] hover:underline font-bold text-[11px] block"
                     >
                       Copy Official UPI ID
