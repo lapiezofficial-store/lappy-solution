@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
     });
 
     try {
-      await triggerPusherEvent('admin-channel', 'customer-location', {
+      await triggerPusherEvent('private-admin-channel', 'customer-location', {
         id: saved.id,
         area: saved.area,
         city: saved.city,
@@ -65,7 +65,6 @@ export async function POST(req: NextRequest) {
         distanceSlab: saved.distanceSlab,
         deliveryFee: saved.deliveryFee,
         timestamp: saved.timestamp,
-        ip,
       });
     } catch {}
 

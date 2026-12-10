@@ -79,7 +79,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, blog });
   } catch (error: any) {
     console.error('Error creating blog post:', error);
-    return NextResponse.json({ error: error.message || 'Failed to create blog' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to create blog post' }, { status: 500 });
   }
 }
 

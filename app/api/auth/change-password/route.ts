@@ -7,8 +7,10 @@ import {
   adminSessionCookie,
   createAdminSession,
   hashPassword,
+  revokeAllAdminSessionsBefore,
   setRuntimeAdminPassword,
 } from '@/lib/adminAuth';
+import { writeAuditLog } from '@/lib/rbac';
 import {
   MAX_PASSWORD_LENGTH,
   getClientIp,
@@ -91,12 +93,28 @@ export async function POST(request: NextRequest) {
     setRuntimeAdminPassword(hashedPassword);
     await saveVaultEntries({ adminPassword: newPassword }).catch(() => {});
 
+    const cutoffTs = Date.now();
+    await revokeAllAdminSessionsBefore(cutoffTs);
+    await writeAuditLog({
+      actorRole: 'ADMIN',
+      actorId: 'ADMIN',
+      actorName: 'Admin Session',
+      action: 'ADMIN_PASSWORD_CHANGED',
+      entityType: 'AUTH_SESSION',
+      entityId: 'ADMIN',
+      details: { ip: clientIp, sessionsRevokedBefore: cutoffTs },
+    }).catch(() => {});
+
     const response = NextResponse.json({
       success: true,
       message: 'Admin password updated successfully! (8-14 characters mixed policy enforced)',
     });
 
-    response.cookies.set(adminSessionCookie.name, createAdminSession(), adminSessionCookie.options);
+    response.cookies.set(
+      adminSessionCookie.name,
+      createAdminSession(cutoffTs + 1),
+      adminSessionCookie.options
+    );
     return response;
   } catch (error) {
     console.error('Error in change-password route:', error);

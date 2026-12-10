@@ -146,6 +146,13 @@ export default function WarrantyPage() {
 
       const data = await res.json();
       if (res.ok && data.success) {
+        if (data.claimAccessToken && data.claim?.claimId) {
+          try {
+            const tokMap = JSON.parse(localStorage.getItem('ls_claim_tokens') || '{}');
+            tokMap[data.claim.claimId] = data.claimAccessToken;
+            localStorage.setItem('ls_claim_tokens', JSON.stringify(tokMap));
+          } catch {}
+        }
         setCreatedClaim(data.claim);
         showToast(`Warranty Claim #${data.claim.claimId} submitted successfully!`);
       } else {
@@ -172,7 +179,17 @@ export default function WarrantyPage() {
     setSearched(true);
 
     try {
-      const res = await fetch(`/api/warranty?publicLookup=true&q=${encodeURIComponent(clean)}`);
+      let claimToken = '';
+      if (typeof window !== 'undefined') {
+        try {
+          const tokMap = JSON.parse(localStorage.getItem('ls_claim_tokens') || '{}');
+          claimToken = tokMap?.[clean] || '';
+        } catch {}
+      }
+      const res = await fetch(`/api/warranty?publicLookup=true&q=${encodeURIComponent(clean)}`, {
+        credentials: 'include',
+        headers: claimToken ? { 'x-claim-token': claimToken } : undefined,
+      });
       const data = await res.json();
       if (res.ok && data.success) {
         setSearchResults(data.claims || []);

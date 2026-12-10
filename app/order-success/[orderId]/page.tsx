@@ -58,8 +58,20 @@ export default function OrderSuccessPage() {
     if (orderFetchInFlight.current) return;
     orderFetchInFlight.current = true;
     try {
+      let orderToken = '';
+      if (typeof window !== 'undefined') {
+        orderToken = new URLSearchParams(window.location.search).get('token') || '';
+        if (!orderToken) {
+          try {
+            const tokMap = JSON.parse(localStorage.getItem('ls_order_tokens') || '{}');
+            orderToken = tokMap?.[orderId] || '';
+          } catch {}
+        }
+      }
       const res = await fetch(`/api/cms/orders?orderId=${encodeURIComponent(orderId)}`, {
         cache: 'no-store',
+        credentials: 'include',
+        headers: orderToken ? { 'x-order-token': orderToken } : undefined,
       });
       if (res.ok) {
         const data = await res.json();

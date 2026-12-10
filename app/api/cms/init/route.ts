@@ -4,7 +4,7 @@ import { CATEGORIES } from '@/data/categories';
 import { PRODUCTS } from '@/data/products';
 import { INITIAL_COUPONS } from '@/data/coupons';
 import { INITIAL_BANNERS, decodeBannerConfig } from '@/data/banners';
-import { getDeliverySettings } from '@/lib/deliveryService';
+import { getDeliverySettings, sanitizeDeliverySettings } from '@/lib/deliveryService';
 import { LAPIEZ_STORES } from '@/data/storeData';
 
 export const dynamic = 'force-dynamic';
@@ -19,7 +19,6 @@ interface CachedInitData {
 
 let inMemoryCache: CachedInitData | null = null;
 let lastKnownGoodProducts: any[] | null = null;
-let inFlightInitPromise: Promise<NextResponse> | null = null;
 const CACHE_TTL_MS = 15 * 1000; // 15s warm cache; invalidated immediately on Admin mutations
 
 export function invalidateInitCache() {
@@ -134,9 +133,9 @@ export async function GET(request: Request) {
       prisma.banner.findMany({ where: { status: 'active' }, orderBy: { position: 'asc' } }).catch(() => []),
       prisma.homepageSection.findMany({ orderBy: { position: 'asc' } }).catch(() => []),
       prisma.category.findMany({ orderBy: { position: 'asc' } }).catch(() => []),
-      prisma.product.findMany({ where: { status: 'active' }, include: { variants: true }, orderBy: { createdAt: 'desc' }, take: 1000 }).catch((err) => {
-        console.error('[Init] Error fetching products from DB:', err);
-        return { __error: (err as any)?.message || String(err) } as any;
+      prisma.product.findMany({ where: { status: 'active' }, include: { variants: true }, orderBy: { createdAt: 'desc' }, take: 1000 }).catch(() => {
+        console.error('[Init] Error fetching products from DB');
+        return null;
       }),
       prisma.customPage.findMany({ where: { status: 'published' }, orderBy: { updatedAt: 'desc' } }).catch(() => []),
       prisma.blogPost.findMany({ where: { status: 'published' }, orderBy: { createdAt: 'desc' } }).catch(() => []),
@@ -199,20 +198,11 @@ export async function GET(request: Request) {
 
     let formattedProducts: any[] = [];
     let productsQueryFailed = false;
-    let productsErrorMessage: string | null = null;
-
-    if (dbProducts && (dbProducts as any).__error) {
-      // Transient pooler hiccup retry once before falling back
-      const retryProds = await prisma.product
+    if (dbProducts === null) {
+      // Retry a transient database failure once before using the fallback.
+      dbProducts = await prisma.product
         .findMany({ where: { status: 'active' }, include: { variants: true }, orderBy: { createdAt: 'desc' }, take: 1000 })
         .catch(() => null);
-      if (Array.isArray(retryProds) && retryProds.length > 0) {
-        dbProducts = retryProds;
-      } else {
-        productsQueryFailed = true;
-        productsErrorMessage = (dbProducts as any).__error;
-        dbProducts = null;
-      }
     }
 
     if (dbProducts === null) {
@@ -267,12 +257,12 @@ export async function GET(request: Request) {
       try {
         const parsed = JSON.parse(deliveryRatesRecord.content);
         if (parsed && Array.isArray(parsed.slabs) && parsed.slabs.length > 0) {
-          resolvedDeliverySettings = parsed;
+          resolvedDeliverySettings = sanitizeDeliverySettings(parsed);
         }
       } catch (e) { }
     }
     if (!resolvedDeliverySettings) {
-      resolvedDeliverySettings = getDeliverySettings();
+      resolvedDeliverySettings = sanitizeDeliverySettings(getDeliverySettings());
     }
 
     let resolvedStores = LAPIEZ_STORES;
@@ -296,8 +286,8 @@ export async function GET(request: Request) {
       categories: categoriesTree,
       products: formattedProducts,
       productsQueryFailed,
-      productsErrorMessage,
-      customPages: customPages || [],
+      productsErrorMessage: productsQueryFailed ? 'Product catalog temporarily unavailable' : null,
+      customPages: (customPages || []).filter((p: any) => !String(p?.slug || '').startsWith('_system_')),
       blogPosts: blogPosts || [],
       coupons,
       timestamp: now,

@@ -85,7 +85,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }).catch(() => {});
 
     // 1. Notify Admin Panel
-    await triggerPusherEvent('admin-channel', 'order-accepted', {
+    await triggerPusherEvent('private-admin-channel', 'order-accepted', {
       orderId: result.order.orderId,
       dbId: result.order.id,
       riderId,
@@ -94,7 +94,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     });
 
     // 2. Remove from other riders' available list
-    await triggerPusherEvent('riders-channel', 'order-taken', {
+    await triggerPusherEvent('private-riders-channel', 'order-taken', {
       orderId: result.order.orderId,
       dbId: result.order.id,
     });

@@ -1,7 +1,13 @@
 import { after, NextResponse } from 'next/server';
 import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
-import { hasAdminSession } from '@/lib/adminAuth';
-import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession, hasStaffOrAdminSession } from '@/lib/staffAuth';
+import {
+  authorizeOrderOwner,
+  getVerifiedCustomerSession,
+  mergeAndSetCustomerSessionCookie,
+  normalizePhone10,
+  signOrderAccessToken,
+} from '@/lib/customerAuth';
 import { INITIAL_COUPONS, Coupon, calculateCouponDiscount } from '@/data/coupons';
 import { broadcastOrderLifecycleEvent, notifyAdminOnNewOrder, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
 import { calculateDeliveryFee, saveDeliverySettings } from '@/lib/deliveryService';
@@ -149,24 +155,63 @@ export async function GET(request: Request) {
       if (!order) {
         return NextResponse.json({ error: 'Order not found' }, { status: 404 });
       }
-      return NextResponse.json({ order: toClientOrder(order) });
+      const ownership = authorizeOrderOwner(request, order);
+      if (!ownership.authorized) {
+        return NextResponse.json(
+          { error: 'Unauthorized to access this order.' },
+          { status: ownership.hasAnyCredentials ? 403 : 401 }
+        );
+      }
+      const res = NextResponse.json({ order: toClientOrder(order) });
+      if (ownership.actor === 'TOKEN' || ownership.actor === 'POSSESSION') {
+        mergeAndSetCustomerSessionCookie(res, request, { addOrderId: order.orderId });
+      }
+      return res;
     } catch (error) {
       console.error('Error fetching order by ID:', error);
       return NextResponse.json({ error: 'Failed to fetch order' }, { status: 500 });
     }
   }
 
-  // Customer order lookup by phone or customerId (public for customer account)
+  // Customer order lookup by phone or customerId (verified server session or staff/admin only)
   if (customerPhone || customerId) {
     try {
-      const cleanPhone = customerPhone ? customerPhone.replace(/\D/g, '').slice(-10) : undefined;
+      const staffSession = hasStaffOrAdminSession(request);
+      const custSession = getVerifiedCustomerSession(request);
+
+      if (!staffSession.authorized && !custSession) {
+        return NextResponse.json(
+          { error: 'Authentication required to view customer orders.' },
+          { status: 401 }
+        );
+      }
+
+      const orFilters: any[] = [];
+      if (staffSession.authorized) {
+        const cleanPhone = normalizePhone10(customerPhone);
+        if (cleanPhone) orFilters.push({ phone: { contains: cleanPhone } });
+        if (customerId) orFilters.push({ customerId });
+      } else if (custSession) {
+        if (Array.isArray(custSession.orderIds) && custSession.orderIds.length > 0) {
+          orFilters.push({ orderId: { in: custSession.orderIds } });
+        }
+        if (custSession.sub) {
+          orFilters.push({ customerId: custSession.sub });
+        }
+        if (custSession.phone) {
+          orFilters.push({ phone: { contains: normalizePhone10(custSession.phone) } });
+        }
+        if (custSession.email) {
+          orFilters.push({ customerEmail: { equals: custSession.email, mode: 'insensitive' } });
+        }
+      }
+
+      if (orFilters.length === 0) {
+        return NextResponse.json({ orders: [] });
+      }
+
       const orders = await prisma.order.findMany({
-        where: {
-          OR: [
-            ...(cleanPhone ? [{ phone: { contains: cleanPhone } }] : []),
-            ...(customerId ? [{ customerId }] : []),
-          ],
-        },
+        where: { OR: orFilters },
         orderBy: { createdAt: 'desc' },
         include: {
           rider: {
@@ -562,7 +607,7 @@ export async function POST(request: Request) {
     const totalAmount = paiseToRupees(totalPayablePaise);
 
     const utrNumber = typeof body.utrNumber === 'string' ? body.utrNumber.trim() : null;
-    if (isUpi && (!utrNumber || !/^[A-Za-z0-9-]{6,40}$/.test(utrNumber))) {
+    if (isUpi && (!utrNumber || !/^[A-Za-z0-9-]{6,40}$/.test(utrNumber) || /^(.)\1+$/.test(utrNumber))) {
       return NextResponse.json({ error: 'Please enter a valid UPI transaction reference (UTR / Reference number).' }, { status: 400 });
     }
 
@@ -603,6 +648,25 @@ export async function POST(request: Request) {
       : (isPickup ? 'Store Pickup (Cash at Counter)' : (isCod ? 'Cash on Delivery (COD)' : 'NetBanking'));
 
     const order = await prisma.$transaction(async (tx) => {
+      // Transactional advisory lock & UTR reuse re-check prevents concurrent duplicate-UTR orders
+      if (isUpi && utrNumber) {
+        await tx.$executeRawUnsafe(
+          `SELECT pg_advisory_xact_lock(hashtext($1))`,
+          `utr:${utrNumber.toLowerCase()}`
+        );
+        const dupUtr = await tx.order.findFirst({
+          where: {
+            utrNumber: { equals: utrNumber, mode: 'insensitive' },
+            createdAt: { gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) },
+            NOT: { orderStatus: 'Cancelled' },
+          },
+          select: { orderId: true },
+        });
+        if (dupUtr) {
+          throw new Error(`DUPLICATE_UTR:${dupUtr.orderId}`);
+        }
+      }
+
       // Atomic inventory deduction with concurrency check and serial pool reduction
       for (const product of products) {
         const quantity = quantities.get(product.id) ?? 0;
@@ -694,8 +758,20 @@ export async function POST(request: Request) {
       console.warn('Order notification dispatch warning:', notifErr);
     }
 
-    return NextResponse.json({ success: true, order: toClientOrder(order) }, { status: 201 });
+    const orderAccessToken = signOrderAccessToken(order.orderId);
+    const res = NextResponse.json(
+      { success: true, order: toClientOrder(order), orderAccessToken },
+      { status: 201 }
+    );
+    mergeAndSetCustomerSessionCookie(res, request, { addOrderId: order.orderId });
+    return res;
   } catch (error: unknown) {
+    if (error instanceof Error && error.message.startsWith('DUPLICATE_UTR:')) {
+      const existingOrd = error.message.split('DUPLICATE_UTR:')[1];
+      return NextResponse.json({
+        error: `This UPI Reference / UTR number has already been submitted for order #${existingOrd}. If you believe this is an error, please contact showroom support.`
+      }, { status: 409 });
+    }
     if (error instanceof Error && error.message === 'COUPON_LIMIT_REACHED') {
       return NextResponse.json({ error: 'This coupon has reached its maximum usage limit.' }, { status: 409 });
     }
@@ -827,12 +903,15 @@ export async function PUT(request: Request) {
           const prodId = item.productId || item.id;
           const qty = Number(item.quantity) || 1;
           if (typeof prodId === 'string' && qty > 0) {
-            await tx.product.updateMany({
+            const reloc = await tx.product.updateMany({
               where: { id: prodId, stockQuantity: { gte: qty } },
               data: {
                 stockQuantity: { decrement: qty },
               },
             });
+            if (reloc.count !== 1) {
+              throw new Error(`STOCK_UNAVAILABLE:${prodId}`);
+            }
           }
         }
         newInventoryStatus = 'allocated';
@@ -892,6 +971,9 @@ export async function PUT(request: Request) {
   } catch (error: unknown) {
     if (error instanceof Error && error.message === 'ORDER_NOT_FOUND') {
       return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
+    }
+    if (error instanceof Error && error.message.startsWith('STOCK_UNAVAILABLE:')) {
+      return NextResponse.json({ error: 'Insufficient stock to reactivate cancelled order.' }, { status: 409 });
     }
     console.error('Error updating order:', error);
     return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });

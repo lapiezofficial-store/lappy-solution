@@ -56,13 +56,10 @@ export async function POST(req: Request) {
       },
     });
 
-    // Notify all online riders
-    await triggerPusherEvent('riders-channel', 'new-order', {
+    // Notify all online riders on authenticated private channel (minimal job notice)
+    await triggerPusherEvent('private-riders-channel', 'new-order', {
       id: order.id,
       orderId: order.orderId,
-      customerName: order.customerName,
-      phone: order.phone,
-      address: order.address,
       totalAmount: order.totalAmount,
       paymentMethod: order.paymentMethod,
       createdAt: order.createdAt,

@@ -42,9 +42,9 @@ const escalatedStaff = resolvePermissions(
 assert.strictEqual(escalatedStaff.payment_settings, false);
 assert.strictEqual(escalatedStaff.role_permissions, false);
 assert.strictEqual(escalatedStaff.system_settings, false);
-assert.strictEqual(escalatedStaff.add_products, true);
+assert.strictEqual(escalatedStaff.add_products, false);
 assert.strictEqual(escalatedStaff.approve_refunds, false);
-assert.strictEqual(escalatedStaff.pack_orders, true);
+assert.strictEqual(escalatedStaff.pack_orders, false);
 console.log('PASS: 2. Privilege escalation guards prevent non-Admins from holding system/payment permissions');
 
 // 3. Admin holds every permission

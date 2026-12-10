@@ -46,8 +46,8 @@ export async function POST(req: Request) {
       },
     });
 
-    // Real-time broadcast to Admin Panel
-    await triggerPusherEvent('admin-channel', 'rider-location-update', {
+    // Real-time broadcast to authenticated Admin Panel private channel
+    await triggerPusherEvent('private-admin-channel', 'rider-location-update', {
       riderId: updated.id,
       riderCode: updated.riderCode,
       name: updated.name,

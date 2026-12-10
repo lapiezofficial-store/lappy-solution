@@ -1,11 +1,131 @@
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import type { NextRequest } from 'next/server';
 import bcrypt from 'bcryptjs';
 
 const COOKIE_NAME = 'ls_admin_session';
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 Days Session
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12-hour privileged admin session
 const MIN_SECRET_LENGTH = 32;
-const INITIAL_FALLBACK_ADMIN_PASSWORD = 'Lapiez@2026#';
+const REVOCATION_SLUG = '_system_admin_revocations';
+
+let cachedRevokedBefore = 0;
+const cachedRevokedJtis = new Map<string, number>(); // jti -> exp
+let lastRevocationSyncAt = 0;
+let lastRevocationSyncHealthy = false;
+const REVOCATION_SYNC_TTL_MS = 15 * 1000;
+
+export async function syncAdminRevocationState(force: boolean = false): Promise<boolean> {
+  if (!force && lastRevocationSyncHealthy && Date.now() - lastRevocationSyncAt < REVOCATION_SYNC_TTL_MS) {
+    return true;
+  }
+  try {
+    const { prisma } = await import('@/lib/prisma');
+    const row = await prisma.customPage.findUnique({
+      where: { slug: REVOCATION_SLUG },
+      select: { content: true },
+    });
+    if (row?.content) {
+      const parsed = JSON.parse(row.content) as {
+        revokedBefore?: number;
+        revokedJtis?: Array<{ jti: string; exp: number }>;
+      };
+      if (typeof parsed.revokedBefore === 'number') {
+        cachedRevokedBefore = Math.max(cachedRevokedBefore, parsed.revokedBefore);
+      }
+      if (Array.isArray(parsed.revokedJtis)) {
+        const now = Date.now();
+        for (const item of parsed.revokedJtis) {
+          if (item?.jti && typeof item.exp === 'number' && item.exp > now) {
+            cachedRevokedJtis.set(item.jti, item.exp);
+          }
+        }
+      }
+    }
+    lastRevocationSyncAt = Date.now();
+    lastRevocationSyncHealthy = true;
+    return true;
+  } catch {
+    lastRevocationSyncHealthy = false;
+    return false;
+  }
+}
+
+async function persistAdminRevocationState(): Promise<void> {
+  const now = Date.now();
+  const activeJtis: Array<{ jti: string; exp: number }> = [];
+  for (const [jti, exp] of cachedRevokedJtis.entries()) {
+    if (exp > now) {
+      activeJtis.push({ jti, exp });
+    } else {
+      cachedRevokedJtis.delete(jti);
+    }
+  }
+  try {
+    const { prisma } = await import('@/lib/prisma');
+    const payload = JSON.stringify({
+      revokedBefore: cachedRevokedBefore,
+      revokedJtis: activeJtis.slice(-200),
+    });
+    await prisma.customPage.upsert({
+      where: { slug: REVOCATION_SLUG },
+      update: { title: 'System Admin Session Revocations', content: payload, status: 'draft' },
+      create: {
+        slug: REVOCATION_SLUG,
+        title: 'System Admin Session Revocations',
+        content: payload,
+        status: 'draft',
+      },
+    });
+    lastRevocationSyncAt = Date.now();
+  } catch {
+    // Best effort persistence
+  }
+}
+
+export async function revokeAdminSessionToken(token?: string | null): Promise<void> {
+  if (!token || typeof token !== 'string') return;
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return;
+  try {
+    const parsed = JSON.parse(Buffer.from(token.slice(0, dotIdx), 'base64url').toString('utf8')) as {
+      jti?: string;
+      exp?: number;
+    };
+    if (parsed?.jti && typeof parsed.exp === 'number' && parsed.exp > Date.now()) {
+      cachedRevokedJtis.set(parsed.jti, parsed.exp);
+      await persistAdminRevocationState();
+    }
+  } catch {
+    // Ignore malformed tokens on revoke
+  }
+}
+
+export async function revokeAllAdminSessionsBefore(timestampMs: number = Date.now()): Promise<void> {
+  cachedRevokedBefore = Math.max(cachedRevokedBefore, timestampMs);
+  await persistAdminRevocationState();
+}
+
+export function extractAdminSessionTokenFromRequest(request: NextRequest | Request): string | null {
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    const t = authHeader.substring(7).trim();
+    if (t) return t;
+  }
+  const xAdminToken = request.headers.get('x-admin-token');
+  if (xAdminToken && xAdminToken.trim()) return xAdminToken.trim();
+  const cookieHeader = request.headers.get('cookie');
+  if (cookieHeader) {
+    const match = cookieHeader.match(new RegExp(`(?:^|; )${COOKIE_NAME}=([^;]+)`));
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+export function resetAdminRevocationCacheForTests(): void {
+  cachedRevokedBefore = 0;
+  cachedRevokedJtis.clear();
+  lastRevocationSyncAt = 0;
+  lastRevocationSyncHealthy = false;
+}
 
 function sanitizeConfigString(str: string): string {
   return (str || '').replace(/[\r\n\t]/g, '').replace(/^["']+|["']+$/g, '').trim();
@@ -34,7 +154,7 @@ export function getRuntimeAdminPassword(): string | null {
 function getConfig(): { secret: string } | null {
   const rawSecret =
     process.env.ADMIN_SESSION_SECRET ||
-    'lappy-solution-super-secure-secret-key-32chars-min-2026';
+    (process.env.NODE_ENV === 'production' ? '' : 'lappy-solution-super-secure-secret-key-32chars-min-2026');
   const secret = sanitizeConfigString(rawSecret || '');
   if (secret.length < MIN_SECRET_LENGTH) {
     return null;
@@ -157,11 +277,7 @@ export async function verifyAndCheckAdminPassword(
     return { isValid: false };
   }
 
-  // 4. Bootstrap initial password ONLY when no DB password and no env ADMIN_PASSWORD exist yet
-  if (!hasDbPassword && safeCompare(password, INITIAL_FALLBACK_ADMIN_PASSWORD)) {
-    return { isValid: true, needsMigration: true };
-  }
-
+  // 4. Require explicit environment ADMIN_PASSWORD or DB Bcrypt password (no hardcoded default password)
   return { isValid: false };
 }
 
@@ -187,11 +303,16 @@ export async function migrateAdminPassword(plainPassword: string): Promise<boole
   }
 }
 
-export function createAdminSession(): string {
+export function createAdminSession(issuedAtMs: number = Date.now()): string {
   const config = getConfig();
   if (!config) throw new Error('Admin authentication is not configured on the server.');
   const payload = Buffer.from(
-    JSON.stringify({ role: 'admin', exp: Date.now() + SESSION_TTL_MS })
+    JSON.stringify({
+      role: 'admin',
+      jti: randomUUID(),
+      iat: issuedAtMs,
+      exp: issuedAtMs + SESSION_TTL_MS,
+    })
   ).toString('base64url');
   return `${payload}.${sign(payload, config.secret)}`;
 }
@@ -213,16 +334,32 @@ export function verifyAdminSessionToken(cookieValue?: string | null): boolean {
   try {
     const session = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
       role?: string;
+      jti?: string;
+      iat?: number;
       exp?: number;
     };
-    return (
+    const isValidShape =
       (session.role === 'admin' || session.role === 'owner') &&
       typeof session.exp === 'number' &&
-      session.exp > Date.now()
-    );
+      session.exp > Date.now();
+    if (!isValidShape) return false;
+    if (session.jti && cachedRevokedJtis.has(session.jti)) return false;
+    if (cachedRevokedBefore > 0 && (typeof session.iat !== 'number' || session.iat < cachedRevokedBefore)) {
+      return false;
+    }
+    return true;
   } catch {
     return false;
   }
+}
+
+export async function verifyAdminSessionActive(request: NextRequest | Request): Promise<boolean> {
+  const synced = await syncAdminRevocationState();
+  // Fail-secure in production if revocation storage cannot be synced on a cold instance
+  if (!synced && process.env.NODE_ENV === 'production' && lastRevocationSyncAt === 0) {
+    return false;
+  }
+  return hasAdminSession(request);
 }
 
 export function hasAdminSession(request: NextRequest | Request): boolean {

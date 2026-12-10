@@ -103,6 +103,30 @@ export default function ProductDetailPage() {
     return dbProduct || undefined;
   }, [productId, products, cachedProduct, dbProduct]);
 
+  const images = useMemo(() => {
+    if (!product) return [];
+    let list: string[] = [];
+    if (Array.isArray(product.images) && product.images.length > 0) {
+      list = product.images
+        .flatMap((s: any) => typeof s === 'string' && s.includes('|||') ? s.split('|||') : [s])
+        .map((s: string) => String(s).trim())
+        .filter(Boolean);
+    }
+    if (list.length === 0 && product.image) {
+      if (typeof product.image === 'string' && product.image.includes('|||')) {
+        list = product.image.split('|||').map((s: string) => s.trim()).filter(Boolean);
+      } else if (typeof product.image === 'string' && product.image.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(product.image);
+          if (Array.isArray(parsed)) list = parsed.map((s: string) => String(s).trim()).filter(Boolean);
+        } catch (e) {}
+      } else {
+        list = [String(product.image).trim()];
+      }
+    }
+    return list.length > 0 ? list : (product.image ? [product.image] : []);
+  }, [product]);
+
   // 4. Direct database query fallback if product is not yet in memory
   React.useEffect(() => {
     if (product) {
@@ -222,29 +246,6 @@ export default function ProductDetailPage() {
   }
 
   const isWishlisted = Array.isArray(wishlistIds) && wishlistIds.includes(product.id);
-  const images = useMemo(() => {
-    if (!product) return [];
-    let list: string[] = [];
-    if (Array.isArray(product.images) && product.images.length > 0) {
-      list = product.images
-        .flatMap((s: any) => typeof s === 'string' && s.includes('|||') ? s.split('|||') : [s])
-        .map((s: string) => String(s).trim())
-        .filter(Boolean);
-    }
-    if (list.length === 0 && product.image) {
-      if (typeof product.image === 'string' && product.image.includes('|||')) {
-        list = product.image.split('|||').map((s: string) => s.trim()).filter(Boolean);
-      } else if (typeof product.image === 'string' && product.image.startsWith('[')) {
-        try {
-          const parsed = JSON.parse(product.image);
-          if (Array.isArray(parsed)) list = parsed.map((s: string) => String(s).trim()).filter(Boolean);
-        } catch (e) {}
-      } else {
-        list = [String(product.image).trim()];
-      }
-    }
-    return list.length > 0 ? list : (product.image ? [product.image] : []);
-  }, [product]);
   const activeImage = images[activeImageIndex] || images[0] || product.image || '';
 
   const priceNum = Number(product.price || 0);

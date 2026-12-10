@@ -1,16 +1,20 @@
 import { v2 as cloudinary } from 'cloudinary';
 
-// Configure Cloudinary strictly from environment variables
-const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'ydugu2xq';
-const apiKey = process.env.CLOUDINARY_API_KEY || '825948682878493';
-const apiSecret = process.env.CLOUDINARY_API_SECRET || '5TWFbLWdkLS_rD8lMGTSM7KdOGM';
+function configureCloudinary(): void {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const apiKey = process.env.CLOUDINARY_API_KEY;
+  const apiSecret = process.env.CLOUDINARY_API_SECRET;
+  if (!cloudName || !apiKey || !apiSecret) {
+    throw new Error('Image uploads are not configured');
+  }
 
-cloudinary.config({
-  cloud_name: cloudName,
-  api_key: apiKey,
-  api_secret: apiSecret,
-  secure: true,
-});
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+    secure: true,
+  });
+}
 
 export interface CloudinaryUploadResult {
   url: string;
@@ -28,16 +32,7 @@ export async function uploadToCloudinary(
   fileData: string,
   folder: string = 'lapiez-products'
 ): Promise<CloudinaryUploadResult> {
-  const currentCloudName = process.env.CLOUDINARY_CLOUD_NAME || 'ydugu2xq';
-  const currentApiKey = process.env.CLOUDINARY_API_KEY || '825948682878493';
-  const currentApiSecret = process.env.CLOUDINARY_API_SECRET || '5TWFbLWdkLS_rD8lMGTSM7KdOGM';
-
-  cloudinary.config({
-    cloud_name: currentCloudName,
-    api_key: currentApiKey,
-    api_secret: currentApiSecret,
-    secure: true,
-  });
+  configureCloudinary();
 
   try {
     const result = await cloudinary.uploader.upload(fileData, {
@@ -57,9 +52,9 @@ export async function uploadToCloudinary(
       height: result.height,
       bytes: result.bytes,
     };
-  } catch (error: any) {
+  } catch {
     console.error('Cloudinary upload failure');
-    throw new Error(error?.message || 'Failed to upload image to Cloudinary');
+    throw new Error('Failed to upload image to Cloudinary');
   }
 }
 
@@ -70,16 +65,7 @@ export async function uploadBufferToCloudinary(
   buffer: Buffer,
   folder: string = 'lapiez-products'
 ): Promise<CloudinaryUploadResult> {
-  const currentCloudName = process.env.CLOUDINARY_CLOUD_NAME || 'ydugu2xq';
-  const currentApiKey = process.env.CLOUDINARY_API_KEY || '825948682878493';
-  const currentApiSecret = process.env.CLOUDINARY_API_SECRET || '5TWFbLWdkLS_rD8lMGTSM7KdOGM';
-
-  cloudinary.config({
-    cloud_name: currentCloudName,
-    api_key: currentApiKey,
-    api_secret: currentApiSecret,
-    secure: true,
-  });
+  configureCloudinary();
 
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
@@ -93,8 +79,8 @@ export async function uploadBufferToCloudinary(
       },
       (error, result) => {
         if (error || !result) {
-          console.error('Cloudinary upload_stream failure:', error);
-          reject(new Error(error?.message || 'Failed to upload image buffer to Cloudinary'));
+          console.error('Cloudinary upload stream failed');
+          reject(new Error('Failed to upload image buffer to Cloudinary'));
         } else {
           resolve({
             url: result.secure_url,

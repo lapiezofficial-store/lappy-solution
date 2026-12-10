@@ -155,12 +155,18 @@ export async function notifyAdminOnNewOrder(order: {
       createdAt: notification.createdAt,
     };
 
-    // 2. Broadcast via Supabase Realtime REST & Pusher across Admin & Manager dashboards
+    // 2. Broadcast minimal wakeup signal over public topic; send full details only on authenticated private Pusher channels
+    const publicHint = {
+      id: notification.id,
+      orderId: order.orderId,
+      createdAt: notification.createdAt,
+    };
+
     await Promise.allSettled([
-      sendSupabaseRealtimeBroadcast('new_order', payload),
-      sendSupabaseRealtimeBroadcast('order-created', payload),
-      triggerPusherEvent('admin-channel', 'new-order', payload),
-      triggerPusherEvent('ops-channel', 'new-order', payload),
+      sendSupabaseRealtimeBroadcast('new_order', publicHint),
+      sendSupabaseRealtimeBroadcast('order-created', publicHint),
+      triggerPusherEvent('private-admin-channel', 'new-order', payload),
+      triggerPusherEvent('private-ops-channel', 'new-order', payload),
     ]);
 
     return notification;
@@ -177,11 +183,16 @@ export async function broadcastOrderLifecycleEvent(
   eventName: string,
   payload: Record<string, any>
 ) {
+  const sanitizedPublicHint: Record<string, any> = {};
+  for (const key of ['id', 'orderId', 'orderStatus', 'paymentStatus', 'action', 'type', 'approvedBy', 'riderId']) {
+    if (payload[key] !== undefined) sanitizedPublicHint[key] = payload[key];
+  }
+
   await Promise.allSettled([
-    sendSupabaseRealtimeBroadcast(eventName, payload),
-    triggerPusherEvent('admin-channel', eventName, payload),
-    triggerPusherEvent('ops-channel', eventName, payload),
-    triggerPusherEvent('riders-channel', eventName, payload),
+    sendSupabaseRealtimeBroadcast(eventName, sanitizedPublicHint),
+    triggerPusherEvent('private-admin-channel', eventName, payload),
+    triggerPusherEvent('private-ops-channel', eventName, payload),
+    triggerPusherEvent('private-riders-channel', eventName, sanitizedPublicHint),
   ]);
 }
 
@@ -222,10 +233,17 @@ export async function notifyOpsAlert(params: {
       createdAt: notification.createdAt,
     };
 
+    const publicOpsHint = {
+      id: notification.id,
+      type: notification.type,
+      orderId: notification.orderId,
+      createdAt: notification.createdAt,
+    };
+
     await Promise.allSettled([
-      sendSupabaseRealtimeBroadcast('ops_alert', payload),
-      triggerPusherEvent('admin-channel', 'ops-alert', payload),
-      triggerPusherEvent('ops-channel', 'ops-alert', payload),
+      sendSupabaseRealtimeBroadcast('ops_alert', publicOpsHint),
+      triggerPusherEvent('private-admin-channel', 'ops-alert', payload),
+      triggerPusherEvent('private-ops-channel', 'ops-alert', payload),
     ]);
 
     return notification;
@@ -342,10 +360,17 @@ export async function notifyCustomerOnOrderUpdate(order: {
       createdAt: notification.createdAt,
     };
 
-    // 2. Broadcast via Supabase Realtime REST & Pusher so customer bill/tracking updates instantly
+    const publicCustomerHint = {
+      orderId: order.orderId,
+      orderStatus: order.orderStatus,
+      paymentStatus: order.paymentStatus,
+      createdAt: notification.createdAt,
+    };
+
+    // 2. Broadcast minimal wakeup hint publicly + full details on authenticated customer private channel
     await Promise.allSettled([
-      sendSupabaseRealtimeBroadcast('customer_order_update', payload),
-      triggerPusherEvent('customer-channel', 'order-update', payload),
+      sendSupabaseRealtimeBroadcast('customer_order_update', publicCustomerHint),
+      triggerPusherEvent(`private-customer-order-${order.orderId}`, 'order-update', payload),
     ]);
 
     return notification;

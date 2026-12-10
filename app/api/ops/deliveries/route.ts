@@ -314,12 +314,10 @@ export async function POST(req: NextRequest) {
       });
 
       await Promise.allSettled([
-        triggerPusherEvent('riders-channel', 'order-assigned', {
+        triggerPusherEvent('private-riders-channel', 'order-assigned', {
           orderId: updated.orderId,
           riderId: rider.id,
           riderName: rider.name,
-          customerName: updated.customerName,
-          address: updated.address,
         }),
         broadcastOrderLifecycleEvent('order-updated', {
           orderId: updated.orderId,

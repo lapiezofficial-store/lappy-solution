@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { csrfForbiddenResponse, isSameOriginRequest, requireRiderSession } from '@/lib/security';
 
 // POST: Settle payout to rider
 export async function POST(req: Request) {
+  if (!isSameOriginRequest(req)) {
+    return csrfForbiddenResponse();
+  }
   if (!hasManagerOrAdminSession(req).authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -49,8 +53,11 @@ export async function POST(req: Request) {
       newBalance: result.newBalance,
     });
   } catch (error: any) {
+    if (error?.message === 'Rider not found') {
+      return NextResponse.json({ error: 'Rider not found' }, { status: 404 });
+    }
     console.error('Payout settlement error:', error);
-    return NextResponse.json({ error: error.message || 'Failed to settle payout' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to settle payout' }, { status: 500 });
   }
 }
 
@@ -58,13 +65,29 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const riderId = searchParams.get('riderId');
-    if (!riderId && !hasManagerOrAdminSession(req).authorized) {
+    const requestedRiderId = searchParams.get('riderId')?.trim();
+    const opsAuth = hasManagerOrAdminSession(req);
+    const riderAuth = requireRiderSession(req);
+
+    if (!opsAuth.authorized && !riderAuth.authorized) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    if (
+      !opsAuth.authorized &&
+      riderAuth.authorized &&
+      requestedRiderId &&
+      requestedRiderId !== riderAuth.riderId
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const filterRiderId = opsAuth.authorized
+      ? requestedRiderId || undefined
+      : riderAuth.riderId;
+
     const payouts = await prisma.riderPayout.findMany({
-      where: riderId ? { riderId } : undefined,
+      where: filterRiderId ? { riderId: filterRiderId } : undefined,
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: {

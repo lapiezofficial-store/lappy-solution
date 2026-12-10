@@ -271,12 +271,9 @@ export async function POST(req: NextRequest) {
             notifyCustomerOnOrderUpdate(result.updatedOrder, 'STATUS'),
             ...(result.updatedOrder.orderStatus === 'Packed' && !result.updatedOrder.riderId
               ? [
-                  triggerPusherEvent('riders-channel', 'new-order', {
+                  triggerPusherEvent('private-riders-channel', 'new-order', {
                     id: result.updatedOrder.id,
                     orderId: result.updatedOrder.orderId,
-                    customerName: result.updatedOrder.customerName,
-                    phone: result.updatedOrder.phone,
-                    address: result.updatedOrder.address,
                     totalAmount: result.updatedOrder.totalAmount,
                     paymentMethod: result.updatedOrder.paymentMethod,
                     createdAt: result.updatedOrder.createdAt,

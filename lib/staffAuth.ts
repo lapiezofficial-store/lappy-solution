@@ -1,15 +1,149 @@
-import { createHash, createHmac, timingSafeEqual } from 'crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'crypto';
 import type { NextRequest } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession, verifyAdminPassword } from '@/lib/adminAuth';
 
 const STAFF_COOKIE_NAME = 'ls_staff_session';
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours for showroom counter staff
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours for staff/manager sessions
 const FALLBACK_PIN = '1234';
+const STAFF_REVOCATION_SLUG = '_system_staff_revocations';
+
+let cachedStaffRevokedBefore = 0;
+const cachedStaffRevokedJtis = new Map<string, number>();
+const cachedStaffUserRevokedAt = new Map<string, number>();
+let lastStaffRevocationSyncAt = 0;
+let lastStaffRevocationSyncHealthy = false;
+const STAFF_REVOCATION_SYNC_TTL_MS = 15 * 1000;
+
+export async function syncStaffRevocationState(force: boolean = false): Promise<boolean> {
+  if (!force && lastStaffRevocationSyncHealthy && Date.now() - lastStaffRevocationSyncAt < STAFF_REVOCATION_SYNC_TTL_MS) {
+    return true;
+  }
+  try {
+    const row = await prisma.customPage.findUnique({
+      where: { slug: STAFF_REVOCATION_SLUG },
+      select: { content: true },
+    });
+    if (row?.content) {
+      const parsed = JSON.parse(row.content) as {
+        revokedBefore?: number;
+        revokedJtis?: Array<{ jti: string; exp: number }>;
+        revokedUsers?: Record<string, number>;
+      };
+      if (typeof parsed.revokedBefore === 'number') {
+        cachedStaffRevokedBefore = Math.max(cachedStaffRevokedBefore, parsed.revokedBefore);
+      }
+      if (Array.isArray(parsed.revokedJtis)) {
+        const now = Date.now();
+        for (const item of parsed.revokedJtis) {
+          if (item?.jti && typeof item.exp === 'number' && item.exp > now) {
+            cachedStaffRevokedJtis.set(item.jti, item.exp);
+          }
+        }
+      }
+      if (parsed.revokedUsers && typeof parsed.revokedUsers === 'object') {
+        for (const [uid, ts] of Object.entries(parsed.revokedUsers)) {
+          if (uid && typeof ts === 'number') {
+            cachedStaffUserRevokedAt.set(uid, Math.max(cachedStaffUserRevokedAt.get(uid) || 0, ts));
+          }
+        }
+      }
+    }
+    lastStaffRevocationSyncAt = Date.now();
+    lastStaffRevocationSyncHealthy = true;
+    return true;
+  } catch {
+    lastStaffRevocationSyncHealthy = false;
+    return false;
+  }
+}
+
+async function persistStaffRevocationState(): Promise<void> {
+  const now = Date.now();
+  const activeJtis: Array<{ jti: string; exp: number }> = [];
+  for (const [jti, exp] of cachedStaffRevokedJtis.entries()) {
+    if (exp > now) activeJtis.push({ jti, exp });
+    else cachedStaffRevokedJtis.delete(jti);
+  }
+  const revokedUsersObj: Record<string, number> = {};
+  for (const [uid, ts] of cachedStaffUserRevokedAt.entries()) {
+    if (now - ts < SESSION_TTL_MS + 60_000) revokedUsersObj[uid] = ts;
+    else cachedStaffUserRevokedAt.delete(uid);
+  }
+  try {
+    const content = JSON.stringify({
+      revokedBefore: cachedStaffRevokedBefore,
+      revokedJtis: activeJtis.slice(-300),
+      revokedUsers: revokedUsersObj,
+    });
+    await prisma.customPage.upsert({
+      where: { slug: STAFF_REVOCATION_SLUG },
+      update: { title: 'System Staff Session Revocations', content, status: 'draft' },
+      create: { slug: STAFF_REVOCATION_SLUG, title: 'System Staff Session Revocations', content, status: 'draft' },
+    });
+    lastStaffRevocationSyncAt = Date.now();
+    lastStaffRevocationSyncHealthy = true;
+  } catch {
+    lastStaffRevocationSyncHealthy = false;
+  }
+}
+
+export async function revokeStaffSessionToken(token?: string | null): Promise<void> {
+  if (!token || typeof token !== 'string') return;
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return;
+  try {
+    const parsed = JSON.parse(Buffer.from(token.slice(0, dotIdx), 'base64url').toString('utf8')) as {
+      jti?: string;
+      exp?: number;
+    };
+    if (parsed?.jti && typeof parsed.exp === 'number' && parsed.exp > Date.now()) {
+      cachedStaffRevokedJtis.set(parsed.jti, parsed.exp);
+      await persistStaffRevocationState();
+    }
+  } catch {
+    // ignore malformed token
+  }
+}
+
+export async function revokeStaffUserSessions(staffId: string, beforeMs: number = Date.now()): Promise<void> {
+  if (!staffId) return;
+  cachedStaffUserRevokedAt.set(staffId, Math.max(cachedStaffUserRevokedAt.get(staffId) || 0, beforeMs));
+  await persistStaffRevocationState();
+}
+
+export function extractStaffTokenFromRequest(request: NextRequest | Request): string | null {
+  const authHeader = request.headers.get('authorization');
+  if (authHeader && authHeader.toLowerCase().startsWith('bearer ')) {
+    const t = authHeader.substring(7).trim();
+    if (t) return t;
+  }
+  const xStaffToken = request.headers.get('x-staff-token');
+  if (xStaffToken && xStaffToken.trim()) return xStaffToken.trim();
+  const cookieHeader = request.headers.get('cookie');
+  if (cookieHeader) {
+    const match = cookieHeader.match(new RegExp(`(?:^|; )${STAFF_COOKIE_NAME}=([^;]+)`));
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+export function resetStaffRevocationCacheForTests(): void {
+  cachedStaffRevokedBefore = 0;
+  cachedStaffRevokedJtis.clear();
+  cachedStaffUserRevokedAt.clear();
+  lastStaffRevocationSyncAt = 0;
+  lastStaffRevocationSyncHealthy = false;
+}
 
 function getSecret(): string {
-  return process.env.ADMIN_SESSION_SECRET || 'lappy-solution-super-secure-secret-key-32chars-min-2026';
+  const configured = (process.env.ADMIN_SESSION_SECRET || '').trim();
+  if (configured.length >= 32) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Staff session secret is not configured in production.');
+  }
+  return 'lappy-solution-super-secure-secret-key-32chars-min-2026';
 }
 
 function sanitize(str: string): string {
@@ -56,8 +190,11 @@ export async function verifyStaffPin(pinOrPassword: string): Promise<boolean> {
     return safeCompare(pinOrPassword, envPin);
   }
 
-  // 4. Initial bootstrap fallback ONLY if neither DB nor env PIN exists
-  return safeCompare(pinOrPassword, FALLBACK_PIN);
+  // 4. Initial bootstrap PIN ONLY in non-production when neither DB nor env PIN exists
+  if (process.env.NODE_ENV !== 'production') {
+    return safeCompare(pinOrPassword, FALLBACK_PIN);
+  }
+  return false;
 }
 
 export interface StaffSessionDetails {
@@ -136,7 +273,11 @@ export async function verifyStaffCredentials(identifier: string, password: strin
   }
 }
 
-export function createStaffSession(staffName: string = 'Staff Desk', details: StaffSessionDetails = {}): string {
+export function createStaffSession(
+  staffName: string = 'Staff Desk',
+  details: StaffSessionDetails = {},
+  issuedAtMs: number = Date.now()
+): string {
   const secret = getSecret();
   const payload = Buffer.from(
     JSON.stringify({
@@ -146,7 +287,9 @@ export function createStaffSession(staffName: string = 'Staff Desk', details: St
       staffCode: details.staffCode || undefined,
       canHandleOrders: details.canHandleOrders ?? true,
       canHandleWarranty: details.canHandleWarranty ?? true,
-      exp: Date.now() + SESSION_TTL_MS,
+      jti: randomUUID(),
+      iat: issuedAtMs,
+      exp: issuedAtMs + SESSION_TTL_MS,
     })
   ).toString('base64url');
 
@@ -156,7 +299,12 @@ export function createStaffSession(staffName: string = 'Staff Desk', details: St
 export function verifyStaffSessionToken(token?: string | null): { isValid: boolean } & StaffSessionDetails {
   if (!token || typeof token !== 'string') return { isValid: false };
 
-  const secret = getSecret();
+  let secret: string;
+  try {
+    secret = getSecret();
+  } catch {
+    return { isValid: false };
+  }
   const parts = token.split('.');
   if (parts.length !== 2) return { isValid: false };
   const [payload, signature] = parts;
@@ -173,6 +321,8 @@ export function verifyStaffSessionToken(token?: string | null): { isValid: boole
       staffCode?: string;
       canHandleOrders?: boolean;
       canHandleWarranty?: boolean;
+      jti?: string;
+      iat?: number;
       exp?: number;
     };
     if (
@@ -180,6 +330,18 @@ export function verifyStaffSessionToken(token?: string | null): { isValid: boole
       typeof session.exp === 'number' &&
       session.exp > Date.now()
     ) {
+      if (session.jti && cachedStaffRevokedJtis.has(session.jti)) {
+        return { isValid: false };
+      }
+      if (cachedStaffRevokedBefore > 0 && (typeof session.iat !== 'number' || session.iat < cachedStaffRevokedBefore)) {
+        return { isValid: false };
+      }
+      if (session.staffId) {
+        const userCutoff = cachedStaffUserRevokedAt.get(session.staffId);
+        if (userCutoff && (typeof session.iat !== 'number' || session.iat < userCutoff)) {
+          return { isValid: false };
+        }
+      }
       return {
         isValid: true,
         staffName: session.name || 'Staff Desk',

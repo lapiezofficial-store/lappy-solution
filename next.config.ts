@@ -102,6 +102,14 @@ const nextConfig: NextConfig = {
         source: '/terms-and-conditions',
         destination: '/pages/terms-and-conditions',
       },
+      {
+        source: '/refund-policy',
+        destination: '/pages/refund-policy',
+      },
+      {
+        source: '/shipping-policy',
+        destination: '/pages/shipping-policy',
+      },
     ];
   },
 };

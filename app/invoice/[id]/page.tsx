@@ -113,9 +113,19 @@ export default function InvoicePage() {
       return;
     }
     try {
+      let orderToken = searchParams.get('token') || '';
+      if (!orderToken && typeof window !== 'undefined') {
+        try {
+          const tokMap = JSON.parse(localStorage.getItem('ls_order_tokens') || '{}');
+          orderToken = tokMap?.[lookupOrderId] || '';
+        } catch {}
+      }
       const res = await fetch(`/api/cms/orders?orderId=${encodeURIComponent(lookupOrderId)}`, {
         method: 'GET',
-        headers: { 'Accept': 'application/json' },
+        headers: {
+          'Accept': 'application/json',
+          ...(orderToken ? { 'x-order-token': orderToken } : {}),
+        },
         credentials: 'include',
         cache: 'no-store',
         signal,

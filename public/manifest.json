@@ -27,19 +27,19 @@
     {
       "name": "Shop Laptops",
       "short_name": "Laptops",
-      "url": "/laptops",
+      "url": "/shop?cat=laptops",
       "description": "Explore business, gaming, and student laptops"
     },
     {
       "name": "CCTV & Security",
       "short_name": "CCTV",
-      "url": "/cctv",
+      "url": "/shop?cat=cctv-security",
       "description": "Browse 4K IP & HD CCTV camera kits"
     },
     {
       "name": "PC Builder",
       "short_name": "Custom PC",
-      "url": "/custom-pc",
+      "url": "/shop?cat=laptops&subcat=custom-pcs",
       "description": "Build and configure your dream computer"
     }
   ]

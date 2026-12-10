@@ -1,11 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { getVerifiedCustomerSession, normalizePhone10 } from '@/lib/customerAuth';
 import { writeAuditLog } from '@/lib/rbac';
 import { broadcastOrderLifecycleEvent } from '@/lib/notificationService';
+import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+
+function getOwnedCustomerRecipients(request: NextRequest): string[] {
+  const cust = getVerifiedCustomerSession(request);
+  if (!cust) return [];
+  const recipients = new Set<string>();
+  if (cust.phone) {
+    const p = normalizePhone10(cust.phone);
+    if (p) recipients.add(p);
+  }
+  if (cust.sub) recipients.add(cust.sub.trim());
+  if (cust.email) recipients.add(cust.email.trim().toLowerCase());
+  for (const oid of cust.orderIds || []) {
+    if (oid) recipients.add(oid.trim());
+  }
+  for (const cid of cust.claimIds || []) {
+    if (cid) recipients.add(cid.trim());
+  }
+  return [...recipients];
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -35,17 +56,42 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ notifications, unreadCount });
     }
 
-    // Customer notifications query
-    const targetRecipients: string[] = [];
-    if (recipientParam && recipientParam !== 'ADMIN' && recipientParam !== 'MANAGER' && recipientParam !== 'OPS') {
-      targetRecipients.push(recipientParam);
+    // Customer notifications query (verified customer session or ops admin/manager only)
+    const custSession = getVerifiedCustomerSession(request);
+    if (!opsSession.authorized && !custSession) {
+      return NextResponse.json(
+        { error: 'Authentication required to access notifications.' },
+        { status: 401 }
+      );
     }
-    if (phoneParam) {
-      const cleanPhone = phoneParam.replace(/\D/g, '').slice(-10);
-      if (cleanPhone) targetRecipients.push(cleanPhone);
-    }
-    if (customerIdParam) {
-      targetRecipients.push(customerIdParam);
+
+    let targetRecipients: string[] = [];
+    if (opsSession.authorized) {
+      if (recipientParam && recipientParam !== 'ADMIN' && recipientParam !== 'MANAGER' && recipientParam !== 'OPS') {
+        targetRecipients.push(recipientParam);
+      }
+      if (phoneParam) {
+        const cleanPhone = phoneParam.replace(/\D/g, '').slice(-10);
+        if (cleanPhone) targetRecipients.push(cleanPhone);
+      }
+      if (customerIdParam) {
+        targetRecipients.push(customerIdParam);
+      }
+    } else if (custSession) {
+      const ownedSet = new Set(getOwnedCustomerRecipients(request));
+      const verifiedOrderIds = custSession.orderIds || [];
+      if (verifiedOrderIds.length > 0) {
+        const orderPhoneRows = await prisma.order.findMany({
+          where: { orderId: { in: verifiedOrderIds } },
+          select: { phone: true, customerId: true },
+        });
+        for (const r of orderPhoneRows) {
+          const p = normalizePhone10(r.phone);
+          if (p) ownedSet.add(p);
+          if (r.customerId) ownedSet.add(r.customerId);
+        }
+      }
+      targetRecipients = [...ownedSet];
     }
 
     if (targetRecipients.length === 0) {
@@ -55,6 +101,17 @@ export async function GET(request: NextRequest) {
     const notifications = await prisma.notification.findMany({
       where: {
         recipient: { in: targetRecipients },
+      },
+      select: {
+        id: true,
+        recipient: true,
+        type: true,
+        title: true,
+        message: true,
+        orderId: true,
+        link: true,
+        read: true,
+        createdAt: true,
       },
       orderBy: { createdAt: 'desc' },
       take: 40,
@@ -75,6 +132,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   try {
     const body = await request.json().catch(() => ({}));
     const { id, markAllRead, recipient, action } = body;
@@ -82,7 +142,7 @@ export async function PATCH(request: NextRequest) {
     const isOpsRecipient = !recipient || recipient === 'ADMIN' || recipient === 'MANAGER' || recipient === 'OPS';
 
     if (action === 'clear_all') {
-      if (isOpsRecipient && !opsSession.authorized) {
+      if (!opsSession.authorized) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
       await prisma.notification.deleteMany({
@@ -105,12 +165,30 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (id) {
-      const existing = await prisma.notification.findUnique({ where: { id }, select: { recipient: true } });
+      const existing = await prisma.notification.findUnique({
+        where: { id },
+        select: { recipient: true, orderId: true },
+      });
       if (!existing) {
         return NextResponse.json({ error: 'Notification not found' }, { status: 404 });
       }
-      if ((existing.recipient === 'ADMIN' || existing.recipient === 'MANAGER') && !opsSession.authorized) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      if (existing.recipient === 'ADMIN' || existing.recipient === 'MANAGER') {
+        if (!opsSession.authorized) {
+          return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+      } else if (!opsSession.authorized) {
+        const custSession = getVerifiedCustomerSession(request);
+        if (!custSession) {
+          return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+        }
+        const owned = new Set(getOwnedCustomerRecipients(request));
+        const ownsByRecipient = owned.has(existing.recipient);
+        const ownsByOrder = Boolean(
+          existing.orderId && custSession.orderIds?.includes(existing.orderId)
+        );
+        if (!ownsByRecipient && !ownsByOrder) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
       }
       const updated = await prisma.notification.update({
         where: { id },
@@ -122,17 +200,51 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ success: true, notification: updated });
     }
 
-    if (markAllRead && recipient) {
-      if (isOpsRecipient && !opsSession.authorized) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (markAllRead) {
+      if (isOpsRecipient) {
+        if (!opsSession.authorized) {
+          return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        await prisma.notification.updateMany({
+          where: { recipient: { in: ['ADMIN', 'MANAGER'] }, read: false },
+          data: { read: true },
+        });
+        await broadcastOrderLifecycleEvent('notifications-updated', { action: 'mark_all_read' }).catch(() => {});
+        return NextResponse.json({ success: true, message: 'All marked as read' });
+      }
+
+      if (opsSession.authorized) {
+        await prisma.notification.updateMany({
+          where: { recipient, read: false },
+          data: { read: true },
+        });
+        return NextResponse.json({ success: true, message: 'All marked as read' });
+      }
+
+      const custSession = getVerifiedCustomerSession(request);
+      if (!custSession) {
+        return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      }
+      const ownedSet = new Set(getOwnedCustomerRecipients(request));
+      if (custSession.orderIds?.length) {
+        const linkedOrders = await prisma.order.findMany({
+          where: { orderId: { in: custSession.orderIds } },
+          select: { phone: true, customerId: true },
+        });
+        for (const o of linkedOrders) {
+          const p = normalizePhone10(o.phone);
+          if (p) ownedSet.add(p);
+          if (o.customerId) ownedSet.add(o.customerId);
+        }
+      }
+      const ownedList = [...ownedSet];
+      if (ownedList.length === 0) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
       await prisma.notification.updateMany({
-        where: isOpsRecipient ? { recipient: { in: ['ADMIN', 'MANAGER'] }, read: false } : { recipient, read: false },
+        where: { recipient: { in: ownedList }, read: false },
         data: { read: true },
       });
-      if (isOpsRecipient) {
-        await broadcastOrderLifecycleEvent('notifications-updated', { action: 'mark_all_read' }).catch(() => {});
-      }
       return NextResponse.json({ success: true, message: 'All marked as read' });
     }
 
@@ -144,19 +256,22 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
+  const opsSession = hasManagerOrAdminSession(request);
+  if (!opsSession.authorized) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const recipient = searchParams.get('recipient');
-    const opsSession = hasManagerOrAdminSession(request);
 
     if (id) {
       const existing = await prisma.notification.findUnique({ where: { id }, select: { recipient: true } });
       if (!existing) {
         return NextResponse.json({ error: 'Notification not found' }, { status: 404 });
-      }
-      if ((existing.recipient === 'ADMIN' || existing.recipient === 'MANAGER') && !opsSession.authorized) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
       await prisma.notification.delete({
         where: { id },
@@ -169,9 +284,6 @@ export async function DELETE(request: NextRequest) {
 
     if (recipient) {
       const isOpsRecipient = recipient === 'ADMIN' || recipient === 'MANAGER' || recipient === 'OPS';
-      if (isOpsRecipient && !opsSession.authorized) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-      }
       await prisma.notification.deleteMany({
         where: isOpsRecipient ? { recipient: { in: ['ADMIN', 'MANAGER'] } } : { recipient },
       });

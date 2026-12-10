@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from './prisma';
-import { hasAdminSession } from './adminAuth';
-import { hasStaffOrAdminSession } from './staffAuth';
+import { verifyAdminSessionActive } from './adminAuth';
+import { hasStaffOrAdminSession, syncStaffRevocationState } from './staffAuth';
 import { requireRiderSession } from './security';
 
 export type AppRole = 'ADMIN' | 'MANAGER' | 'STAFF' | 'RIDER';
@@ -190,8 +190,10 @@ export async function resolveAuthenticatedActor(req: Request): Promise<Authentic
     return null;
   }
 
+  await Promise.all([syncStaffRevocationState()]);
+
   // 1. Admin session
-  if (hasAdminSession(req)) {
+  if (await verifyAdminSessionActive(req)) {
     return {
       role: 'ADMIN',
       rawRole: 'ADMIN',

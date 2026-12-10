@@ -75,6 +75,24 @@ All brand-new laptops, monitors, surveillance systems, and accessories carry ful
 ## 3. How to Claim Warranty
 Visit our showroom at Chiniya Road, Garhwa with your original 18% GST invoice, or contact our WhatsApp helpline at +91 9608828288.`
   },
+  'refund-policy': {
+    title: '7-Day Replacement & Refund Policy',
+    content: `## Quality Guarantee & 7-Day Replacement Policy
+Every certified laptop, spare part, and CCTV component purchased from our showroom is tested before handover. In the rare event of a genuine hardware defect or DOA (Dead On Arrival) within 7 days, we provide a replacement or resolution at our Chiniya Road service lab.
+
+## Eligibility & Conditions
+* Original 18% GST bill and box packaging must be retained.
+* Physical damage, accidental drops, liquid spills, or burned components are excluded from replacement.
+* Approved refunds or credit settlements for verified claims are processed cleanly to the customer's original payment method after technician bench verification.`
+  },
+  'shipping-policy': {
+    title: 'Delivery & Showroom Pickup Policy',
+    content: `## Local Dispatch & Garhwa Showroom Pickup
+We provide same-day direct delivery for orders within Garhwa Town. For surrounding areas across Palamu (Ranka, Majhiaon, Nagar Untari, Bhawanathpur, Daltonganj), delivery typically takes 24 to 48 hours.
+
+## Store Pickup Option
+You are welcome to select **Store Pickup** at checkout to inspect, benchmark, and test your device hands-on at our Chiniya Road showroom (Opposite G P Plaza, Near Old Bus Stand, Garhwa, Jharkhand - 822114) before taking delivery.`
+  },
   'about-us': {
     title: 'About Lapiez IT Showroom',
     content: `## Welcome to Lapiez
@@ -107,6 +125,12 @@ export default function DynamicCustomPage() {
     }
     if (s === 'warranty' || s === 'replacement' || s === 'warranty-policy' || s.includes('warranty')) {
       return 'warranty-policy';
+    }
+    if (s === 'refund' || s === 'refund-policy' || s === 'cancellation' || s.includes('refund')) {
+      return 'refund-policy';
+    }
+    if (s === 'shipping' || s === 'shipping-policy' || s === 'delivery-policy' || s.includes('shipping')) {
+      return 'shipping-policy';
     }
     if (s === 'about' || s === 'about-us' || s.includes('about')) {
       return 'about-us';

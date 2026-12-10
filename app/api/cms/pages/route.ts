@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, page });
   } catch (error: any) {
     console.error('Error creating custom page:', error);
-    return NextResponse.json({ error: error.message || 'Failed to create page' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to create page' }, { status: 500 });
   }
 }
 
@@ -82,7 +82,7 @@ export async function PUT(request: Request) {
     return NextResponse.json({ success: true, page });
   } catch (error: any) {
     console.error('Error updating custom page:', error);
-    return NextResponse.json({ error: error.message || 'Failed to update page' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to update page' }, { status: 500 });
   }
 }
 
@@ -105,6 +105,6 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Error deleting custom page:', error);
-    return NextResponse.json({ error: error.message || 'Failed to delete page' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to delete page' }, { status: 500 });
   }
 }

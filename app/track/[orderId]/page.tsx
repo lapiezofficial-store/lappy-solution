@@ -32,8 +32,20 @@ export default function LiveOrderTrackPage() {
     if (!orderId) return;
     if (!silent) setLoading(true);
     try {
+      let orderToken = '';
+      if (typeof window !== 'undefined') {
+        orderToken = new URLSearchParams(window.location.search).get('token') || '';
+        if (!orderToken) {
+          try {
+            const tokMap = JSON.parse(localStorage.getItem('ls_order_tokens') || '{}');
+            orderToken = tokMap?.[orderId] || '';
+          } catch {}
+        }
+      }
       const res = await fetch(`/api/fleetops/track/${encodeURIComponent(orderId)}`, {
         cache: 'no-store',
+        credentials: 'include',
+        headers: orderToken ? { 'x-order-token': orderToken } : undefined,
       });
       const data = await res.json();
       if (res.ok && data.success) {

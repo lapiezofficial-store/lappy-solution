@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession, revokeStaffUserSessions } from '@/lib/staffAuth';
+import { writeAuditLog } from '@/lib/rbac';
+import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 import { saveVaultEntries } from '@/lib/credentialVault';
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   const sess = hasManagerOrAdminSession(request);
   if (!sess.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -57,14 +62,37 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       await saveVaultEntries({ staffPasswords: { [updated.id]: body.password.trim() } }).catch(() => {});
     }
 
+    // Revoke active sessions immediately whenever role, block status, permissions, or password change
+    if (
+      body.isBlocked !== undefined ||
+      body.role !== undefined ||
+      body.canHandleOrders !== undefined ||
+      body.canHandleWarranty !== undefined ||
+      (typeof body.password === 'string' && body.password.trim().length > 0)
+    ) {
+      await revokeStaffUserSessions(updated.id);
+      await writeAuditLog({
+        actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+        actorId: sess.staffId || 'ADMIN',
+        actorName: sess.staffName || 'Admin',
+        action: 'STAFF_SECURITY_UPDATED',
+        entityType: 'STAFF_USER',
+        entityId: updated.id,
+        details: { role: updated.role, isBlocked: updated.isBlocked },
+      }).catch(() => {});
+    }
+
     return NextResponse.json({ success: true, staff: updated });
   } catch (error: any) {
     console.error('Error updating staff:', error);
-    return NextResponse.json({ error: 'Failed to update staff: ' + error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to update staff account.' }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   const sess = hasManagerOrAdminSession(request);
   if (!sess.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -96,6 +124,15 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     }
 
     await prisma.staffUser.delete({ where: { id: existing.id } });
+    await revokeStaffUserSessions(existing.id);
+    await writeAuditLog({
+      actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: sess.staffId || 'ADMIN',
+      actorName: sess.staffName || 'Admin',
+      action: 'STAFF_USER_DELETED',
+      entityType: 'STAFF_USER',
+      entityId: existing.id,
+    }).catch(() => {});
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Error deleting staff:', error);

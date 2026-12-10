@@ -16,7 +16,10 @@ function getVaultKey(): Buffer {
   const secret =
     process.env.ADMIN_SESSION_SECRET ||
     process.env.DEVICE_SECURITY_SECRET ||
-    'lappy-solution-super-secure-secret-key-32chars-min-2026';
+    (process.env.NODE_ENV === 'production' ? '' : 'lappy-solution-super-secure-secret-key-32chars-min-2026');
+  if (!secret || secret.trim().length < 16) {
+    throw new Error('Vault encryption secret is not configured in production.');
+  }
   return createHash('sha256').update(secret).digest();
 }
 

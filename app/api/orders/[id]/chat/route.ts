@@ -1,6 +1,7 @@
-﻿import type { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { after, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { authorizeOrderOwner } from '@/lib/customerAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRiderSession, isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
@@ -10,17 +11,40 @@ type RouteContext = { params: Promise<{ id: string }> };
 function findOrder(id: string) {
   return prisma.order.findFirst({
     where: { OR: [{ id }, { orderId: id }] },
-    select: { id: true, orderId: true, riderId: true, customerName: true, rider: { select: { name: true } } },
+    select: {
+      id: true,
+      orderId: true,
+      customerId: true,
+      customerEmail: true,
+      phone: true,
+      riderId: true,
+      customerName: true,
+      rider: { select: { name: true } },
+    },
   });
 }
 
-function getChatRole(req: Request, role: unknown, riderId: string | null): ChatRole | null {
+function getChatRole(
+  req: Request,
+  role: unknown,
+  order: {
+    orderId: string;
+    customerId: string | null;
+    customerEmail: string | null;
+    phone: string | null;
+    riderId: string | null;
+  }
+): ChatRole | null {
   if (role === 'ADMIN') return hasManagerOrAdminSession(req).authorized ? role : null;
   if (role === 'RIDER') {
     const session = requireRiderSession(req);
-    return session.authorized && session.riderId === riderId ? role : null;
+    return session.authorized && session.riderId === order.riderId ? role : null;
   }
-  return role === 'CUSTOMER' ? role : null;
+  if (role === 'CUSTOMER') {
+    const ownership = authorizeOrderOwner(req, order);
+    return ownership.authorized ? 'CUSTOMER' : null;
+  }
+  return null;
 }
 
 function chatFilter(
@@ -43,7 +67,7 @@ export async function GET(req: Request, { params }: RouteContext) {
     const order = await findOrder(id.trim());
     if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
 
-    const role = getChatRole(req, new URL(req.url).searchParams.get('viewer') || 'CUSTOMER', order.riderId);
+    const role = getChatRole(req, new URL(req.url).searchParams.get('viewer') || 'CUSTOMER', order);
     if (!role) return NextResponse.json({ error: 'Chat access denied.' }, { status: 403 });
 
     const messages = await prisma.orderChatMessage.findMany({
@@ -70,7 +94,7 @@ export async function POST(req: Request, { params }: RouteContext) {
     const order = await findOrder(id.trim());
     if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
 
-    const senderType = getChatRole(req, body.senderType, order.riderId);
+    const senderType = getChatRole(req, body.senderType, order);
     if (!senderType) return NextResponse.json({ error: 'Chat access denied.' }, { status: 403 });
     if (!order.riderId) {
       return NextResponse.json({ error: 'Assign a rider to this order before sending a message.' }, { status: 409 });
@@ -117,7 +141,7 @@ export async function PATCH(req: Request, { params }: RouteContext) {
     const order = await findOrder(id.trim());
     if (!order) return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
 
-    const role = getChatRole(req, body?.viewerType, order.riderId);
+    const role = getChatRole(req, body?.viewerType, order);
     if (!role) return NextResponse.json({ error: 'Chat access denied.' }, { status: 403 });
 
     const result = await prisma.orderChatMessage.updateMany({

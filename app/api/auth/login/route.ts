@@ -6,7 +6,9 @@ import {
   isAdminConfigured,
   verifyAndCheckAdminPassword,
   migrateAdminPassword,
+  syncAdminRevocationState,
 } from '@/lib/adminAuth';
+import { writeAuditLog } from '@/lib/rbac';
 import {
   isDeviceApproved,
   registerPendingDevice,
@@ -72,13 +74,22 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  await syncDevicesFromDb(true);
+  await Promise.all([syncDevicesFromDb(true), syncAdminRevocationState(true)]);
 
   // 1. Check if submitted password is an Emergency Master Key (Max 2 Uses Each)
   const emergencyCheck = verifyAndConsumeEmergencyKey(password, deviceId, clientIp);
   if (emergencyCheck.success && emergencyCheck.token) {
     await clearRateLimit(rateLimitKey, true);
     const sessionToken = createAdminSession();
+    await writeAuditLog({
+      actorRole: 'ADMIN',
+      actorId: deviceId || 'EMERGENCY_KEY',
+      actorName: 'Admin Recovery',
+      action: 'ADMIN_EMERGENCY_LOGIN',
+      entityType: 'AUTH_SESSION',
+      entityId: deviceId || 'UNKNOWN_DEVICE',
+      details: { ip: clientIp },
+    }).catch(() => {});
     const response = NextResponse.json({
       success: true,
       token: sessionToken,
@@ -130,6 +141,15 @@ export async function POST(request: NextRequest) {
 
   if (isApproved) {
     const sessionToken = createAdminSession();
+    await writeAuditLog({
+      actorRole: 'ADMIN',
+      actorId: deviceId || 'ADMIN',
+      actorName: 'Admin Console',
+      action: 'ADMIN_LOGIN',
+      entityType: 'AUTH_SESSION',
+      entityId: deviceId || 'APPROVED_DEVICE',
+      details: { ip: clientIp },
+    }).catch(() => {});
     const response = NextResponse.json({
       success: true,
       token: sessionToken,

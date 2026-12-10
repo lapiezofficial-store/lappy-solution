@@ -203,7 +203,7 @@ export async function POST(req: NextRequest) {
       });
 
       await Promise.allSettled([
-        triggerPusherEvent('admin-channel', 'fleet-order-updated', {
+        triggerPusherEvent('private-admin-channel', 'fleet-order-updated', {
           orderId: updated.orderId,
           orderStatus: nextStatus,
         }),

@@ -89,15 +89,6 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
     return 'all';
   });
 
-  useEffect(() => {
-    if (initialTab && initialTab !== filterTab) {
-      setFilterTab(initialTab);
-      if (initialTab === 'payouts') {
-        fetchAllPayouts();
-      }
-    }
-  }, [initialTab]);
-
   // All Payouts state
   const [allPayouts, setAllPayouts] = useState<any[]>([]);
   const [loadingAllPayouts, setLoadingAllPayouts] = useState(false);
@@ -116,6 +107,15 @@ export default function RidersManager({ initialTab }: { initialTab?: 'all' | 'tr
       setLoadingAllPayouts(false);
     }
   };
+
+  useEffect(() => {
+    if (initialTab && initialTab !== filterTab) {
+      setFilterTab(initialTab);
+      if (initialTab === 'payouts') {
+        fetchAllPayouts();
+      }
+    }
+  }, [initialTab]);
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);

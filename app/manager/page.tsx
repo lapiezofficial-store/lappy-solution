@@ -203,8 +203,10 @@ export default function ManagerDashboardPage() {
     heightCm: '10',
   });
 
-  const selectedDeliveryOrderRef = useRef<string | null>(null);
-  selectedDeliveryOrderRef.current = selectedDeliveryOrderId;
+  const selectedDeliveryOrderRef = useRef<string | null>(selectedDeliveryOrderId);
+  useEffect(() => {
+    selectedDeliveryOrderRef.current = selectedDeliveryOrderId;
+  }, [selectedDeliveryOrderId]);
   const liveRefreshInFlightRef = useRef<boolean>(false);
 
   const loadSession = useCallback(async () => {

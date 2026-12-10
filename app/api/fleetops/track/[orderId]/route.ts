@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { authorizeOrderOwner } from '@/lib/customerAuth';
 import { getClientIp, checkRateLimit, recordRateLimitFailure, rateLimitErrorResponse } from '@/lib/security';
 import { computeOsrmRoute, resolveOrderCoordinates, SHOWROOM_HUBS } from '@/lib/fleetOps';
 
@@ -57,6 +58,14 @@ export async function GET(
 
     if (!order) {
       return NextResponse.json({ error: 'Order not found. Please verify the Order ID.' }, { status: 404 });
+    }
+
+    const ownership = authorizeOrderOwner(req, order);
+    if (!ownership.authorized) {
+      return NextResponse.json(
+        { error: 'Unauthorized to view live tracking for this order.' },
+        { status: ownership.hasAnyCredentials ? 403 : 401 }
+      );
     }
 
     const dest = await resolveOrderCoordinates(order.address);

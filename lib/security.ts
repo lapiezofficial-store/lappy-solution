@@ -58,17 +58,12 @@ export function getClientIp(request: Request): string {
 export function isSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get('origin');
   const referer = request.headers.get('referer');
-  const host = request.headers.get('host');
+  const requestOrigin = new URL(request.url).origin;
 
   const checkOriginUrl = (rawUrl: string): boolean => {
     try {
       const parsed = new URL(rawUrl);
-      if (ALLOWED_ORIGINS.has(parsed.origin)) return true;
-      if (host && parsed.host === host) return true;
-      if (parsed.hostname.endsWith('.lapiez.com') || parsed.hostname.endsWith('.vercel.app')) {
-        return true;
-      }
-      return false;
+      return ALLOWED_ORIGINS.has(parsed.origin) || parsed.origin === requestOrigin;
     } catch {
       return false;
     }

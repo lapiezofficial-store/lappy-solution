@@ -42,6 +42,24 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
     }
 
+    const activeReturn = await prisma.returnRequest.findFirst({
+      where: { orderId: order.orderId, status: { not: 'REJECTED' } },
+      select: { returnNumber: true, status: true },
+    });
+    if (activeReturn) {
+      return NextResponse.json(
+        { error: `An active return/refund request (#${activeReturn.returnNumber}) already exists for this order.` },
+        { status: 409 }
+      );
+    }
+
+    const reqTypeUpper = ['RETURN', 'EXCHANGE', 'FAILED_DELIVERY'].includes(String(body.returnType || '').toUpperCase())
+      ? String(body.returnType).toUpperCase()
+      : 'RETURN';
+    if (reqTypeUpper === 'RETURN' && order.orderStatus === 'Cancelled') {
+      return NextResponse.json({ error: 'Cannot create a refund return for an already cancelled order.' }, { status: 409 });
+    }
+
     const returnNumber = `RET-${Date.now().toString().slice(-6)}`;
     const record = await prisma.$transaction(async (tx) => {
       const created = await tx.returnRequest.create({
@@ -82,8 +100,8 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ success: true, returnRequest: record });
-  } catch (err: unknown) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to create return.' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to create return request.' }, { status: 500 });
   }
 }
 
@@ -136,6 +154,12 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json(
           { error: 'Permission required to approve returns or refunds.' },
           { status: 403 }
+        );
+      }
+      if (['APPROVED', 'REJECTED', 'EXCHANGED'].includes(existing.status)) {
+        return NextResponse.json(
+          { error: `Return request is already finalized (${existing.status}).` },
+          { status: 409 }
         );
       }
 
@@ -196,8 +220,8 @@ export async function PATCH(req: NextRequest) {
     }
 
     return NextResponse.json({ error: 'Invalid return action.' }, { status: 400 });
-  } catch (err: unknown) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to update return.' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Failed to update return request.' }, { status: 500 });
   }
 }
 

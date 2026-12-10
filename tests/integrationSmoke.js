@@ -104,7 +104,7 @@ async function run() {
 
   const createdQuoteIds = [];
   try {
-    // 1. Missing shipping info should be rejected cleanly
+    // 1. Missing shipping info follows the active store policy.
     const qMiss = await fetch(base + '/api/delivery/quote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -116,7 +116,12 @@ async function run() {
     });
     const missJson = await qMiss.json();
     console.log('INT_MISSING_DATA', qMiss.status, missJson.errorCode);
-    if (qMiss.status !== 400 || missJson.errorCode !== 'MISSING_SHIPPING_DATA') {
+    if (missJson.quoteId) createdQuoteIds.push(missJson.quoteId);
+    if (cJson.config?.missingShippingPolicy === 'admin_fallback') {
+      if (!qMiss.ok || !missJson.selectedVehicle) {
+        throw new Error('Expected a quote using the configured shipping defaults, got ' + qMiss.status);
+      }
+    } else if (qMiss.status !== 400 || missJson.errorCode !== 'MISSING_SHIPPING_DATA') {
       throw new Error('Expected 400 MISSING_SHIPPING_DATA, got ' + qMiss.status);
     }
 

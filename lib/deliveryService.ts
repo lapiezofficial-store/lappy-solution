@@ -53,6 +53,41 @@ function ensureDataDir() {
   } catch (e) {}
 }
 
+export function sanitizeDeliverySettings(raw: any): DeliverySettings {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const slabs = Array.isArray(src.slabs) && src.slabs.length > 0 ? src.slabs : DEFAULT_DELIVERY_SETTINGS.slabs;
+  const pricingModel: DeliveryPricingModel =
+    src.pricingModel === 'slabs'
+      ? 'slabs'
+      : src.pricingModel === 'fixed'
+      ? 'fixed'
+      : src.pricingModel === 'base_per_km'
+      ? 'base_per_km'
+      : DEFAULT_DELIVERY_SETTINGS.pricingModel || 'base_per_km';
+
+  return {
+    enabled: src.enabled !== undefined ? Boolean(src.enabled) : DEFAULT_DELIVERY_SETTINGS.enabled,
+    pricingModel,
+    basePerKmConfig: {
+      ...DEFAULT_BASE_PER_KM_CONFIG,
+      ...(src.basePerKmConfig && typeof src.basePerKmConfig === 'object' ? src.basePerKmConfig : {}),
+    },
+    enableFreeDelivery:
+      src.enableFreeDelivery !== undefined
+        ? Boolean(src.enableFreeDelivery)
+        : DEFAULT_DELIVERY_SETTINGS.enableFreeDelivery,
+    freeDeliveryAbove:
+      src.freeDeliveryAbove !== undefined
+        ? Number(src.freeDeliveryAbove || 0)
+        : DEFAULT_DELIVERY_SETTINGS.freeDeliveryAbove,
+    storeCoordinates: {
+      ...DEFAULT_DELIVERY_SETTINGS.storeCoordinates,
+      ...(src.storeCoordinates && typeof src.storeCoordinates === 'object' ? src.storeCoordinates : {}),
+    },
+    slabs,
+  };
+}
+
 export function getDeliverySettings(): DeliverySettings {
   if (cachedSettings) return cachedSettings;
 
@@ -62,11 +97,7 @@ export function getDeliverySettings(): DeliverySettings {
       const data = fs.readFileSync(TMP_RATES_FILE, 'utf-8');
       const parsed = JSON.parse(data);
       if (parsed && Array.isArray(parsed.slabs) && parsed.slabs.length > 0) {
-        cachedSettings = {
-          ...DEFAULT_DELIVERY_SETTINGS,
-          ...parsed,
-          slabs: parsed.slabs,
-        };
+        cachedSettings = sanitizeDeliverySettings(parsed);
         return cachedSettings!;
       }
     }
@@ -79,17 +110,13 @@ export function getDeliverySettings(): DeliverySettings {
       const data = fs.readFileSync(RATES_FILE, 'utf-8');
       const parsed = JSON.parse(data);
       if (parsed && Array.isArray(parsed.slabs) && parsed.slabs.length > 0) {
-        cachedSettings = {
-          ...DEFAULT_DELIVERY_SETTINGS,
-          ...parsed,
-          slabs: parsed.slabs,
-        };
+        cachedSettings = sanitizeDeliverySettings(parsed);
         return cachedSettings!;
       }
     }
   } catch (e) {}
 
-  cachedSettings = { ...DEFAULT_DELIVERY_SETTINGS };
+  cachedSettings = sanitizeDeliverySettings(DEFAULT_DELIVERY_SETTINGS);
   try {
     fs.writeFileSync(RATES_FILE, JSON.stringify(cachedSettings, null, 2), 'utf-8');
   } catch (e) {}
@@ -101,23 +128,23 @@ export function getDeliverySettings(): DeliverySettings {
 }
 
 export function saveDeliverySettings(newSettings: Partial<DeliverySettings>): DeliverySettings {
-  const current = getDeliverySettings();
-  const merged: DeliverySettings = {
-    ...DEFAULT_DELIVERY_SETTINGS,
+  const current = sanitizeDeliverySettings(getDeliverySettings());
+  const cleanIncoming = newSettings && typeof newSettings === 'object' ? newSettings : {};
+  const merged = sanitizeDeliverySettings({
     ...current,
-    ...newSettings,
+    ...cleanIncoming,
     basePerKmConfig: {
       ...DEFAULT_BASE_PER_KM_CONFIG,
       ...(current.basePerKmConfig || {}),
-      ...(newSettings.basePerKmConfig || {}),
+      ...(cleanIncoming.basePerKmConfig || {}),
     },
     storeCoordinates: {
       ...DEFAULT_DELIVERY_SETTINGS.storeCoordinates,
       ...(current.storeCoordinates || {}),
-      ...(newSettings.storeCoordinates || {}),
+      ...(cleanIncoming.storeCoordinates || {}),
     },
-    slabs: newSettings.slabs || current.slabs,
-  };
+    slabs: cleanIncoming.slabs || current.slabs,
+  });
 
   cachedSettings = merged;
   ensureDataDir();

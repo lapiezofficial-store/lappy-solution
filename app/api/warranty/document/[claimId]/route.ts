@@ -1,9 +1,40 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { authorizeClaimOwner } from '@/lib/customerAuth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+
+const ALLOWED_DOCUMENT_HOST = 'res.cloudinary.com';
+
+function detectMagicMime(buf: Buffer): 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | null {
+  if (buf.length < 5) return null;
+  if (buf.subarray(0, 5).toString('ascii') === '%PDF-') return 'application/pdf';
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  const gifHdr = buf.subarray(0, 6).toString('ascii');
+  if (gifHdr === 'GIF87a' || gifHdr === 'GIF89a') return 'image/gif';
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
 
 export async function GET(
   request: NextRequest,
@@ -20,31 +51,37 @@ export async function GET(
     const type = searchParams.get('type') === 'device' ? 'device' : 'bill';
     const download = searchParams.get('download') === '1';
 
+    const selectFields = {
+      claimId: true,
+      orderId: true,
+      customerPhone: true,
+      customerEmail: true,
+      billDocumentUrl: true,
+      devicePhotoUrl: true,
+    };
+
     let claim = await prisma.warrantyClaim.findUnique({
       where: { claimId: cleanKey },
-      select: {
-        claimId: true,
-        billDocumentUrl: true,
-        devicePhotoUrl: true,
-      },
+      select: selectFields,
     });
 
     if (!claim) {
-      const auth = hasManagerOrAdminSession(request);
-      if (auth.authorized) {
-        claim = await prisma.warrantyClaim.findUnique({
-          where: { id: cleanKey },
-          select: {
-            claimId: true,
-            billDocumentUrl: true,
-            devicePhotoUrl: true,
-          },
-        });
-      }
+      claim = await prisma.warrantyClaim.findUnique({
+        where: { id: cleanKey },
+        select: selectFields,
+      });
     }
 
     if (!claim) {
       return NextResponse.json({ error: 'Warranty claim not found' }, { status: 404 });
+    }
+
+    const ownership = authorizeClaimOwner(request, claim);
+    if (!ownership.authorized) {
+      return NextResponse.json(
+        { error: 'Unauthorized to access this warranty document.' },
+        { status: ownership.hasAnyCredentials ? 403 : 401 }
+      );
     }
 
     const docUrl = type === 'device' ? claim.devicePhotoUrl : claim.billDocumentUrl;
@@ -52,8 +89,16 @@ export async function GET(
       return NextResponse.json({ error: 'Document not attached to this claim' }, { status: 404 });
     }
 
-    if (docUrl.startsWith('http://') || docUrl.startsWith('https://')) {
-      return NextResponse.redirect(docUrl);
+    if (docUrl.startsWith('https://')) {
+      try {
+        const parsed = new URL(docUrl);
+        if (parsed.hostname === ALLOWED_DOCUMENT_HOST) {
+          return NextResponse.redirect(docUrl);
+        }
+      } catch {
+        // reject invalid URL below
+      }
+      return NextResponse.json({ error: 'Untrusted external document host' }, { status: 403 });
     }
 
     if (docUrl.startsWith('data:')) {
@@ -61,24 +106,24 @@ export async function GET(
       if (commaIdx === -1) {
         return NextResponse.json({ error: 'Invalid stored document format' }, { status: 422 });
       }
-      const header = docUrl.slice(0, commaIdx);
       const base64Data = docUrl.slice(commaIdx + 1);
-      const mimeMatch = header.match(/^data:([^;]+);/i);
-      let mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'application/octet-stream';
-      if (base64Data.startsWith('JVBERi')) {
-        mime = 'application/pdf';
-      }
-
       const buffer = Buffer.from(base64Data, 'base64');
-      const ext = mime.includes('pdf')
+      const detectedMime = detectMagicMime(buffer);
+      const canPreview = Boolean(detectedMime);
+      const mime = detectedMime || 'application/octet-stream';
+      const ext = mime === 'application/pdf'
         ? 'pdf'
-        : mime.includes('png')
+        : mime === 'image/png'
         ? 'png'
-        : mime.includes('webp')
+        : mime === 'image/jpeg'
+        ? 'jpg'
+        : mime === 'image/webp'
         ? 'webp'
-        : 'jpg';
+        : mime === 'image/gif'
+        ? 'gif'
+        : 'bin';
       const safeFilename = `${claim.claimId}-${type}.${ext}`;
-      const disposition = download ? 'attachment' : 'inline';
+      const disposition = download || !canPreview ? 'attachment' : 'inline';
 
       return new NextResponse(buffer, {
         status: 200,
@@ -86,7 +131,8 @@ export async function GET(
           'Content-Type': mime,
           'Content-Length': String(buffer.length),
           'Content-Disposition': `${disposition}; filename="${safeFilename}"`,
-          'Cache-Control': 'private, max-age=300',
+          'Cache-Control': 'private, no-store',
+          'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
           'X-Content-Type-Options': 'nosniff',
         },
       });

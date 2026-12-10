@@ -307,7 +307,7 @@ export async function reverseGeocodeCoords(
         source: 'osm-nominatim',
       };
     }
-  } catch {}
+  } catch { }
 
   try {
     const res = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}&lang=en`, {
@@ -334,7 +334,7 @@ export async function reverseGeocodeCoords(
         };
       }
     }
-  } catch {}
+  } catch { }
 
   return null;
 }
@@ -561,7 +561,7 @@ export async function getRoadDistanceKm(
           };
         }
       }
-    } catch {}
+    } catch { }
   }
 
   try {
@@ -581,7 +581,7 @@ export async function getRoadDistanceKm(
         };
       }
     }
-  } catch {}
+  } catch { }
 
   const airKm = calculateHaversineKm(storeLat, storeLng, custLat, custLng);
   const roadKm = Math.round(airKm * 1.25 * 100) / 100;

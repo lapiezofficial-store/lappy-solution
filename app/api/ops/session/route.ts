@@ -10,11 +10,17 @@ import {
 import {
   adminSessionCookie,
   createAdminSession,
+  extractAdminSessionTokenFromRequest,
+  revokeAdminSessionToken,
+  syncAdminRevocationState,
   verifyAndCheckAdminPassword,
 } from '@/lib/adminAuth';
 import {
   createStaffSession,
+  extractStaffTokenFromRequest,
+  revokeStaffSessionToken,
   staffSessionCookie,
+  syncStaffRevocationState,
   verifyStaffCredentials,
 } from '@/lib/staffAuth';
 import {
@@ -47,6 +53,7 @@ function redirectForRole(role: 'ADMIN' | 'MANAGER' | 'STAFF' | 'RIDER'): string 
 }
 
 export async function GET(request: NextRequest) {
+  await Promise.all([syncAdminRevocationState(), syncStaffRevocationState()]);
   const actor = await resolveAuthenticatedActor(request);
   if (!actor) {
     return NextResponse.json({ authenticated: false }, { status: 401 });
@@ -228,12 +235,28 @@ export async function POST(request: NextRequest) {
     const fail = await recordRateLimitFailure(rateKey, 15 * 60 * 1000, true);
     if (fail.attempts >= 8) return rateLimitErrorResponse(fail.retryAfterSeconds);
     return NextResponse.json({ error: 'Invalid credentials.' }, { status: 401 });
-  } catch (err: unknown) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Sign in failed.' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: 'Sign in failed.' }, { status: 500 });
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
+  const adminTok = extractAdminSessionTokenFromRequest(request);
+  const staffTok = extractStaffTokenFromRequest(request);
+  await Promise.all([
+    revokeAdminSessionToken(adminTok),
+    revokeStaffSessionToken(staffTok),
+  ]);
+  await writeAuditLog({
+    actorRole: 'OPS_LOGOUT',
+    actorId: 'OPS_SESSION',
+    actorName: 'Unified Ops Logout',
+    action: 'OPS_SESSION_LOGOUT',
+    entityType: 'AUTH_SESSION',
+    entityId: 'OPS',
+    details: { ip: getClientIp(request) },
+  }).catch(() => {});
+
   const response = NextResponse.json({ success: true });
   response.cookies.set(adminSessionCookie.name, '', { ...adminSessionCookie.options, maxAge: 0 });
   response.cookies.set(staffSessionCookie.name, '', { ...staffSessionCookie.options, maxAge: 0 });

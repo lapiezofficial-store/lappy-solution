@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { hasAdminSession } from '@/lib/adminAuth';
+import {
+  adminSessionCookie,
+  hasAdminSession,
+  revokeAllAdminSessionsBefore,
+} from '@/lib/adminAuth';
+import { writeAuditLog } from '@/lib/rbac';
 import { listAllDevices, approveDevice, revokeDevice, removeDevice, getEmergencyKeysSummary, syncDevicesFromDb } from '@/lib/deviceSecurity';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 
@@ -40,17 +45,48 @@ export async function POST(request: NextRequest) {
       deviceName,
       approvedBy: 'Admin Console (Owner Verified)',
     });
+    await writeAuditLog({
+      actorRole: 'ADMIN',
+      actorId: 'ADMIN',
+      actorName: 'Admin Console',
+      action: 'ADMIN_DEVICE_APPROVED',
+      entityType: 'DEVICE',
+      entityId: deviceId,
+      details: { deviceName: deviceName || null },
+    }).catch(() => {});
     return NextResponse.json({ success: true, message: 'Device approved successfully.', token, device });
   }
 
   if (action === 'revoke') {
     revokeDevice(deviceId);
-    return NextResponse.json({ success: true, message: 'Device authorization revoked.' });
+    await revokeAllAdminSessionsBefore(Date.now());
+    await writeAuditLog({
+      actorRole: 'ADMIN',
+      actorId: 'ADMIN',
+      actorName: 'Admin Console',
+      action: 'ADMIN_DEVICE_REVOKED',
+      entityType: 'DEVICE',
+      entityId: deviceId,
+    }).catch(() => {});
+    const res = NextResponse.json({ success: true, message: 'Device authorization revoked and active sessions invalidated.' });
+    res.cookies.set(adminSessionCookie.name, '', { ...adminSessionCookie.options, maxAge: 0 });
+    return res;
   }
 
   if (action === 'remove') {
     removeDevice(deviceId);
-    return NextResponse.json({ success: true, message: 'Device deleted from registry.' });
+    await revokeAllAdminSessionsBefore(Date.now());
+    await writeAuditLog({
+      actorRole: 'ADMIN',
+      actorId: 'ADMIN',
+      actorName: 'Admin Console',
+      action: 'ADMIN_DEVICE_REMOVED',
+      entityType: 'DEVICE',
+      entityId: deviceId,
+    }).catch(() => {});
+    const res = NextResponse.json({ success: true, message: 'Device deleted from registry.' });
+    res.cookies.set(adminSessionCookie.name, '', { ...adminSessionCookie.options, maxAge: 0 });
+    return res;
   }
 
   return NextResponse.json({ error: 'Invalid action.' }, { status: 400 });

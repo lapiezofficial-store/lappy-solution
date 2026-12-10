@@ -264,6 +264,12 @@ function AccountContent() {
   // Selected Order for Live Rider Chat Modal
   const [chatOrder, setChatOrder] = useState<any | null>(null);
 
+  // Account Deletion State (Google Play Compliance)
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deletionReceipt, setDeletionReceipt] = useState<{ requestId: string; message: string } | null>(null);
+
   const customerId = customer?.id;
   const customerPhone = (customer?.phone || customer?.user_metadata?.phone || '').replace(/\D/g, '').slice(-10);
   const customerKey = JSON.stringify([customerId, customerPhone]);
@@ -286,6 +292,7 @@ function AccountContent() {
       try {
         const res = await fetch(`/api/cms/orders?${query}`, {
           cache: 'no-store',
+          credentials: 'include',
           signal: controller.signal,
         });
         const data = res.ok ? await res.json() : null;
@@ -371,6 +378,40 @@ function AccountContent() {
       localStorage.setItem('ls_customer_gst', JSON.stringify(gstInfo));
       showToast('GST Business details saved for tax invoicing!');
     } catch (e) { }
+  };
+
+  const handleRequestAccountDeletion = async () => {
+    if (isDeletingAccount) return;
+    setIsDeletingAccount(true);
+    try {
+      const res = await fetch('/api/customer/delete-account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ reason: deleteReason.trim() || 'Requested in customer account profile' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) {
+          showToast('Please verify your session on the Account Deletion page to complete deletion.');
+          router.push('/account-deletion');
+          return;
+        }
+        showToast(data?.error || 'Could not submit account deletion request.');
+        return;
+      }
+      setDeletionReceipt({
+        requestId: data.requestId || 'RECORDED',
+        message: data.message || 'Account deletion request recorded and session revoked.',
+      });
+      setIsConfirmingDelete(false);
+      showToast('Account deletion request recorded and active session revoked.');
+      await signOutCustomer().catch(() => {});
+    } catch {
+      showToast('Network error while submitting deletion request.');
+    } finally {
+      setIsDeletingAccount(false);
+    }
   };
 
   const handleAddAddressSubmit = (e: React.FormEvent) => {
@@ -1631,6 +1672,77 @@ function AccountContent() {
                       All laptops, motherboards, SSDs, and CP-PLUS CCTV kits have their serial numbers and 18% GST tax invoices digitally archived in your account.
                     </p>
                   </div>
+                </div>
+
+                {/* Account Deletion Control (Google Play User Data Compliance) */}
+                <div className="pt-6 border-t border-gray-100 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-extrabold text-xs text-red-700 uppercase tracking-wider flex items-center gap-1.5">
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Account &amp; Personal Data</span>
+                      </h4>
+                      <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                        Request removal of your personal customer profile and revoke active sessions. Statutory 18% GST tax invoices and hardware warranty records are retained strictly as required under Indian tax law.
+                      </p>
+                    </div>
+                  </div>
+
+                  {deletionReceipt ? (
+                    <div className="p-3.5 rounded-xl bg-green-50 border border-green-200 text-xs text-green-800 space-y-1">
+                      <div className="font-bold">Deletion Request Recorded (#{deletionReceipt.requestId})</div>
+                      <p>{deletionReceipt.message}</p>
+                    </div>
+                  ) : isConfirmingDelete ? (
+                    <div className="p-4 rounded-xl bg-red-50 border border-red-200 space-y-3">
+                      <p className="text-xs font-semibold text-red-800">
+                        Confirm permanent account deletion request? Active customer sessions will be revoked immediately.
+                      </p>
+                      <input
+                        type="text"
+                        value={deleteReason}
+                        onChange={(e) => setDeleteReason(e.target.value)}
+                        placeholder="Optional reason (e.g., switching account)"
+                        maxLength={200}
+                        className="w-full h-9 bg-white border border-red-200 rounded-lg px-3 text-xs text-gray-900 focus:outline-none focus:border-red-500"
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleRequestAccountDeletion}
+                          disabled={isDeletingAccount}
+                          className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow-2xs transition-colors disabled:opacity-60 cursor-pointer"
+                        >
+                          {isDeletingAccount ? 'Submitting Request...' : 'Confirm Account Deletion'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsConfirmingDelete(false)}
+                          className="h-9 px-4 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-bold text-xs transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setIsConfirmingDelete(true)}
+                        className="h-9 px-4 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-bold text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Account</span>
+                      </button>
+                      <Link
+                        href="/account-deletion"
+                        className="text-xs font-bold text-[#1A56DB] hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>Public Account Deletion Request Page</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  )}
                 </div>
 
               </div>

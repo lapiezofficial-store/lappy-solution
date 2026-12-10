@@ -91,7 +91,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }).catch(() => {});
 
     // Notify Admin Panel
-    await triggerPusherEvent('admin-channel', 'order-delivered', {
+    await triggerPusherEvent('private-admin-channel', 'order-delivered', {
       orderId: result.order.orderId,
       dbId: result.order.id,
       riderId: result.rider.id,

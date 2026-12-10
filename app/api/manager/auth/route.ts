@@ -5,7 +5,11 @@ import {
   createStaffSession,
   staffSessionCookie,
   hasManagerOrAdminSession,
+  syncStaffRevocationState,
+  extractStaffTokenFromRequest,
+  revokeStaffSessionToken,
 } from '@/lib/staffAuth';
+import { writeAuditLog } from '@/lib/rbac';
 import {
   MAX_PASSWORD_LENGTH,
   getClientIp,
@@ -21,6 +25,7 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(request: NextRequest) {
+  await syncStaffRevocationState();
   const session = hasManagerOrAdminSession(request);
   if (!session.authorized) {
     return NextResponse.json({ authenticated: false }, { status: 401 });
@@ -142,7 +147,19 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: NextRequest) {
+  const token = extractStaffTokenFromRequest(request);
+  await revokeStaffSessionToken(token);
+  await writeAuditLog({
+    actorRole: 'MANAGER',
+    actorId: 'MANAGER_LOGOUT',
+    actorName: 'Manager Desk',
+    action: 'MANAGER_LOGOUT',
+    entityType: 'AUTH_SESSION',
+    entityId: 'MANAGER',
+    details: { ip: getClientIp(request) },
+  }).catch(() => {});
+
   const response = NextResponse.json({ success: true });
   response.cookies.set(staffSessionCookie.name, '', {
     ...staffSessionCookie.options,

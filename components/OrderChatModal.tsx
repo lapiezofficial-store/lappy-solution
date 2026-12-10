@@ -71,9 +71,18 @@ export default function OrderChatModal({
     if (currentUserType === 'RIDER') {
       const token = localStorage.getItem('lapiez-rider-token');
       if (token) headers.set('x-rider-token', token);
+    } else if (currentUserType === 'CUSTOMER' && typeof window !== 'undefined') {
+      let orderToken = new URLSearchParams(window.location.search).get('token') || '';
+      if (!orderToken) {
+        try {
+          const tokMap = JSON.parse(localStorage.getItem('ls_order_tokens') || '{}');
+          orderToken = tokMap?.[orderId] || '';
+        } catch {}
+      }
+      if (orderToken) headers.set('x-order-token', orderToken);
     }
     return fetch(url, { ...init, headers, credentials: 'include' });
-  }, [currentUserType]);
+  }, [currentUserType, orderId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

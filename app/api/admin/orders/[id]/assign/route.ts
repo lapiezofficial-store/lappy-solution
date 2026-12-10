@@ -73,13 +73,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     after(async () => {
       await Promise.allSettled([
-        triggerPusherEvent('riders-channel', 'order-assigned', {
+        triggerPusherEvent('private-riders-channel', 'order-assigned', {
           orderId: updatedOrder.orderId,
           riderId: rider.id,
-          customerName: updatedOrder.customerName,
-          address: updatedOrder.address,
         }),
-        triggerPusherEvent('admin-channel', 'order-updated', {
+        triggerPusherEvent('private-admin-channel', 'order-updated', {
           orderId: updatedOrder.orderId,
           riderId: rider.id,
           riderName: rider.name,

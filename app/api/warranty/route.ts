@@ -1,13 +1,52 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
-import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { hasManagerOrAdminSession, hasStaffOrAdminSession } from '@/lib/staffAuth';
+import {
+  authorizeClaimOwner,
+  extractVerifyPhoneFromRequest,
+  getVerifiedCustomerSession,
+  mergeAndSetCustomerSessionCookie,
+  normalizePhone10,
+  signClaimAccessToken,
+} from '@/lib/customerAuth';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { writeAuditLog } from '@/lib/rbac';
 import { notifyOpsAlert } from '@/lib/notificationService';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+
+const ALLOWED_DOCUMENT_HOST = 'res.cloudinary.com';
+
+function detectSafeDocumentMime(buf: Buffer): 'application/pdf' | 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | null {
+  if (buf.length < 5) return null;
+  if (buf.subarray(0, 5).toString('ascii') === '%PDF-') return 'application/pdf';
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  const gifHdr = buf.subarray(0, 6).toString('ascii');
+  if (gifHdr === 'GIF87a' || gifHdr === 'GIF89a') return 'image/gif';
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
 
 function generateClaimId(): string {
   const yearSuffix = new Date().getFullYear().toString().slice(-2);
@@ -19,25 +58,46 @@ async function uploadDocumentIfBase64(dataUriOrUrl?: string | null, folder: stri
   if (!dataUriOrUrl || typeof dataUriOrUrl !== 'string') return null;
   const trimmed = dataUriOrUrl.trim();
   if (!trimmed) return null;
-  if (!trimmed.startsWith('data:')) return trimmed; // Already a remote URL
 
-  // Normalize base64 PDFs (some browsers send application/octet-stream) and store inline so
-  // /api/warranty/document/[claimId] streams them directly without Cloudinary PDF 401 blocks.
-  const commaIdx = trimmed.indexOf(',');
-  if (commaIdx !== -1 && (trimmed.startsWith('data:application/pdf') || trimmed.slice(commaIdx + 1).startsWith('JVBERi'))) {
-    return `data:application/pdf;base64,${trimmed.slice(commaIdx + 1)}`;
+  if (!trimmed.startsWith('data:')) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:' && parsed.hostname === ALLOWED_DOCUMENT_HOST) {
+        return trimmed;
+      }
+    } catch {
+      // fall through to rejection
+    }
+    throw new Error('INVALID_DOCUMENT_URL');
   }
 
-  if (!trimmed.startsWith('data:image/')) {
-    return trimmed;
+  const commaIdx = trimmed.indexOf(',');
+  if (commaIdx === -1) {
+    throw new Error('INVALID_DOCUMENT_FORMAT');
+  }
+
+  const base64Body = trimmed.slice(commaIdx + 1).replace(/\s+/g, '');
+  const buf = Buffer.from(base64Body, 'base64');
+  if (buf.length === 0 || buf.length > 5 * 1024 * 1024) {
+    throw new Error('INVALID_DOCUMENT_SIZE');
+  }
+
+  const detectedMime = detectSafeDocumentMime(buf);
+  if (!detectedMime) {
+    throw new Error('UNSUPPORTED_DOCUMENT_TYPE');
+  }
+
+  const normalizedDataUri = `data:${detectedMime};base64,${base64Body}`;
+  if (detectedMime === 'application/pdf') {
+    return normalizedDataUri;
   }
 
   try {
-    const res = await uploadToCloudinary(trimmed, folder);
+    const res = await uploadToCloudinary(normalizedDataUri, folder);
     return res.url;
   } catch (err) {
     console.warn('Cloudinary upload fallback to inline storage:', err);
-    return trimmed;
+    return normalizedDataUri;
   }
 }
 
@@ -49,7 +109,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status')?.trim();
     const channel = searchParams.get('channel')?.trim();
 
-    // 1. Single claim lookup by claimId (publicly accessible for customer tracking)
+    // 1. Single claim lookup by claimId (owner, verified session, or staff/admin only)
     if (claimId) {
       const claim = await prisma.warrantyClaim.findUnique({
         where: { claimId },
@@ -57,20 +117,87 @@ export async function GET(request: NextRequest) {
       if (!claim) {
         return NextResponse.json({ error: 'Warranty claim not found' }, { status: 404 });
       }
-      return NextResponse.json({ success: true, claim });
+      const ownership = authorizeClaimOwner(request, claim);
+      if (!ownership.authorized) {
+        return NextResponse.json(
+          { error: 'Unauthorized to access this warranty claim.' },
+          { status: ownership.hasAnyCredentials ? 403 : 401 }
+        );
+      }
+      const res = NextResponse.json({ success: true, claim });
+      if (ownership.actor === 'TOKEN' || ownership.actor === 'POSSESSION') {
+        mergeAndSetCustomerSessionCookie(res, request, { addClaimId: claim.claimId });
+      }
+      return res;
     }
 
-    // 2. Public lookup by customer phone or device serial number
+    // 2. Customer lookup by claimId/serial/invoice/phone — strictly bound to verified owner or two-factor proof
     const isPublicSearch = searchParams.get('publicLookup') === 'true';
     if (isPublicSearch && query) {
+      const staffAuth = hasStaffOrAdminSession(request);
+      if (staffAuth.authorized) {
+        const claims = await prisma.warrantyClaim.findMany({
+          where: {
+            OR: [
+              { customerPhone: { contains: query } },
+              { serialNumber: { equals: query, mode: 'insensitive' } },
+              { claimId: { equals: query, mode: 'insensitive' } },
+              { invoiceNumber: { equals: query, mode: 'insensitive' } },
+              { orderId: { equals: query, mode: 'insensitive' } },
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+        return NextResponse.json({ success: true, claims });
+      }
+
+      const custSession = getVerifiedCustomerSession(request);
+      const verifyPhone = extractVerifyPhoneFromRequest(request);
+      const queryIsPhoneOnly = /^\d{10}$/.test(query.replace(/\D/g, ''));
+
+      if (!custSession && (!verifyPhone || queryIsPhoneOnly)) {
+        return NextResponse.json(
+          { error: 'Verification required to search warranty claims. Enter your Claim ID / Serial Number and registered mobile number or use your original browser session.' },
+          { status: 401 }
+        );
+      }
+
+      const ownershipFilters: any[] = [];
+      if (custSession) {
+        if (Array.isArray(custSession.claimIds) && custSession.claimIds.length > 0) {
+          ownershipFilters.push({ claimId: { in: custSession.claimIds } });
+        }
+        if (Array.isArray(custSession.orderIds) && custSession.orderIds.length > 0) {
+          ownershipFilters.push({ orderId: { in: custSession.orderIds } });
+        }
+        if (custSession.phone) {
+          ownershipFilters.push({ customerPhone: { contains: normalizePhone10(custSession.phone) } });
+        }
+        if (custSession.email) {
+          ownershipFilters.push({ customerEmail: { equals: custSession.email, mode: 'insensitive' } });
+        }
+      }
+      if (verifyPhone && !queryIsPhoneOnly) {
+        ownershipFilters.push({ customerPhone: { contains: verifyPhone } });
+      }
+
+      if (ownershipFilters.length === 0) {
+        return NextResponse.json({ success: true, claims: [] });
+      }
+
       const claims = await prisma.warrantyClaim.findMany({
         where: {
-          OR: [
-            { customerPhone: { contains: query } },
-            { serialNumber: { equals: query, mode: 'insensitive' } },
-            { claimId: { equals: query, mode: 'insensitive' } },
-            { invoiceNumber: { equals: query, mode: 'insensitive' } },
-            { orderId: { equals: query, mode: 'insensitive' } },
+          AND: [
+            { OR: ownershipFilters },
+            {
+              OR: [
+                { customerPhone: { contains: query } },
+                { serialNumber: { equals: query, mode: 'insensitive' } },
+                { claimId: { equals: query, mode: 'insensitive' } },
+                { invoiceNumber: { equals: query, mode: 'insensitive' } },
+                { orderId: { equals: query, mode: 'insensitive' } },
+              ],
+            },
           ],
         },
         orderBy: { createdAt: 'desc' },
@@ -263,12 +390,26 @@ export async function POST(request: NextRequest) {
       new Promise((resolve) => setTimeout(resolve, 1800)),
     ]).catch(() => {});
 
-    return NextResponse.json({
+    const claimAccessToken = signClaimAccessToken(claim.claimId);
+    const res = NextResponse.json({
       success: true,
       claim,
+      claimAccessToken,
       message: `Warranty claim #${claimId} registered successfully.`,
     }, { status: 201 });
-  } catch (error) {
+    mergeAndSetCustomerSessionCookie(res, request, { addClaimId: claim.claimId });
+    return res;
+  } catch (error: unknown) {
+    const msg = error instanceof Error ? error.message : '';
+    if (msg === 'INVALID_DOCUMENT_URL' || msg === 'INVALID_DOCUMENT_FORMAT') {
+      return NextResponse.json({ error: 'Invalid warranty document format.' }, { status: 400 });
+    }
+    if (msg === 'INVALID_DOCUMENT_SIZE') {
+      return NextResponse.json({ error: 'Warranty document exceeds the 5MB limit.' }, { status: 400 });
+    }
+    if (msg === 'UNSUPPORTED_DOCUMENT_TYPE') {
+      return NextResponse.json({ error: 'Only PDF, JPG, PNG, WEBP, and GIF warranty documents are allowed.' }, { status: 400 });
+    }
     console.error('Error creating warranty claim:', error);
     return NextResponse.json({ error: 'Failed to register warranty claim' }, { status: 500 });
   }

@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { notifyOpsAlert } from '@/lib/notificationService';
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitErrorResponse,
+  recordRateLimitFailure,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -60,6 +66,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const clientIp = getClientIp(request);
+  const preCheck = await checkRateLimit(`leads:${clientIp}`, 12, 15 * 60 * 1000, false);
+  if (preCheck.isBlocked) {
+    return rateLimitErrorResponse(preCheck.retryAfterSeconds);
+  }
+  await recordRateLimitFailure(`leads:${clientIp}`, 15 * 60 * 1000, false);
+
   try {
     const body = await request.json().catch(() => null);
     if (!body || !body.name || !body.phone) {
@@ -103,7 +116,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, lead: newLead }, { status: 201 });
   } catch (err: any) {
     console.error('[Leads] POST error:', err);
-    return NextResponse.json({ error: err?.message || 'Failed to save inquiry' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to save inquiry' }, { status: 500 });
   }
 }
 
@@ -124,6 +137,6 @@ export async function PATCH(request: NextRequest) {
     await saveStoredLeads(updated);
     return NextResponse.json({ success: true, leads: [...updated].reverse() });
   } catch (err: any) {
-    return NextResponse.json({ error: err?.message || 'Failed to update lead' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to update lead' }, { status: 500 });
   }
 }

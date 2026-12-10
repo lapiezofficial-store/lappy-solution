@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDeliverySettings, saveDeliverySettings } from '@/lib/deliveryService';
+import { getDeliverySettings, sanitizeDeliverySettings, saveDeliverySettings } from '@/lib/deliveryService';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
 import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
@@ -18,8 +18,9 @@ export async function GET() {
       if (dbRecord?.content) {
         const parsed = JSON.parse(dbRecord.content);
         if (parsed && Array.isArray(parsed.slabs) && parsed.slabs.length > 0) {
-          saveDeliverySettings(parsed); // Sync memory cache
-          return NextResponse.json({ success: true, settings: parsed }, {
+          const cleanSettings = sanitizeDeliverySettings(parsed);
+          saveDeliverySettings(cleanSettings); // Sync clean memory cache
+          return NextResponse.json({ success: true, settings: cleanSettings }, {
             headers: {
               'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
             },
@@ -50,6 +51,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Unauthorized: Admin login required' }, { status: 401 });
     }
     const body = await req.json().catch(() => ({}));
+    if (body && typeof body === 'object' && 'adminKey' in body) {
+      delete body.adminKey;
+    }
     if (body && Array.isArray(body.slabs)) {
       body.slabs = body.slabs.map((s: any) => ({
         ...s,

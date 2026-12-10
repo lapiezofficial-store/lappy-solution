@@ -906,9 +906,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try {
           localStorage.setItem('ls_customer_session', JSON.stringify(session.user));
         } catch { }
+        if (session.access_token) {
+          fetch('/api/customer/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ supabaseAccessToken: session.access_token }),
+          }).catch(() => {});
+        }
       } else if (event === 'SIGNED_OUT') {
         setCustomer(null);
-        try { localStorage.removeItem('ls_customer_session'); } catch { }
+        try {
+          localStorage.removeItem('ls_customer_session');
+          localStorage.removeItem('ls_order_tokens');
+        } catch { }
+        fetch('/api/customer/session', { method: 'DELETE', credentials: 'include' }).catch(() => {});
       }
       setIsCustomerLoading(false);
     });
@@ -986,7 +998,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Live Realtime listener for customer order updates (storefront only)
   const ordersRef = React.useRef(orders);
-  ordersRef.current = orders;
+  useEffect(() => {
+    ordersRef.current = orders;
+  }, [orders]);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const p = window.location.pathname || '';
@@ -1011,19 +1025,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       channel = supabase.channel('lapiez_notifications');
       channel.on('broadcast', { event: 'customer_order_update' }, (msg: any) => {
         const payload = msg?.payload;
-        if (!payload) return;
-        const myPhone = customer?.phone || (typeof window !== 'undefined' ? localStorage.getItem('ls_customer_phone') : '') || '';
-        const cleanMy = myPhone.replace(/\D/g, '').slice(-10);
-        const cleanTarget = (payload.phone || '').replace(/\D/g, '').slice(-10);
-
-        const isMine = (cleanMy && cleanTarget && cleanMy === cleanTarget) ||
-          (customer?.id && payload.customerId && customer.id === payload.customerId) ||
-          (ordersRef.current.some(o => o.orderId === payload.orderId));
+        if (!payload?.orderId) return;
+        const isMine = ordersRef.current.some(o => o.orderId === payload.orderId);
 
         if (isMine) {
           playCustomerUpdateSound();
-          showToast(`${payload.title}: ${payload.message}`);
-          triggerDesktopNotification(payload.title, { body: payload.message });
+          const toastTitle = payload.title || `Order #${payload.orderId} Updated`;
+          const toastMsg = payload.message || `Status: ${payload.orderStatus || 'Updated'}`;
+          showToast(`${toastTitle}: ${toastMsg}`);
+          triggerDesktopNotification(toastTitle, { body: toastMsg });
           fetchCustomerNotifications();
           setOrders(prev => {
             const nextList = prev.map(o => o.orderId === payload.orderId ? {
@@ -1118,10 +1128,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const handleSignOutCustomer = async () => {
     try {
       await signOutCustomer().catch(() => { });
+      await fetch('/api/customer/session', { method: 'DELETE', credentials: 'include' }).catch(() => { });
     } catch (err: any) { }
     setCustomer(null);
     try {
       localStorage.removeItem('ls_customer_session');
+      localStorage.removeItem('ls_order_tokens');
       localStorage.removeItem('ls_customer_phone');
       localStorage.removeItem('ls_orders');
       localStorage.removeItem('ls_customer_profile');
@@ -1766,6 +1778,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!response.ok) throw new Error(data.error || 'Order could not be placed');
 
       const savedOrder = data.order;
+      if (data.orderAccessToken && savedOrder?.orderId) {
+        try {
+          const tokMap = JSON.parse(localStorage.getItem('ls_order_tokens') || '{}');
+          tokMap[savedOrder.orderId] = data.orderAccessToken;
+          localStorage.setItem('ls_order_tokens', JSON.stringify(tokMap));
+        } catch { }
+      }
       if (!customer) {
         loginCustomerManually({
           id: guestId,

@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { uploadToCloudinary, uploadBufferToCloudinary } from '@/lib/cloudinary';
 import { hasAdminSession } from '@/lib/adminAuth';
+import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
   if (!hasAdminSession(request)) {
     return NextResponse.json({ error: 'Unauthorized. Please login as admin.' }, { status: 401 });
   }
@@ -55,10 +59,10 @@ export async function POST(request: Request) {
       format: uploadResult.format,
       bytes: uploadResult.bytes,
     });
-  } catch (error: any) {
-    console.error('Image upload route error:', error);
+  } catch {
+    console.error('Image upload failed');
     return NextResponse.json(
-      { error: error?.message || 'Failed to upload image to Cloudinary' },
+      { error: 'Failed to upload image to Cloudinary' },
       { status: 500 }
     );
   }
