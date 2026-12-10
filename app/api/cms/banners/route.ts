@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
 import { INITIAL_BANNERS, decodeBannerConfig } from '@/data/banners';
+import { cleanupUnreferencedCloudinaryUrls, extractCloudinaryPublicId, extractCloudinaryUrls } from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -70,7 +71,12 @@ export async function POST(request: Request) {
     // Reset / Seed defaults action
     if (body.action === 'seed_defaults') {
       try {
+        const oldBanners = await prisma.banner.findMany({ select: { id: true, desktopImage: true, mobileImage: true } });
         await prisma.banner.deleteMany({});
+        await cleanupUnreferencedCloudinaryUrls(
+          oldBanners.flatMap((b) => [b.desktopImage, b.mobileImage]),
+          { bannerIds: oldBanners.map((b) => b.id) }
+        ).catch(() => {});
         await prisma.banner.createMany({
           data: INITIAL_BANNERS.map((b) => ({
             id: b.id,
@@ -113,6 +119,11 @@ export async function PUT(request: Request) {
     const { id, createdAt, updatedAt, ...data } = body;
     if (!id) return NextResponse.json({ error: 'Banner ID required' }, { status: 400 });
 
+    const existing = await prisma.banner.findUnique({
+      where: { id },
+      select: { desktopImage: true, mobileImage: true },
+    }).catch(() => null);
+
     const banner = await prisma.banner.upsert({
       where: { id },
       update: data,
@@ -121,6 +132,20 @@ export async function PUT(request: Request) {
         ...data,
       },
     });
+    if (existing) {
+      const newIds = new Set(
+        extractCloudinaryUrls([banner.desktopImage, banner.mobileImage])
+          .map((u) => extractCloudinaryPublicId(u))
+          .filter((x): x is string => Boolean(x))
+      );
+      const removed = extractCloudinaryUrls([existing.desktopImage, existing.mobileImage]).filter((u) => {
+        const pid = extractCloudinaryPublicId(u);
+        return pid ? !newIds.has(pid) : false;
+      });
+      if (removed.length > 0) {
+        await cleanupUnreferencedCloudinaryUrls(removed, { bannerIds: [id] }).catch(() => {});
+      }
+    }
     invalidateInitCache();
     return NextResponse.json({ success: true, banner });
   } catch (error) {
@@ -137,7 +162,14 @@ export async function DELETE(request: Request) {
     if (!id) return NextResponse.json({ error: 'ID required' }, { status: 400 });
 
     try {
+      const existing = await prisma.banner.findUnique({
+        where: { id },
+        select: { desktopImage: true, mobileImage: true },
+      }).catch(() => null);
       await prisma.banner.delete({ where: { id } });
+      if (existing) {
+        await cleanupUnreferencedCloudinaryUrls([existing.desktopImage, existing.mobileImage], { bannerIds: [id] }).catch(() => {});
+      }
     } catch (dbErr) {
       console.warn('Banner to delete may not exist in DB:', dbErr);
     }

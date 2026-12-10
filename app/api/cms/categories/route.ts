@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
+import { cleanupUnreferencedCloudinaryUrls, extractCloudinaryPublicId, extractCloudinaryUrls } from '@/lib/cloudinary';
 import { CATEGORIES } from '@/data/categories';
 
 export const dynamic = 'force-dynamic';
@@ -162,10 +163,21 @@ export async function PUT(request: Request) {
     if (data.status !== undefined) updateData.status = data.status;
     if (data.parentId !== undefined) updateData.parentId = data.parentId || null;
 
+    const existing = await prisma.category.findUnique({ where: { id }, select: { image: true } }).catch(() => null);
     const category = await prisma.category.update({
       where: { id },
       data: updateData,
     });
+    if (existing?.image) {
+      const newPid = extractCloudinaryPublicId(category.image || '');
+      const oldUrls = extractCloudinaryUrls(existing.image).filter((u) => {
+        const oldPid = extractCloudinaryPublicId(u);
+        return oldPid ? oldPid !== newPid : false;
+      });
+      if (oldUrls.length > 0) {
+        await cleanupUnreferencedCloudinaryUrls(oldUrls, { categoryIds: [id] }).catch(() => {});
+      }
+    }
 
     invalidateInitCache();
     return NextResponse.json({ success: true, category });
@@ -182,6 +194,11 @@ export async function DELETE(request: Request) {
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'ID required' }, { status: 400 });
 
+    const existingCats = await prisma.category.findMany({
+      where: { OR: [{ id }, { parentId: id }] },
+      select: { id: true, image: true },
+    }).catch(() => []);
+
     // Also delete any child subcategories
     await prisma.category.deleteMany({
       where: { parentId: id },
@@ -191,6 +208,13 @@ export async function DELETE(request: Request) {
     await prisma.category.delete({
       where: { id },
     });
+
+    if (existingCats.length > 0) {
+      await cleanupUnreferencedCloudinaryUrls(
+        existingCats.map((c) => c.image),
+        { categoryIds: existingCats.map((c) => c.id) }
+      ).catch(() => {});
+    }
 
     invalidateInitCache();
     return NextResponse.json({ success: true });

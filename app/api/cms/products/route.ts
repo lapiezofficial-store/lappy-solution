@@ -5,6 +5,7 @@ import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRoleAccess } from '@/lib/rbac';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
+import { cleanupUnreferencedCloudinaryUrls, extractCloudinaryPublicId, extractCloudinaryUrls } from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -12,16 +13,25 @@ export const revalidate = 0;
 export async function purgeExpiredTrash() {
   try {
     const fifteenDaysAgo = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+    const expiredWhere: Prisma.ProductWhereInput = {
+      status: 'trash',
+      OR: [
+        { deletedAt: { lte: fifteenDaysAgo } },
+        { deletedAt: null, updatedAt: { lte: fifteenDaysAgo } }
+      ]
+    };
+    const expiredRows = await prisma.product.findMany({
+      where: expiredWhere,
+      select: { id: true, image: true },
+    });
     const result = await prisma.product.deleteMany({
-      where: {
-        status: 'trash',
-        OR: [
-          { deletedAt: { lte: fifteenDaysAgo } },
-          { deletedAt: null, updatedAt: { lte: fifteenDaysAgo } }
-        ]
-      }
+      where: expiredWhere
     });
     if (result.count > 0) {
+      await cleanupUnreferencedCloudinaryUrls(
+        expiredRows.map((p) => p.image),
+        { productIds: expiredRows.map((p) => p.id) }
+      ).catch(() => {});
       console.log(`[Auto-Purge] Cleaned ${result.count} products from dustbin older than 15 days.`);
       invalidateInitCache();
     }
@@ -482,28 +492,32 @@ export async function PUT(request: Request) {
     } else if (typeof body.stores === 'string') {
       data.stores = body.stores.trim();
     }
-    if (Array.isArray(body.images) && body.images.length > 0) {
+    if (Array.isArray(body.images)) {
       const cleanGallery = body.images
         .flatMap((img: any) => typeof img === 'string' && img.includes('|||') ? img.split('|||') : [img])
         .map((img: any) => String(img).trim())
         .filter(Boolean);
-      
-      const processedGallery = await Promise.all(
-        cleanGallery.map(async (img: string) => {
-          if (typeof img === 'string' && img.startsWith('data:image/')) {
-            try {
-              const { uploadToCloudinary } = await import('@/lib/cloudinary');
-              const uploaded = await uploadToCloudinary(img, 'products');
-              return uploaded.url || img;
-            } catch (err) {
-              console.error('Server auto-upload to Cloudinary failed in PUT:', err);
-              return img;
+
+      if (cleanGallery.length === 0) {
+        data.image = typeof body.image === 'string' && body.image.trim() ? body.image.trim() : '';
+      } else {
+        const processedGallery = await Promise.all(
+          cleanGallery.map(async (img: string) => {
+            if (typeof img === 'string' && img.startsWith('data:image/')) {
+              try {
+                const { uploadToCloudinary } = await import('@/lib/cloudinary');
+                const uploaded = await uploadToCloudinary(img, 'products');
+                return uploaded.url || img;
+              } catch (err) {
+                console.error('Server auto-upload to Cloudinary failed in PUT:', err);
+                return img;
+              }
             }
-          }
-          return img;
-        })
-      );
-      data.image = processedGallery.join('|||');
+            return img;
+          })
+        );
+        data.image = processedGallery.join('|||');
+      }
     }
     if (Object.keys(data).length === 0 && !Array.isArray(body.variants)) return NextResponse.json({ error: 'No valid product fields provided.' }, { status: 400 });
 
@@ -534,6 +548,19 @@ export async function PUT(request: Request) {
     if (data.rating !== undefined) data.rating = Number(data.rating);
     if (data.gstRate !== undefined) data.gstRate = Number(data.gstRate);
 
+    const existingBeforeUpdate = await prisma.product.findFirst({
+      where: {
+        OR: [
+          { id },
+          { sku: id },
+          { slug: id },
+          ...(body.sku ? [{ sku: body.sku }] : []),
+          ...(body.name && typeof body.name === 'string' ? [{ name: { equals: body.name.trim(), mode: 'insensitive' as const } }] : [])
+        ]
+      },
+      select: { id: true, image: true },
+    }).catch(() => null);
+
     let product;
     let targetProductId = id;
     try {
@@ -545,7 +572,7 @@ export async function PUT(request: Request) {
       targetProductId = product.id;
     } catch {
       // Fallback: search by SKU, slug, or matching name (handles legacy ID mismatches)
-      const found = await prisma.product.findFirst({
+      const found = existingBeforeUpdate || await prisma.product.findFirst({
         where: {
           OR: [
             { id },
@@ -554,7 +581,8 @@ export async function PUT(request: Request) {
             ...(body.sku ? [{ sku: body.sku }] : []),
             ...(body.name && typeof body.name === 'string' ? [{ name: { equals: body.name.trim(), mode: 'insensitive' as const } }] : [])
           ]
-        }
+        },
+        select: { id: true, image: true },
       });
       if (found) {
         targetProductId = found.id;
@@ -604,6 +632,22 @@ export async function PUT(request: Request) {
       product = await prisma.product.findUnique({ where: { id: targetProductId }, include: { variants: true } });
     }
 
+    if (existingBeforeUpdate?.image) {
+      const oldUrls = extractCloudinaryUrls(existingBeforeUpdate.image);
+      const retainedPublicIds = new Set(
+        extractCloudinaryUrls(product?.image)
+          .map((u) => extractCloudinaryPublicId(u))
+          .filter((x): x is string => Boolean(x))
+      );
+      const removedUrls = oldUrls.filter((u) => {
+        const pid = extractCloudinaryPublicId(u);
+        return pid ? !retainedPublicIds.has(pid) : false;
+      });
+      if (removedUrls.length > 0) {
+        await cleanupUnreferencedCloudinaryUrls(removedUrls, { productIds: [targetProductId] }).catch(() => {});
+      }
+    }
+
     invalidateInitCache();
     return NextResponse.json({ success: true, product: formatProductPayload(product) });
   } catch (error) {
@@ -623,16 +667,29 @@ export async function DELETE(request: Request) {
 
     // 0. Wipe all products from database permanently
     if (all) {
+      const allRows = await prisma.product.findMany({ select: { id: true, image: true } });
       const res = await prisma.product.deleteMany({});
+      await cleanupUnreferencedCloudinaryUrls(
+        allRows.map((p) => p.image),
+        { productIds: allRows.map((p) => p.id) }
+      ).catch(() => {});
       invalidateInitCache();
       return NextResponse.json({ success: true, count: res.count, message: 'All products permanently wiped from database!' });
     }
 
     // 1. Empty entire dustbin permanently
     if (emptyTrash) {
+      const trashRows = await prisma.product.findMany({
+        where: { status: 'trash' },
+        select: { id: true, image: true },
+      });
       const res = await prisma.product.deleteMany({
         where: { status: 'trash' }
       });
+      await cleanupUnreferencedCloudinaryUrls(
+        trashRows.map((p) => p.image),
+        { productIds: trashRows.map((p) => p.id) }
+      ).catch(() => {});
       invalidateInitCache();
       return NextResponse.json({ success: true, count: res.count, message: 'Dustbin emptied permanently!' });
     }
@@ -648,10 +705,18 @@ export async function DELETE(request: Request) {
     };
 
     if (permanent) {
-      // Hard delete permanently from database
+      // Hard delete permanently from database and purge unreferenced Cloudinary assets
+      const matchingRows = await prisma.product.findMany({
+        where: matchFilter,
+        select: { id: true, image: true },
+      });
       await prisma.product.deleteMany({
         where: matchFilter
       });
+      await cleanupUnreferencedCloudinaryUrls(
+        matchingRows.map((p) => p.image),
+        { productIds: matchingRows.map((p) => p.id) }
+      ).catch(() => {});
       invalidateInitCache();
       return NextResponse.json({ success: true, permanent: true, deletedId: id });
     } else {

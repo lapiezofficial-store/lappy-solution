@@ -91,6 +91,7 @@ export async function PUT(request: Request) {
     const { id, slug, title, excerpt, content, coverImage, category, author, readTime, tags, status } = body;
 
     const whereClause = id ? { id } : { slug };
+    const existing = await prisma.blogPost.findUnique({ where: whereClause, select: { id: true, coverImage: true } }).catch(() => null);
     const blog = await prisma.blogPost.update({
       where: whereClause,
       data: {
@@ -106,6 +107,18 @@ export async function PUT(request: Request) {
         status: status !== undefined ? status : undefined,
       },
     });
+
+    if (existing?.coverImage) {
+      const { cleanupUnreferencedCloudinaryUrls, extractCloudinaryPublicId, extractCloudinaryUrls } = await import('@/lib/cloudinary');
+      const newPid = extractCloudinaryPublicId(blog.coverImage || '');
+      const removed = extractCloudinaryUrls(existing.coverImage).filter((u) => {
+        const oldPid = extractCloudinaryPublicId(u);
+        return oldPid ? oldPid !== newPid : false;
+      });
+      if (removed.length > 0) {
+        await cleanupUnreferencedCloudinaryUrls(removed, { blogIds: [blog.id] }).catch(() => {});
+      }
+    }
 
     await writeAuditLog({
       actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
@@ -137,9 +150,14 @@ export async function DELETE(request: Request) {
     }
 
     const whereClause = id ? { id } : { slug: slug! };
+    const existing = await prisma.blogPost.findUnique({ where: whereClause, select: { id: true, coverImage: true } }).catch(() => null);
     await prisma.blogPost.delete({
       where: whereClause,
     });
+    if (existing?.coverImage) {
+      const { cleanupUnreferencedCloudinaryUrls } = await import('@/lib/cloudinary');
+      await cleanupUnreferencedCloudinaryUrls([existing.coverImage], { blogIds: [existing.id] }).catch(() => {});
+    }
 
     await writeAuditLog({
       actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',

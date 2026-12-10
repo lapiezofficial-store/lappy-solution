@@ -3,12 +3,18 @@ import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
 import { isSameOriginRequest, csrfForbiddenResponse } from '@/lib/security';
+import { cleanupUnreferencedCloudinaryUrls } from '@/lib/cloudinary';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 async function performWipe() {
+  const existing = await prisma.product.findMany({ select: { id: true, image: true } });
   const result = await prisma.product.deleteMany({});
+  await cleanupUnreferencedCloudinaryUrls(
+    existing.map((p) => p.image),
+    { productIds: existing.map((p) => p.id) }
+  ).catch(() => {});
   invalidateInitCache();
   return result.count;
 }

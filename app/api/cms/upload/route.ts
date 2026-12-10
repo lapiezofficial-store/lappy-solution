@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { uploadToCloudinary, uploadBufferToCloudinary } from '@/lib/cloudinary';
+import { uploadToCloudinary, uploadBufferToCloudinary, cleanupUnreferencedCloudinaryUrls } from '@/lib/cloudinary';
 import { hasAdminSession } from '@/lib/adminAuth';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 
@@ -65,5 +65,41 @@ export async function POST(request: Request) {
       { error: 'Failed to upload image to Cloudinary' },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return csrfForbiddenResponse();
+  }
+  if (!hasAdminSession(request)) {
+    return NextResponse.json({ error: 'Unauthorized. Please login as admin.' }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json().catch(() => ({}));
+    const candidateUrls: string[] = [];
+    if (typeof body?.url === 'string' && body.url.trim()) {
+      candidateUrls.push(body.url.trim());
+    }
+    if (Array.isArray(body?.urls)) {
+      for (const u of body.urls) {
+        if (typeof u === 'string' && u.trim()) candidateUrls.push(u.trim());
+      }
+    }
+
+    if (candidateUrls.length === 0) {
+      return NextResponse.json({ error: 'At least one Cloudinary URL is required' }, { status: 400 });
+    }
+
+    const result = await cleanupUnreferencedCloudinaryUrls(candidateUrls);
+    return NextResponse.json({
+      success: true,
+      deletedCount: result.deleted.length,
+      deleted: result.deleted,
+      skipped: result.skipped,
+    });
+  } catch {
+    return NextResponse.json({ error: 'Failed to delete image from Cloudinary' }, { status: 500 });
   }
 }

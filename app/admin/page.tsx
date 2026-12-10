@@ -1379,7 +1379,7 @@ export default function AdminPage() {
     }
     const discount = Math.round(((mrpNum - priceNum) / mrpNum) * 100);
     const validGallery = editImages.filter(Boolean);
-    const primaryImg = validGallery[0] || editImage.trim() || editingProduct.image;
+    const primaryImg = validGallery[0] || editImage.trim() || '';
     if (validGallery.length === 0 && primaryImg) {
       validGallery.push(primaryImg);
     }
@@ -1846,18 +1846,24 @@ export default function AdminPage() {
   };
 
   const handleRemoveProductImage = (index: number, isEdit: boolean = false) => {
+    let removedUrl = '';
     if (isEdit) {
-      setEditImages(prev => {
-        const updated = prev.filter((_, i) => i !== index);
-        if (updated.length > 0) setEditImage(updated[0]);
-        return updated;
-      });
+      removedUrl = editImages[index] || '';
+      const updated = editImages.filter((_, i) => i !== index);
+      setEditImages(updated);
+      setEditImage(updated.length > 0 ? updated[0] : '');
     } else {
-      setNewProductImages(prev => {
-        const updated = prev.filter((_, i) => i !== index);
-        if (updated.length > 0) setNewProductImage(updated[0]);
-        return updated;
-      });
+      removedUrl = newProductImages[index] || '';
+      const updated = newProductImages.filter((_, i) => i !== index);
+      setNewProductImages(updated);
+      setNewProductImage(updated.length > 0 ? updated[0] : '');
+      if (removedUrl && removedUrl.includes('res.cloudinary.com/')) {
+        adminFetch('/api/cms/upload', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: removedUrl }),
+        }).catch(() => {});
+      }
     }
     showToast('Image removed from gallery');
   };
@@ -2802,9 +2808,17 @@ export default function AdminPage() {
   };
 
   const handleRemoveLogo = async () => {
+    const previousLogo = siteLogo;
     setSiteLogo('');
     try {
       await updateSiteSettings({ logo: '' });
+      if (previousLogo && previousLogo.includes('res.cloudinary.com/')) {
+        await adminFetch('/api/cms/upload', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: previousLogo }),
+        }).catch(() => {});
+      }
       showToast('Custom logo removed. Default stylized Lapiez branding restored!');
     } catch (err: any) {
       showToast(`Error removing logo: ${err.message || 'Failed'}`);
