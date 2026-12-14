@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
   if (channelName === 'private-admin-channel') {
     authorized = hasManagerOrAdminSession(request).authorized;
   } else if (channelName === 'private-ops-channel') {
-    authorized = hasStaffOrAdminSession(request).authorized;
+    authorized = hasManagerOrAdminSession(request).authorized;
   } else if (channelName === 'private-riders-channel') {
     authorized = requireRiderSession(request).authorized || hasStaffOrAdminSession(request).authorized;
   } else if (channelName.startsWith('private-customer-order-')) {
