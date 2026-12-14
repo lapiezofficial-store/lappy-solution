@@ -56,6 +56,16 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    await writeAuditLog({
+      actorRole: auth.actor.role,
+      actorId: auth.actor.actorId,
+      actorName: auth.actor.actorName,
+      action: 'SUBMIT_LEAVE',
+      entityType: 'LEAVE',
+      entityId: leave.id,
+      details: { fromDate, toDate, reason },
+    }).catch(() => {});
+
     return NextResponse.json({ success: true, leave });
   } catch {
     return NextResponse.json({ error: 'Failed to submit leave request.' }, { status: 500 });

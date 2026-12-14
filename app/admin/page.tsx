@@ -13,7 +13,7 @@ import {
   BookOpen, Star, Crown, Laptop, Box, Award, AlertTriangle, MoreVertical,
   SlidersHorizontal, ArrowUpDown, Pencil, ChevronDown, ChevronRight, ChevronLeft, Download, Upload, Tag,
   Share2, Globe, ArrowLeft, LayoutDashboard, Menu, Wrench, Terminal, Database, Radio, HardDrive, FolderTree, CheckSquare, FileCode,
-  Banknote, Loader2, Bike, Smartphone, Monitor, Bell, Volume2, VolumeX, CheckCheck
+  Banknote, Loader2, Bike, Smartphone, Monitor, Bell, Volume2, VolumeX, CheckCheck, Activity
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { playOrderAlertSound, triggerDesktopNotification } from '../../lib/soundAlert';
@@ -44,6 +44,7 @@ import { StoresManager } from '../../components/admin/StoresManager';
 import BatchInvoiceModal from '../../components/admin/BatchInvoiceModal';
 import SectionErrorBoundary from '../../components/SectionErrorBoundary';
 import { ShopSupportOpsPanel } from '../../components/ShopSupportOpsPanel';
+import { ManagerActivityConsole } from '../../components/admin/ManagerActivityConsole';
 
 export default function AdminPage() {
   const {
@@ -158,6 +159,7 @@ export default function AdminPage() {
     | 'riders'
     | 'warranty'
     | 'support'
+    | 'manager_activity'
     | 'staff'
     | 'security'
     | 'delivery'
@@ -180,7 +182,7 @@ export default function AdminPage() {
       if (tabParam === 'payouts') {
         return 'riders';
       }
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'support', 'staff', 'security', 'delivery', 'fleetops', 'roles', 'finance', 'stores', 'visitors'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'support', 'manager_activity', 'staff', 'security', 'delivery', 'fleetops', 'roles', 'finance', 'stores', 'visitors'].includes(tabParam)) {
         return tabParam as AdminTab;
       }
     }
@@ -320,7 +322,7 @@ export default function AdminPage() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'support', 'security', 'stores'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'support', 'manager_activity', 'security', 'stores'].includes(tabParam)) {
         setActiveTab(tabParam as any);
       }
     }
@@ -4214,6 +4216,16 @@ export default function AdminPage() {
                     </div>
                   </button>
 
+                  <button
+                    onClick={() => { setActiveTab('manager_activity'); setIsMobileMenuOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'manager_activity' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <Activity className="w-4 h-4 text-indigo-600" />
+                      <span>Manager Activity</span>
+                    </div>
+                  </button>
+
                   {/* Staff Management Suite with Sub-Sections */}
                   <div className="space-y-1">
                     <button
@@ -4681,6 +4693,17 @@ export default function AdminPage() {
                 </div>
               </button>
 
+              <button
+                onClick={() => setActiveTab('manager_activity')}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'manager_activity' ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+                title="Manager 360 Activity & Owner Full Add/Edit/Delete"
+              >
+                <div className="flex items-center gap-2.5">
+                  <Activity className="w-4 h-4 flex-shrink-0 text-indigo-600" />
+                  {!isWpSidebarCollapsed && <span>Manager Activity</span>}
+                </div>
+              </button>
+
               {/* Staff Management Suite with Sub-Sections */}
               <div className="space-y-0.5">
                 <button
@@ -5143,6 +5166,7 @@ export default function AdminPage() {
                 {activeTab === 'finance' && 'Finance'}
                 {activeTab === 'warranty' && 'Warranty Desk'}
                 {activeTab === 'support' && 'Support & Manager Report'}
+                {activeTab === 'manager_activity' && 'Manager Activity'}
                 {activeTab === 'stores' && 'Store Branches'}
                 {activeTab === 'settings' && 'Store Settings'}
                 {activeTab === 'tools' && 'System Tools'}
@@ -5192,6 +5216,7 @@ export default function AdminPage() {
                   {activeTab === 'finance' && 'Finance & Cash Collections'}
                   {activeTab === 'warranty' && 'Warranty & RMA Claims Desk'}
                   {activeTab === 'support' && 'SUPPORT — Shop Inquiry, Service & Manager Report'}
+                  {activeTab === 'manager_activity' && 'Manager 360° Activity & Full Owner Control'}
                 </h1>
 
                 {/* Contextual Action Button */}
@@ -12080,6 +12105,17 @@ export default function AdminPage() {
     <div className="space-y-6">
       <SectionErrorBoundary title="Support & Manager Report">
         <ShopSupportOpsPanel forcedDefaultTab="report" />
+      </SectionErrorBoundary>
+    </div>
+  )
+}
+
+{/* Dedicated Manager Activity & Full Owner Control Tab */}
+{
+  activeTab === 'manager_activity' && (
+    <div className="space-y-6">
+      <SectionErrorBoundary title="Manager Activity">
+        <ManagerActivityConsole />
       </SectionErrorBoundary>
     </div>
   )
