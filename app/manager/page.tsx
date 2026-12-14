@@ -44,11 +44,13 @@ import {
   Share2,
   Volume2,
   VolumeX,
+  Headphones,
 } from 'lucide-react';
 import { useStore } from '@/context/StoreContext';
 import StaffAttendanceRegister from '@/components/admin/StaffAttendanceRegister';
 import RidersManager from '@/components/admin/RidersManager';
 import WarrantyManager from '@/components/admin/WarrantyManager';
+import { ShopSupportOpsPanel } from '@/components/ShopSupportOpsPanel';
 import OrderRiderAssignModal from '@/components/admin/OrderRiderAssignModal';
 import OrderChatModal from '@/components/OrderChatModal';
 import { VisitorInsightsPanel } from '@/components/admin/VisitorInsightsPanel';
@@ -67,6 +69,7 @@ type ManagerPageId =
   | 'deliveries'
   | 'returns'
   | 'warranty'
+  | 'support'
   | 'blogs'
   | 'leads'
   | 'visitors'
@@ -90,6 +93,7 @@ const NAV_ITEMS: Array<{
   { id: 'deliveries', label: 'Deliveries', icon: Truck },
   { id: 'returns', label: 'Returns', icon: RotateCcw },
   { id: 'warranty', label: 'Warranty', icon: ShieldCheck },
+  { id: 'support', label: 'Support & Service', icon: Headphones },
   { id: 'blogs', label: 'Blogs', icon: FileText },
   { id: 'leads', label: 'Leads', icon: MessageSquare },
   { id: 'visitors', label: 'Visitors', icon: Globe },
@@ -239,7 +243,7 @@ export default function ManagerDashboardPage() {
       const [ovRes, ordRes, ntfRes, ridRes] = await Promise.allSettled([
         opsFetch('/api/ops/overview', { cache: 'no-store' }),
         opsFetch('/api/cms/orders', { cache: 'no-store' }),
-        opsFetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
+        opsFetch('/api/notifications?recipient=MANAGER', { cache: 'no-store' }),
         opsFetch('/api/admin/riders?includeQueue=true', { cache: 'no-store' }),
       ]);
 
@@ -348,7 +352,7 @@ export default function ManagerDashboardPage() {
     try {
       const [ordRes, ntfRes] = await Promise.allSettled([
         opsFetch('/api/cms/orders', { cache: 'no-store' }),
-        opsFetch('/api/notifications?recipient=ADMIN', { cache: 'no-store' }),
+        opsFetch('/api/notifications?recipient=MANAGER', { cache: 'no-store' }),
       ]);
       if (ordRes.status === 'fulfilled' && ordRes.value.ok) {
         const d = await ordRes.value.json();
@@ -800,7 +804,7 @@ export default function ManagerDashboardPage() {
     try {
       const res = await opsFetch('/api/notifications', {
         method: 'PATCH',
-        body: JSON.stringify({ action: 'mark_all_read', recipient: 'ADMIN' }),
+        body: JSON.stringify({ action: 'mark_all_read', recipient: 'MANAGER' }),
       });
       if (res.ok) {
         setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -814,7 +818,7 @@ export default function ManagerDashboardPage() {
     try {
       const res = await opsFetch('/api/notifications', {
         method: 'PATCH',
-        body: JSON.stringify({ action: 'clear_all', recipient: 'ADMIN' }),
+        body: JSON.stringify({ action: 'clear_all', recipient: 'MANAGER' }),
       });
       if (res.ok) {
         setNotifications([]);
@@ -1115,6 +1119,16 @@ export default function ManagerDashboardPage() {
                             if (titleLower.includes('rider') || linkLower.includes('tab=riders')) setPage('riders');
                             else if (titleLower.includes('warranty') || linkLower.includes('tab=warranty')) setPage('warranty');
                             else if (
+                              linkLower.includes('tab=support') ||
+                              titleLower.includes('shop inquiry') ||
+                              titleLower.includes('shop service') ||
+                              titleLower.includes('bench service') ||
+                              titleLower.includes('home service') ||
+                              titleLower.includes('service payment') ||
+                              titleLower.includes('engineer assigned')
+                            ) {
+                              setPage('support');
+                            } else if (
                               titleLower.includes('lead') ||
                               titleLower.includes('inquiry') ||
                               titleLower.includes('support') ||
@@ -2103,6 +2117,13 @@ export default function ManagerDashboardPage() {
           {page === 'warranty' && (
             <div className="space-y-4">
               <WarrantyManager staffName={actorName} />
+            </div>
+          )}
+
+          {/* 6B-2. SHOP SUPPORT & SERVICE WORKFLOW */}
+          {page === 'support' && (
+            <div className="space-y-4">
+              <ShopSupportOpsPanel forcedDefaultTab="tickets" />
             </div>
           )}
 

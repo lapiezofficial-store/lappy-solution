@@ -612,7 +612,7 @@ export const Navbar: React.FC<NavbarProps> = () => {
 
               {/* Support Link */}
               <Link
-                href="/contact"
+                href="/support"
                 className="hover:text-[#2563EB] transition-colors"
               >
                 Support
@@ -1320,11 +1320,19 @@ export const Navbar: React.FC<NavbarProps> = () => {
             </Link>
 
             <Link
+              href="/support"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 text-sm font-bold text-gray-800 hover:text-[#1A56DB]"
+            >
+              Support
+            </Link>
+
+            <Link
               href="/contact"
               onClick={() => setMobileMenuOpen(false)}
               className="block py-2 text-sm font-bold text-gray-800 hover:text-[#1A56DB]"
             >
-              Support & Contact
+              Contact Us
             </Link>
 
             <Link

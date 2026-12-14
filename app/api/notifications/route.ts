@@ -9,6 +9,44 @@ import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+function isAdminOnlyNotificationRecord(rec: {
+  recipient?: string | null;
+  link?: string | null;
+  title?: string | null;
+  metadataJson?: string | null;
+}): boolean {
+  if (rec.recipient === 'ADMIN_ONLY') return true;
+  if (rec.link && rec.link.toLowerCase().includes('tab=security')) return true;
+  if (rec.metadataJson && rec.metadataJson.includes('"adminOnly":true')) return true;
+  const titleLower = String(rec.title || '').toLowerCase();
+  if (
+    titleLower.includes('new device') ||
+    titleLower.includes('device login') ||
+    titleLower.includes('device approval')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function buildOpsNotificationWhere(isAdminSession: boolean) {
+  if (isAdminSession) {
+    return { recipient: { in: ['ADMIN', 'ADMIN_ONLY', 'MANAGER'] } };
+  }
+  return {
+    recipient: { in: ['ADMIN', 'MANAGER'] },
+    NOT: {
+      OR: [
+        { link: { contains: 'tab=security' } },
+        { title: { contains: 'New Device', mode: 'insensitive' as const } },
+        { title: { contains: 'Device Login', mode: 'insensitive' as const } },
+        { title: { contains: 'Device Approval', mode: 'insensitive' as const } },
+        { metadataJson: { contains: '"adminOnly":true' } },
+      ],
+    },
+  };
+}
+
 function getOwnedCustomerRecipients(request: NextRequest): string[] {
   const cust = getVerifiedCustomerSession(request);
   if (!cust) return [];
@@ -36,21 +74,23 @@ export async function GET(request: NextRequest) {
     const customerIdParam = searchParams.get('customerId')?.trim();
 
     const opsSession = hasManagerOrAdminSession(request);
+    const isAdminSession = String(opsSession.role || '').toUpperCase() === 'ADMIN';
 
-    // Shared Admin & Manager operational notification inbox
+    // Shared Admin & Manager operational notification inbox (Device/Security alerts isolated to ADMIN only)
     if (recipientParam === 'ADMIN' || recipientParam === 'MANAGER' || recipientParam === 'OPS') {
       if (!opsSession.authorized) {
         return NextResponse.json({ error: 'Unauthorized: Admin or Manager access required' }, { status: 401 });
       }
 
+      const opsWhere = buildOpsNotificationWhere(isAdminSession);
       const notifications = await prisma.notification.findMany({
-        where: { recipient: { in: ['ADMIN', 'MANAGER'] } },
+        where: opsWhere,
         orderBy: { createdAt: 'desc' },
         take: 60,
       });
 
       const unreadCount = await prisma.notification.count({
-        where: { recipient: { in: ['ADMIN', 'MANAGER'] }, read: false },
+        where: { ...opsWhere, read: false },
       });
 
       return NextResponse.json({ notifications, unreadCount });
@@ -139,6 +179,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const { id, markAllRead, recipient, action } = body;
     const opsSession = hasManagerOrAdminSession(request);
+    const isAdminSession = String(opsSession.role || '').toUpperCase() === 'ADMIN';
     const isOpsRecipient = !recipient || recipient === 'ADMIN' || recipient === 'MANAGER' || recipient === 'OPS';
 
     if (action === 'clear_all') {
@@ -146,7 +187,7 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
       }
       await prisma.notification.deleteMany({
-        where: isOpsRecipient ? { recipient: { in: ['ADMIN', 'MANAGER'] } } : { recipient },
+        where: isOpsRecipient ? buildOpsNotificationWhere(isAdminSession) : { recipient },
       });
       if (opsSession.authorized) {
         await Promise.allSettled([
@@ -167,14 +208,17 @@ export async function PATCH(request: NextRequest) {
     if (id) {
       const existing = await prisma.notification.findUnique({
         where: { id },
-        select: { recipient: true, orderId: true },
+        select: { recipient: true, orderId: true, link: true, title: true, metadataJson: true },
       });
       if (!existing) {
         return NextResponse.json({ error: 'Notification not found' }, { status: 404 });
       }
-      if (existing.recipient === 'ADMIN' || existing.recipient === 'MANAGER') {
+      if (existing.recipient === 'ADMIN' || existing.recipient === 'ADMIN_ONLY' || existing.recipient === 'MANAGER') {
         if (!opsSession.authorized) {
           return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (isAdminOnlyNotificationRecord(existing) && !isAdminSession) {
+          return NextResponse.json({ error: 'Forbidden: Owner Admin only notification' }, { status: 403 });
         }
       } else if (!opsSession.authorized) {
         const custSession = getVerifiedCustomerSession(request);
@@ -194,7 +238,7 @@ export async function PATCH(request: NextRequest) {
         where: { id },
         data: { read: true },
       });
-      if (existing.recipient === 'ADMIN' || existing.recipient === 'MANAGER') {
+      if (existing.recipient === 'ADMIN' || existing.recipient === 'ADMIN_ONLY' || existing.recipient === 'MANAGER') {
         await broadcastOrderLifecycleEvent('notifications-updated', { action: 'read', id }).catch(() => {});
       }
       return NextResponse.json({ success: true, notification: updated });
@@ -206,7 +250,7 @@ export async function PATCH(request: NextRequest) {
           return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
         await prisma.notification.updateMany({
-          where: { recipient: { in: ['ADMIN', 'MANAGER'] }, read: false },
+          where: { ...buildOpsNotificationWhere(isAdminSession), read: false },
           data: { read: true },
         });
         await broadcastOrderLifecycleEvent('notifications-updated', { action: 'mark_all_read' }).catch(() => {});
@@ -263,20 +307,27 @@ export async function DELETE(request: NextRequest) {
   if (!opsSession.authorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  const isAdminSession = String(opsSession.role || '').toUpperCase() === 'ADMIN';
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const recipient = searchParams.get('recipient');
 
     if (id) {
-      const existing = await prisma.notification.findUnique({ where: { id }, select: { recipient: true } });
+      const existing = await prisma.notification.findUnique({
+        where: { id },
+        select: { recipient: true, link: true, title: true, metadataJson: true },
+      });
       if (!existing) {
         return NextResponse.json({ error: 'Notification not found' }, { status: 404 });
+      }
+      if (isAdminOnlyNotificationRecord(existing) && !isAdminSession) {
+        return NextResponse.json({ error: 'Forbidden: Owner Admin only notification' }, { status: 403 });
       }
       await prisma.notification.delete({
         where: { id },
       });
-      if (existing.recipient === 'ADMIN' || existing.recipient === 'MANAGER') {
+      if (existing.recipient === 'ADMIN' || existing.recipient === 'ADMIN_ONLY' || existing.recipient === 'MANAGER') {
         await broadcastOrderLifecycleEvent('notifications-updated', { action: 'deleted', id }).catch(() => {});
       }
       return NextResponse.json({ success: true, message: 'Notification deleted' });
@@ -285,7 +336,7 @@ export async function DELETE(request: NextRequest) {
     if (recipient) {
       const isOpsRecipient = recipient === 'ADMIN' || recipient === 'MANAGER' || recipient === 'OPS';
       await prisma.notification.deleteMany({
-        where: isOpsRecipient ? { recipient: { in: ['ADMIN', 'MANAGER'] } } : { recipient },
+        where: isOpsRecipient ? buildOpsNotificationWhere(isAdminSession) : { recipient },
       });
       if (isOpsRecipient) {
         await Promise.allSettled([

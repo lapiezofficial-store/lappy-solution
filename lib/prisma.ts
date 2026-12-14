@@ -58,8 +58,16 @@ export function sanitizeDbErrorMessage(
 const rawDbUrl = process.env.DATABASE_URL || process.env.DIRECT_URL;
 const dbUrl = buildPooledDatasourceUrl(rawDbUrl);
 
+const existingClient = globalForPrisma.prisma;
+const hasLatestModels = Boolean(
+  existingClient &&
+    'shopServiceTicket' in existingClient &&
+    'shopInquiry' in existingClient &&
+    'shopServicePayment' in existingClient
+);
+
 export const prisma =
-  globalForPrisma.prisma ??
+  (hasLatestModels ? existingClient : undefined) ??
   new PrismaClient({
     datasourceUrl: dbUrl,
     log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : ['error'],

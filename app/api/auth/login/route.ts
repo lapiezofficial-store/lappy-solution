@@ -211,11 +211,16 @@ export async function POST(request: NextRequest) {
     await prisma.notification
       .create({
         data: {
-          recipient: 'ADMIN',
+          recipient: 'ADMIN_ONLY',
           type: 'SYSTEM',
           title: 'New Device Login Approval Requested',
           message: `Device Code ${deviceCode} (${deviceInfo}) at IP ${clientIp} requires Owner approval.`,
           link: '/admin?tab=security',
+          metadataJson: JSON.stringify({
+            adminOnly: true,
+            category: 'DEVICE_SECURITY',
+            deviceCode,
+          }),
         },
       })
       .catch(() => null);

@@ -43,6 +43,7 @@ import { StoreListingSelector } from '../../components/admin/StoreListingSelecto
 import { StoresManager } from '../../components/admin/StoresManager';
 import BatchInvoiceModal from '../../components/admin/BatchInvoiceModal';
 import SectionErrorBoundary from '../../components/SectionErrorBoundary';
+import { ShopSupportOpsPanel } from '../../components/ShopSupportOpsPanel';
 
 export default function AdminPage() {
   const {
@@ -156,6 +157,7 @@ export default function AdminPage() {
     | 'leads'
     | 'riders'
     | 'warranty'
+    | 'support'
     | 'staff'
     | 'security'
     | 'delivery'
@@ -178,7 +180,7 @@ export default function AdminPage() {
       if (tabParam === 'payouts') {
         return 'riders';
       }
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'staff', 'security', 'delivery', 'fleetops', 'roles', 'finance', 'stores', 'visitors'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'support', 'staff', 'security', 'delivery', 'fleetops', 'roles', 'finance', 'stores', 'visitors'].includes(tabParam)) {
         return tabParam as AdminTab;
       }
     }
@@ -318,7 +320,7 @@ export default function AdminPage() {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get('tab');
-      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'stores'].includes(tabParam)) {
+      if (tabParam && ['dashboard', 'orders', 'inventory', 'trash', 'categories', 'brands', 'scraper', 'billing', 'mybillbook', 'bank', 'coupons', 'banners', 'homepage', 'pages', 'blogs', 'media', 'theme', 'header_footer', 'tools', 'settings', 'leads', 'riders', 'warranty', 'support', 'security', 'stores'].includes(tabParam)) {
         setActiveTab(tabParam as any);
       }
     }
@@ -3823,6 +3825,14 @@ export default function AdminPage() {
                       const isSecurityNotif = linkStr.includes('tab=security') || titleStr.includes('device') || titleStr.includes('security');
                       const isRiderNotif = linkStr.includes('tab=riders') || titleStr.includes('rider');
                       const isWarrantyNotif = linkStr.includes('tab=warranty') || titleStr.includes('warranty');
+                      const isSupportNotif =
+                        linkStr.includes('tab=support') ||
+                        titleStr.includes('shop inquiry') ||
+                        titleStr.includes('shop service') ||
+                        titleStr.includes('bench service') ||
+                        titleStr.includes('home service') ||
+                        titleStr.includes('service payment') ||
+                        titleStr.includes('engineer assigned');
                       const isLeadNotif = linkStr.includes('tab=leads') || titleStr.includes('lead') || titleStr.includes('inquiry') || titleStr.includes('support');
                       const isStaffNotif = linkStr.includes('tab=staff') || titleStr.includes('staff');
 
@@ -3837,6 +3847,8 @@ export default function AdminPage() {
                           }
                         } else if (isWarrantyNotif) {
                           setActiveTab('warranty');
+                        } else if (isSupportNotif) {
+                          setActiveTab('support');
                         } else if (isLeadNotif) {
                           setActiveTab('leads');
                         } else if (isStaffNotif) {
@@ -4189,6 +4201,16 @@ export default function AdminPage() {
                     <div className="flex items-center gap-3">
                       <ShieldCheck className="w-4 h-4 text-slate-500" />
                       <span>Warranty & Claims Desk</span>
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => { setActiveTab('support'); setIsMobileMenuOpen(false); }}
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg font-semibold transition-all ${activeTab === 'support' ? 'bg-blue-50 text-[#1A56DB] font-bold' : 'hover:bg-slate-50 text-slate-600 hover:text-slate-900'}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <FileText className="w-4 h-4 text-blue-600" />
+                      <span>Support &amp; Manager Report</span>
                     </div>
                   </button>
 
@@ -4645,6 +4667,17 @@ export default function AdminPage() {
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 flex-shrink-0 text-slate-500" />
                   {!isWpSidebarCollapsed && <span>Warranty & RMA</span>}
+                </div>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('support')}
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${activeTab === 'support' ? 'bg-blue-50 text-[#1A56DB] font-bold border-l-4 border-[#1A56DB]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+                title="Shop Support Workflow & Manager Report"
+              >
+                <div className="flex items-center gap-2.5">
+                  <FileText className="w-4 h-4 flex-shrink-0 text-blue-600" />
+                  {!isWpSidebarCollapsed && <span>Support Report</span>}
                 </div>
               </button>
 
@@ -5109,6 +5142,7 @@ export default function AdminPage() {
                 {activeTab === 'roles' && 'Roles & Permissions'}
                 {activeTab === 'finance' && 'Finance'}
                 {activeTab === 'warranty' && 'Warranty Desk'}
+                {activeTab === 'support' && 'Support & Manager Report'}
                 {activeTab === 'stores' && 'Store Branches'}
                 {activeTab === 'settings' && 'Store Settings'}
                 {activeTab === 'tools' && 'System Tools'}
@@ -5157,6 +5191,7 @@ export default function AdminPage() {
                   {activeTab === 'roles' && 'Roles & Permissions'}
                   {activeTab === 'finance' && 'Finance & Cash Collections'}
                   {activeTab === 'warranty' && 'Warranty & RMA Claims Desk'}
+                  {activeTab === 'support' && 'SUPPORT — Shop Inquiry, Service & Manager Report'}
                 </h1>
 
                 {/* Contextual Action Button */}
@@ -12034,6 +12069,17 @@ export default function AdminPage() {
     <div className="space-y-6">
       <SectionErrorBoundary title="Warranty & RMA Desk">
         <WarrantyManager />
+      </SectionErrorBoundary>
+    </div>
+  )
+}
+
+{/* Shop Support & Manager Report Tab */}
+{
+  activeTab === 'support' && (
+    <div className="space-y-6">
+      <SectionErrorBoundary title="Support & Manager Report">
+        <ShopSupportOpsPanel forcedDefaultTab="report" />
       </SectionErrorBoundary>
     </div>
   )

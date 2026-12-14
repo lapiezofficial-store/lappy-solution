@@ -804,3 +804,103 @@ model AuditLog {
   @@index([createdAt])
 }
 
+// ============================================================================
+// LAPIEZ SHOP SUPPORT WORKFLOW — INQUIRY, BENCH/HOME SERVICE & MANAGER REPORT
+// ============================================================================
+
+model ShopInquiry {
+  id            String   @id @default(cuid())
+  inquiryCode   String   @unique
+  name          String
+  phone         String
+  inquiryType   String   @default("Product") // Shop | Product | Stock | Repair | Other
+  itemName      String?
+  question      String
+  status        String   @default("New") // New | Responded | Resolved
+  response      String   @default("")
+  handledById   String?
+  handledByName String?
+  handledByRole String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([phone])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ShopServiceTicket {
+  id                 String    @id @default(cuid())
+  ticketCode         String    @unique // BS-XXXXX or HS-XXXXX
+  serviceType        String    @default("Bench") // Bench | Home
+  customerName       String
+  customerPhone      String
+  customerAddress    String
+  serialNumber       String
+  itemName           String
+  product            String
+  reportedProblem    String
+  status             String    @default("Quote Raised") // Quote Raised | Advance Paid | Assigned | In Progress | Waiting for Parts | Completed | Delivered | Cancelled
+  advanceRequired    Float     @default(0) // 590 for Home, 0 for Bench
+  paidAmount         Float     @default(0)
+  quotedAmount       Float?
+  finalAmount        Float?
+  actualProblem      String?   // Manager/Engineer fills real root problem
+  partsUsed          String?   // Kya liya / parts replaced
+  partsCost          Float     @default(0)
+  workSummary        String?
+  assignedToId       String?
+  assignedToName     String?
+  expectedCompletion String?   // Kab hoga (date/time text)
+  completedByName    String?   // Kon banaya
+  completedAt        DateTime? // Kab bana
+  deliveredAt        DateTime?
+  managerId          String?
+  managerName        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([customerPhone])
+  @@index([serialNumber])
+  @@index([serviceType])
+  @@index([status])
+  @@index([assignedToId])
+  @@index([createdAt])
+}
+
+model ShopServicePayment {
+  id              String   @id @default(cuid())
+  receiptCode     String   @unique
+  ticketId        String
+  ticketCode      String
+  amount          Float
+  mode            String   @default("Cash") // Cash | UPI | Card | Bank
+  utrRef          String?
+  notes           String?
+  collectedById   String?
+  collectedByName String
+  collectedByRole String
+  createdAt       DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([utrRef])
+  @@index([createdAt])
+}
+
+model ShopManagerActivityLog {
+  id          String   @id @default(cuid())
+  ticketId    String?
+  ticketCode  String?
+  actorRole   String
+  actorId     String?
+  actorName   String
+  action      String
+  summary     String
+  detailsJson String?
+  createdAt   DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([actorRole])
+  @@index([createdAt])
+}
+

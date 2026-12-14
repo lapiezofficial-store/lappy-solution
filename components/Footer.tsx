@@ -110,7 +110,7 @@ export const Footer: React.FC = () => {
               <span>•</span>
               <button type="button" onClick={() => setActivePolicy('gst')} className="hover:text-blue-600 cursor-pointer">Billing Info</button>
               <span>•</span>
-              <Link href="/contact" className="hover:text-blue-600 font-semibold text-blue-700">Support</Link>
+              <Link href="/support" className="hover:text-blue-600 font-semibold text-blue-700">Support</Link>
               <span>•</span>
               <Link href="/warranty" className="hover:text-emerald-600 font-bold text-emerald-700">Warranty Claim</Link>
               <span>•</span>
@@ -348,6 +348,7 @@ export const Footer: React.FC = () => {
                 Support
               </h4>
               <ul className="space-y-2.5 text-[13px] text-slate-600">
+                <li><Link href="/support" className="hover:text-[#1A56DB] hover:translate-x-0.5 transition-all block font-semibold">Support &amp; Service</Link></li>
                 <li><Link href="/account" className="hover:text-[#1A56DB] hover:translate-x-0.5 transition-all block">My Account &amp; Orders</Link></li>
                 <li><Link href="/cart" className="hover:text-[#1A56DB] hover:translate-x-0.5 transition-all block">Shopping Cart</Link></li>
                 <li><Link href="/warranty" className="hover:text-[#1A56DB] hover:translate-x-0.5 transition-all block">Warranty Claim</Link></li>
