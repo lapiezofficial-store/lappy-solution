@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireRoleAccess, writeAuditLog } from '@/lib/rbac';
+import { notifyOpsAlert } from '@/lib/notificationService';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
@@ -32,22 +33,29 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const title = String(body.title || '').trim();
     const amount = Number(body.amount || 0);
-    if (!title || isNaN(amount) || amount <= 0) {
-      return NextResponse.json({ error: 'Valid expense title and amount required.' }, { status: 400 });
+    const reason = String(body.reason || body.notes || '').trim();
+    if (!title || isNaN(amount) || amount <= 0 || !reason) {
+      return NextResponse.json(
+        { error: 'Expense title, valid positive amount, and reason are required.' },
+        { status: 400 }
+      );
     }
+
+    const category = String(body.category || 'Operations').trim();
+    const paymentMode = ['CASH', 'UPI', 'BANK'].includes(String(body.paymentMode || '').toUpperCase())
+      ? String(body.paymentMode).toUpperCase()
+      : 'CASH';
 
     const record = await prisma.expenseRecord.create({
       data: {
         title,
-        category: String(body.category || 'Operations').trim(),
+        category,
         amount,
-        paymentMode: ['CASH', 'UPI', 'BANK'].includes(String(body.paymentMode || '').toUpperCase())
-          ? String(body.paymentMode).toUpperCase()
-          : 'CASH',
+        paymentMode,
         expenseDate: body.expenseDate
           ? String(body.expenseDate).trim()
           : new Date().toISOString().slice(0, 10),
-        notes: body.notes ? String(body.notes).trim() : null,
+        notes: reason,
         recordedById: auth.actor.actorId,
         recordedByName: auth.actor.actorName,
       },
@@ -60,8 +68,22 @@ export async function POST(req: NextRequest) {
       action: 'ADD_EXPENSE',
       entityType: 'EXPENSE',
       entityId: record.id,
-      details: { title: record.title, amount: record.amount },
+      details: {
+        title: record.title,
+        category: record.category,
+        amount: record.amount,
+        paymentMode: record.paymentMode,
+        reason,
+      },
     });
+
+    await notifyOpsAlert({
+      type: 'SYSTEM',
+      title: `Expense Recorded: ₹${record.amount}`,
+      message: `${auth.actor.actorName} (${auth.actor.role}) — ${record.title} [${record.category} / ${record.paymentMode}] | Reason: ${reason}`,
+      link: '/admin?tab=finance',
+      metadata: { category: 'EXPENSE', expenseId: record.id, amount: record.amount, reason },
+    }).catch(() => {});
 
     return NextResponse.json({ success: true, expense: record });
   } catch (err: unknown) {

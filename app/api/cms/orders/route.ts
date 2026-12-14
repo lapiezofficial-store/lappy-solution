@@ -1,6 +1,7 @@
 import { after, NextResponse } from 'next/server';
 import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { hasManagerOrAdminSession, hasStaffOrAdminSession } from '@/lib/staffAuth';
+import { resolveAuthenticatedActor, writeAuditLog } from '@/lib/rbac';
 import {
   authorizeOrderOwner,
   getVerifiedCustomerSession,
@@ -796,6 +797,7 @@ export async function PUT(request: Request) {
     return csrfForbiddenResponse();
   }
   if (!hasManagerOrAdminSession(request).authorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const actor = await resolveAuthenticatedActor(request);
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
@@ -958,6 +960,23 @@ export async function PUT(request: Request) {
       await Promise.allSettled([
         ...(orderStatuses.has(orderStatus) ? [notifyCustomerOnOrderUpdate(updatedOrder, 'STATUS')] : []),
         ...(paymentStatuses.has(paymentStatus) ? [notifyCustomerOnOrderUpdate(updatedOrder, 'PAYMENT')] : []),
+        ...(actor
+          ? [
+              writeAuditLog({
+                actorRole: actor.role,
+                actorId: actor.actorId,
+                actorName: actor.actorName,
+                action: 'UPDATE_ORDER',
+                entityType: 'ORDER',
+                entityId: updatedOrder.orderId,
+                details: {
+                  orderStatus: updatedOrder.orderStatus,
+                  paymentStatus: updatedOrder.paymentStatus,
+                  itemsUpdated: hasItemsUpdate,
+                },
+              }),
+            ]
+          : []),
         broadcastOrderLifecycleEvent('order-updated', {
           orderId: updatedOrder.orderId,
           orderStatus: updatedOrder.orderStatus,

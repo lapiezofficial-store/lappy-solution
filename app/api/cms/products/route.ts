@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { hasAdminSession } from '@/lib/adminAuth';
-import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { requireRoleAccess } from '@/lib/rbac';
 import { invalidateInitCache } from '@/app/api/cms/init/route';
 import { cleanupUnreferencedCloudinaryUrls, extractCloudinaryPublicId, extractCloudinaryUrls } from '@/lib/cloudinary';
@@ -182,7 +181,7 @@ export function formatProductPayload(p: any, rich?: any) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER'], 'add_products');
+  const auth = await requireRoleAccess(request, ['ADMIN'], 'add_products');
   if (!auth.ok) return auth.response;
   try {
     const body = await request.json();
@@ -358,7 +357,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const auth = await requireRoleAccess(request, ['ADMIN', 'MANAGER']);
+  const auth = await requireRoleAccess(request, ['ADMIN']);
   if (!auth.ok) return auth.response;
   try {
     const body = await request.json();

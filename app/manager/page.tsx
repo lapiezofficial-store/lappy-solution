@@ -104,14 +104,13 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function ManagerDashboardPage() {
-  const { products, syncWithDatabase, showToast } = useStore();
+  const { products, showToast } = useStore();
 
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [actorName, setActorName] = useState('Manager');
   const [actorCode, setActorCode] = useState('MANAGER');
   const [actorRole, setActorRole] = useState('MANAGER');
-  const [permissions, setPermissions] = useState<Record<string, boolean>>({});
 
   // Login form
   const [identifier, setIdentifier] = useState('');
@@ -178,7 +177,6 @@ export default function ManagerDashboardPage() {
   const [inventorySearch, setInventorySearch] = useState('');
   const [inventoryCategoryFilter, setInventoryCategoryFilter] = useState('ALL');
   const [inventoryStatusFilter, setInventoryStatusFilter] = useState<'ALL' | 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK'>('ALL');
-  const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({});
   const [selectedDeliveryOrderId, setSelectedDeliveryOrderId] = useState<string | null>(null);
   const [allowSpecialVehicle, setAllowSpecialVehicle] = useState(false);
 
@@ -192,20 +190,7 @@ export default function ManagerDashboardPage() {
   const [expCategory, setExpCategory] = useState('Operations');
   const [expAmount, setExpAmount] = useState('');
   const [expMode, setExpMode] = useState('CASH');
-
-  const [showAddProduct, setShowAddProduct] = useState(false);
-  const [newProd, setNewProd] = useState({
-    name: '',
-    brand: '',
-    category: 'Accessories',
-    price: '',
-    mrp: '',
-    stockQuantity: '10',
-    weightKg: '0.5',
-    lengthCm: '20',
-    widthCm: '15',
-    heightCm: '10',
-  });
+  const [expReason, setExpReason] = useState('');
 
   const selectedDeliveryOrderRef = useRef<string | null>(selectedDeliveryOrderId);
   useEffect(() => {
@@ -224,7 +209,6 @@ export default function ManagerDashboardPage() {
           setActorName(d.actorName || 'Manager');
           setActorCode(d.actorCode || 'MANAGER');
           setActorRole(d.role);
-          setPermissions(d.permissions || {});
           return;
         }
       }
@@ -651,74 +635,6 @@ export default function ManagerDashboardPage() {
     }
   };
 
-  const handleUpdateStock = async (product: any) => {
-    const qty = Number(stockDrafts[product.id] ?? product.stockQuantity ?? 0);
-    if (isNaN(qty) || qty < 0) return;
-    const res = await opsFetch('/api/cms/products', {
-      method: 'PUT',
-      body: JSON.stringify({ id: product.id, stockQuantity: qty, inStock: qty > 0 }),
-    });
-    if (res.ok) {
-      showToast(`Stock updated for ${product.name}.`);
-      await syncWithDatabase();
-    } else {
-      const d = await res.json().catch(() => ({}));
-      showToast(d.error || 'Failed to update stock.');
-    }
-  };
-
-  const handleToggleProductAvail = async (product: any) => {
-    const nextInStock = !product.inStock;
-    const res = await opsFetch('/api/cms/products', {
-      method: 'PUT',
-      body: JSON.stringify({ id: product.id, inStock: nextInStock, stockQuantity: nextInStock ? Math.max(1, Number(product.stockQuantity) || 10) : 0 }),
-    });
-    if (res.ok) {
-      showToast(`${product.name} updated.`);
-      await syncWithDatabase();
-    }
-  };
-
-  const handleCreateProduct = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await opsFetch('/api/cms/products', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...newProd,
-        price: Number(newProd.price) || 0,
-        mrp: Number(newProd.mrp) || Number(newProd.price) || 0,
-        stockQuantity: Number(newProd.stockQuantity) || 10,
-        weightKg: Number(newProd.weightKg) || 0.5,
-        lengthCm: Number(newProd.lengthCm) || 20,
-        widthCm: Number(newProd.widthCm) || 15,
-        heightCm: Number(newProd.heightCm) || 10,
-        specs: newProd.brand,
-        description: newProd.name,
-        image: BRAND_ASSETS.LOGO_ICON_URL,
-      }),
-    });
-    const d = await res.json().catch(() => ({}));
-    if (res.ok && d.success) {
-      setShowAddProduct(false);
-      setNewProd({
-        name: '',
-        brand: '',
-        category: 'Accessories',
-        price: '',
-        mrp: '',
-        stockQuantity: '10',
-        weightKg: '0.5',
-        lengthCm: '20',
-        widthCm: '15',
-        heightCm: '10',
-      });
-      showToast('Product added.');
-      await syncWithDatabase();
-    } else {
-      showToast(d.error || 'Failed to add product.');
-    }
-  };
-
   const handleReturnAction = async (id: string, action: 'approve' | 'reject' | 'exchange') => {
     const res = await opsFetch('/api/ops/returns', {
       method: 'PATCH',
@@ -760,7 +676,10 @@ export default function ManagerDashboardPage() {
 
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!expTitle.trim() || !expAmount) return;
+    if (!expTitle.trim() || !expAmount || !expReason.trim()) {
+      showToast('Expense title, amount, and reason are required.');
+      return;
+    }
     const res = await opsFetch('/api/ops/expenses', {
       method: 'POST',
       body: JSON.stringify({
@@ -768,13 +687,19 @@ export default function ManagerDashboardPage() {
         category: expCategory,
         amount: Number(expAmount),
         paymentMode: expMode,
+        reason: expReason.trim(),
+        notes: expReason.trim(),
       }),
     });
     if (res.ok) {
       setExpTitle('');
       setExpAmount('');
-      showToast('Expense recorded.');
+      setExpReason('');
+      showToast('Expense & reason recorded.');
       loadData();
+    } else {
+      const d = await res.json().catch(() => ({}));
+      showToast(d.error || 'Failed to record expense.');
     }
   };
 
@@ -1760,7 +1685,10 @@ export default function ManagerDashboardPage() {
           {page === 'products' && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <h1 className="text-xl font-bold text-slate-900">Products</h1>
+                <div>
+                  <h1 className="text-xl font-bold text-slate-900">Products (Read-Only)</h1>
+                  <p className="text-xs text-slate-500">Product catalog view only. Adding or editing products is restricted to Admin.</p>
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
@@ -1769,88 +1697,8 @@ export default function ManagerDashboardPage() {
                     placeholder="Search products..."
                     className="h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs"
                   />
-                  {permissions.add_products !== false && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAddProduct((v) => !v)}
-                      className="h-9 px-3.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Product</span>
-                    </button>
-                  )}
                 </div>
               </div>
-
-              {showAddProduct && (
-                <form
-                  onSubmit={handleCreateProduct}
-                  className="bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"
-                >
-                  <input
-                    type="text"
-                    required
-                    placeholder="Product Name"
-                    value={newProd.name}
-                    onChange={(e) => setNewProd({ ...newProd, name: e.target.value })}
-                    className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Brand"
-                    value={newProd.brand}
-                    onChange={(e) => setNewProd({ ...newProd, brand: e.target.value })}
-                    className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Category"
-                    value={newProd.category}
-                    onChange={(e) => setNewProd({ ...newProd, category: e.target.value })}
-                    className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
-                  />
-                  <input
-                    type="number"
-                    required
-                    placeholder="Price (₹)"
-                    value={newProd.price}
-                    onChange={(e) => setNewProd({ ...newProd, price: e.target.value })}
-                    className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
-                  />
-                  <input
-                    type="number"
-                    placeholder="Stock Qty"
-                    value={newProd.stockQuantity}
-                    onChange={(e) => setNewProd({ ...newProd, stockQuantity: e.target.value })}
-                    className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
-                  />
-                  <input
-                    type="number"
-                    step="0.1"
-                    placeholder="Weight (kg)"
-                    value={newProd.weightKg}
-                    onChange={(e) => setNewProd({ ...newProd, weightKg: e.target.value })}
-                    className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
-                  />
-                  <div className="sm:col-span-3 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowAddProduct(false)}
-                      className="h-9 px-4 rounded-lg bg-slate-100 text-slate-700 font-medium cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="h-9 px-4 rounded-lg bg-[#2563EB] text-white font-semibold cursor-pointer"
-                    >
-                      Save Product
-                    </button>
-                  </div>
-                </form>
-              )}
 
               <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
                 {products
@@ -1875,28 +1723,26 @@ export default function ManagerDashboardPage() {
                           </span>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleProductAvail(p)}
-                        className={`h-8 px-3 rounded-lg font-medium cursor-pointer shrink-0 ${
+                      <span
+                        className={`h-7 px-3 rounded-lg font-medium inline-flex items-center shrink-0 ${
                           p.inStock ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
                         }`}
                       >
                         {p.inStock ? 'In Stock' : 'Out of Stock'}
-                      </button>
+                      </span>
                     </div>
                   ))}
               </div>
             </div>
           )}
 
-          {/* 4. INVENTORY */}
+          {/* 4. INVENTORY (READ-ONLY) */}
           {page === 'inventory' && (
             <div className="space-y-4">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
                   <h1 className="text-xl font-bold text-slate-900">Inventory ({products.length})</h1>
-                  <p className="text-xs text-slate-500">Search, filter by category/status, and edit live stock across all products.</p>
+                  <p className="text-xs text-slate-500">Search and filter live stock levels (read-only; inventory editing is restricted to Admin).</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <input
@@ -1981,21 +1827,9 @@ export default function ManagerDashboardPage() {
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <label className="text-[11px] text-slate-500 font-medium">Stock:</label>
-                          <input
-                            type="number"
-                            min="0"
-                            value={stockDrafts[p.id] ?? String(qty)}
-                            onChange={(e) => setStockDrafts((d) => ({ ...d, [p.id]: e.target.value }))}
-                            className="w-20 h-8 px-2 rounded-lg bg-slate-50 border border-slate-200 font-semibold text-center"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateStock(p)}
-                            className="h-8 px-3 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold cursor-pointer"
-                          >
-                            Save
-                          </button>
+                          <span className="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 font-bold text-slate-800">
+                            Qty: {qty}
+                          </span>
                         </div>
                       </div>
                     );
@@ -2679,14 +2513,14 @@ export default function ManagerDashboardPage() {
               <h1 className="text-xl font-bold text-slate-900">Expenses</h1>
               <form
                 onSubmit={handleAddExpense}
-                className="bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs"
+                className="bg-white border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-6 gap-2.5 text-xs"
               >
                 <input
                   type="text"
                   required
                   value={expTitle}
                   onChange={(e) => setExpTitle(e.target.value)}
-                  placeholder="Expense title"
+                  placeholder="Expense title *"
                   className="sm:col-span-2 h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
                 />
                 <select
@@ -2700,13 +2534,22 @@ export default function ManagerDashboardPage() {
                   <option value="Utilities">Utilities</option>
                   <option value="Operations">Operations</option>
                 </select>
+                <select
+                  value={expMode}
+                  onChange={(e) => setExpMode(e.target.value)}
+                  className="h-9 px-2.5 rounded-lg bg-slate-50 border border-slate-200"
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="BANK">Bank</option>
+                </select>
                 <input
                   type="number"
                   required
                   min="1"
                   value={expAmount}
                   onChange={(e) => setExpAmount(e.target.value)}
-                  placeholder="Amount (₹)"
+                  placeholder="Amount (₹) *"
                   className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
                 />
                 <button
@@ -2715,6 +2558,14 @@ export default function ManagerDashboardPage() {
                 >
                   Add Expense
                 </button>
+                <input
+                  type="text"
+                  required
+                  value={expReason}
+                  onChange={(e) => setExpReason(e.target.value)}
+                  placeholder="Exact Reason / Details (kis liye kharch kiya — sent to Admin) *"
+                  className="sm:col-span-6 h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                />
               </form>
 
               <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
@@ -2722,14 +2573,17 @@ export default function ManagerDashboardPage() {
                   <p className="p-8 text-center text-xs text-slate-400">No expenses recorded</p>
                 ) : (
                   expenses.map((ex) => (
-                    <div key={ex.id} className="p-3.5 flex items-center justify-between text-xs">
-                      <div>
+                    <div key={ex.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
+                      <div className="space-y-0.5">
                         <strong className="text-slate-900 block">{ex.title}</strong>
-                        <span className="text-slate-500">
-                          {ex.category} • {ex.expenseDate} • {ex.paymentMode}
+                        {ex.notes ? (
+                          <p className="text-slate-700 font-medium">Reason: {ex.notes}</p>
+                        ) : null}
+                        <span className="text-slate-500 block">
+                          {ex.category} • {ex.expenseDate} • {ex.paymentMode} • By {ex.recordedByName || 'Ops'}
                         </span>
                       </div>
-                      <strong className="text-slate-900">₹{Number(ex.amount || 0).toLocaleString('en-IN')}</strong>
+                      <strong className="text-slate-900 shrink-0">₹{Number(ex.amount || 0).toLocaleString('en-IN')}</strong>
                     </div>
                   ))
                 )}

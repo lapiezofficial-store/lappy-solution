@@ -15,7 +15,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { opsFetch } from '@/lib/adminApi';
+import { adminFetch, opsFetch } from '@/lib/adminApi';
 
 export interface ShopInquiryRow {
   id: string;
@@ -124,6 +124,28 @@ export interface ShopSupportPayload {
     totalPartsCost: number;
     netServiceRevenue: number;
   };
+}
+
+interface OpsAuditRow {
+  id: string;
+  actorRole: string;
+  actorName: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  createdAt: string;
+  details?: Record<string, unknown> | null;
+}
+
+interface OpsExpenseRow {
+  id: string;
+  title: string;
+  category: string;
+  amount: number;
+  paymentMode: string;
+  expenseDate: string;
+  notes?: string | null;
+  recordedByName?: string | null;
 }
 
 type SubTab = 'tickets' | 'inquiries' | 'payments' | 'report';
@@ -240,6 +262,9 @@ export function ShopSupportOpsPanel({
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'Bench' | 'Home'>('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [activityFilter, setActivityFilter] = useState<string>('ALL');
+  const [opsAuditLogs, setOpsAuditLogs] = useState<OpsAuditRow[]>([]);
+  const [opsExpenses, setOpsExpenses] = useState<OpsExpenseRow[]>([]);
 
   // Modals
   const [createTicketOpen, setCreateTicketOpen] = useState(false);
@@ -291,6 +316,14 @@ export function ShopSupportOpsPanel({
       }
       setData(json as ShopSupportPayload);
       setErrMsg('');
+      if (json?.actor?.isAdmin) {
+        const repRes = await adminFetch('/api/ops/reports?period=monthly', { cache: 'no-store' }).catch(() => null);
+        if (repRes?.ok) {
+          const repJson = await repRes.json().catch(() => ({}));
+          setOpsAuditLogs(Array.isArray(repJson.auditLogs) ? repJson.auditLogs : []);
+          setOpsExpenses(Array.isArray(repJson.expenses) ? repJson.expenses : []);
+        }
+      }
     } catch {
       setErrMsg('Network error loading support workflow.');
     } finally {
@@ -359,17 +392,57 @@ export function ShopSupportOpsPanel({
     if (!data) return [];
     const map = new Map<
       string,
-      { name: string; tickets: number; completed: number; pending: number; collected: number; partsCost: number }
+      {
+        name: string;
+        tickets: number;
+        inquiriesHandled: number;
+        completed: number;
+        pending: number;
+        collected: number;
+        partsCost: number;
+        activities: number;
+      }
     >();
+    const ensure = (name: string) => {
+      const key = name || 'Unassigned / Self-Created';
+      let cur = map.get(key);
+      if (!cur) {
+        cur = {
+          name: key,
+          tickets: 0,
+          inquiriesHandled: 0,
+          completed: 0,
+          pending: 0,
+          collected: 0,
+          partsCost: 0,
+          activities: 0,
+        };
+        map.set(key, cur);
+      }
+      return cur;
+    };
     for (const t of data.tickets) {
-      const key = t.managerName || 'Unassigned / Self-Created';
-      const cur = map.get(key) || { name: key, tickets: 0, completed: 0, pending: 0, collected: 0, partsCost: 0 };
+      const cur = ensure(t.managerName || 'Unassigned / Customer Self-Raised');
       cur.tickets += 1;
       if (['Completed', 'Delivered'].includes(t.status)) cur.completed += 1;
       else if (t.status !== 'Cancelled') cur.pending += 1;
-      cur.collected += t.paidAmount;
       cur.partsCost += t.partsCost;
-      map.set(key, cur);
+    }
+    for (const p of data.payments) {
+      const cur = ensure(p.collectedByName || 'Manager');
+      cur.collected += p.amount;
+    }
+    for (const inq of data.inquiries) {
+      if (inq.handledByName) {
+        const cur = ensure(inq.handledByName);
+        cur.inquiriesHandled += 1;
+      }
+    }
+    for (const log of data.activityLogs) {
+      if (log.actorRole !== 'CUSTOMER') {
+        const cur = ensure(log.actorName);
+        cur.activities += 1;
+      }
     }
     return Array.from(map.values());
   }, [data]);
@@ -448,7 +521,7 @@ export function ShopSupportOpsPanel({
                 New Bench / Home Ticket
               </button>
             ) : null}
-            {!isEngineer ? (
+            {data.actor.isAdmin ? (
               <button
                 type="button"
                 onClick={() => exportTicketsCsv(data.tickets)}
@@ -839,18 +912,20 @@ export function ShopSupportOpsPanel({
         <div className="space-y-4">
           {/* Manager-wise Performance Summary */}
           <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-x-auto">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-slate-900">
                 Manager Report Summary (Admin Visibility)
               </h3>
-              <button
-                type="button"
-                onClick={() => exportTicketsCsv(data.tickets)}
-                className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download Full Excel CSV
-              </button>
+              {data.actor.isAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => exportTicketsCsv(data.tickets)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download Full Excel CSV
+                </button>
+              ) : null}
             </div>
             {managerStats.length === 0 ? (
               <div className="p-6 text-center text-xs text-slate-500">No manager ticket data yet.</div>
@@ -858,23 +933,27 @@ export function ShopSupportOpsPanel({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px]">
                   <tr>
-                    <th className="p-3">Manager Name</th>
-                    <th className="p-3">Total Jobs</th>
+                    <th className="p-3">Manager / Staff</th>
+                    <th className="p-3">Inquiries</th>
+                    <th className="p-3">Service Jobs</th>
                     <th className="p-3">Completed</th>
                     <th className="p-3">Pending</th>
                     <th className="p-3">Paisa Collected</th>
                     <th className="p-3">Parts Cost</th>
+                    <th className="p-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {managerStats.map((m) => (
                     <tr key={m.name}>
                       <td className="p-3 font-bold text-slate-900">{m.name}</td>
+                      <td className="p-3 text-blue-700 font-bold">{m.inquiriesHandled}</td>
                       <td className="p-3">{m.tickets}</td>
                       <td className="p-3 text-emerald-700 font-bold">{m.completed}</td>
                       <td className="p-3 text-amber-700 font-bold">{m.pending}</td>
                       <td className="p-3 font-bold">{fmtInr(m.collected)}</td>
                       <td className="p-3">{fmtInr(m.partsCost)}</td>
+                      <td className="p-3 font-semibold text-slate-700">{m.activities}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -882,39 +961,138 @@ export function ShopSupportOpsPanel({
             )}
           </div>
 
-          {/* Complete Manager & Engineer Activity Timeline */}
+          {/* Complete Manager & Engineer Inquiry + Service Activity Timeline */}
           <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs p-4 space-y-3">
-            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#1A56DB]" />
-              Automatic Manager &amp; Engineer Activity Report (Sent to Admin)
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#1A56DB]" />
+                Inquiry &amp; Service Step-by-Step Activity Timeline ({data.activityLogs.length})
+              </h3>
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {(
+                  [
+                    ['ALL', 'All'],
+                    ['INQUIRY_HANDLED', 'Inquiries'],
+                    ['TICKET_CREATED', 'Service Desk'],
+                    ['PAYMENT_COLLECTED', 'Payments'],
+                    ['ENGINEER_ASSIGNED', 'Engineer Assign'],
+                    ['WORK_UPDATED', 'Work Updates'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setActivityFilter(key)}
+                    className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                      activityFilter === key ? 'bg-[#1A56DB] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
             {data.activityLogs.length === 0 ? (
               <div className="text-xs text-slate-500 py-4 text-center">No activity logged yet.</div>
             ) : (
               <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-                {data.activityLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-start justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-900">
-                        <span className="text-[#1A56DB]">{log.action}</span>{' '}
-                        {log.ticketCode ? `· ${log.ticketCode}` : ''}
+                {data.activityLogs
+                  .filter((l) => activityFilter === 'ALL' || l.action === activityFilter)
+                  .map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-start justify-between gap-2 text-xs"
+                    >
+                      <div>
+                        <div className="font-bold text-slate-900">
+                          <span className="text-[#1A56DB]">{log.action}</span>{' '}
+                          {log.ticketCode ? `· ${log.ticketCode}` : ''}
+                        </div>
+                        <div className="text-slate-700 mt-0.5">{log.summary}</div>
                       </div>
-                      <div className="text-slate-700 mt-0.5">{log.summary}</div>
-                    </div>
-                    <div className="text-right text-[11px] text-slate-500">
-                      <div className="font-semibold text-slate-700">
-                        {log.actorName} ({log.actorRole})
+                      <div className="text-right text-[11px] text-slate-500">
+                        <div className="font-semibold text-slate-700">
+                          {log.actorName} ({log.actorRole})
+                        </div>
+                        <div>{fmtDt(log.createdAt)}</div>
                       </div>
-                      <div>{fmtDt(log.createdAt)}</div>
                     </div>
-                  </div>
-                ))}
+                  ))}
               </div>
             )}
           </div>
+
+          {/* Complete Manager Panel Activity & Expenses Feed (Admin Only) */}
+          {data.actor.isAdmin ? (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs p-4 space-y-3">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Complete Manager &amp; Ops Audit Log (All Modules: {opsAuditLogs.length})
+                </h3>
+                {opsAuditLogs.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">No system audit logs found.</p>
+                ) : (
+                  <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1 text-xs">
+                    {opsAuditLogs.map((log) => {
+                      const d = log.details || {};
+                      const str = (k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '');
+                      const num = (k: string) => (typeof d[k] === 'number' ? (d[k] as number) : null);
+                      const desc =
+                        str('summary') ||
+                        str('reason') ||
+                        (str('orderStatus') || str('paymentStatus')
+                          ? `Order ${str('orderStatus')}${str('paymentStatus') ? ` / ${str('paymentStatus')}` : ''}`
+                          : '') ||
+                        (str('title') ? `${str('title')}${num('amount') !== null ? ` (₹${num('amount')})` : ''}` : '');
+                      return (
+                        <div key={log.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900">
+                              <span className="text-[#1A56DB]">{log.action}</span> • {log.entityType}
+                              {log.entityId ? ` #${log.entityId}` : ''}
+                            </div>
+                            {desc ? <div className="text-slate-700 mt-0.5">{desc}</div> : null}
+                          </div>
+                          <div className="text-right text-[11px] text-slate-500 shrink-0">
+                            <div className="font-semibold text-slate-700">
+                              {log.actorName} ({log.actorRole})
+                            </div>
+                            <div>{fmtDt(log.createdAt)}</div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs p-4 space-y-3">
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  Manager Expenses &amp; Reasons ({opsExpenses.length})
+                </h3>
+                {opsExpenses.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">No expenses recorded yet.</p>
+                ) : (
+                  <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1 text-xs">
+                    {opsExpenses.map((ex) => (
+                      <div key={ex.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900">{ex.title}</div>
+                          <div className="text-slate-700 mt-0.5">
+                            Reason: <span className="font-medium">{ex.notes || 'No reason provided'}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {ex.category} • {ex.paymentMode} • {ex.expenseDate} • By {ex.recordedByName || 'Manager'}
+                          </div>
+                        </div>
+                        <div className="font-extrabold text-rose-700 shrink-0">{fmtInr(ex.amount)}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
       )}
 

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { hasManagerOrAdminSession, revokeStaffUserSessions } from '@/lib/staffAuth';
+import { hasAdminSession } from '@/lib/adminAuth';
+import { revokeStaffUserSessions } from '@/lib/staffAuth';
 import { writeAuditLog } from '@/lib/rbac';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 import { saveVaultEntries } from '@/lib/credentialVault';
@@ -10,11 +11,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!isSameOriginRequest(request)) {
     return csrfForbiddenResponse();
   }
-  const sess = hasManagerOrAdminSession(request);
-  if (!sess.authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const isAdmin = hasAdminSession(request);
+  if (!isAdmin) {
+    return NextResponse.json({ error: 'Forbidden: Only Admin can modify staff accounts.' }, { status: 403 });
   }
-  const isAdmin = sess.role === 'ADMIN';
   try {
     const { id } = await params;
     const body = await request.json().catch(() => null);
@@ -22,9 +22,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const existingTarget = await prisma.staffUser.findUnique({ where: { id }, select: { role: true } });
     if (!existingTarget) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-    if (!isAdmin && (existingTarget.role === 'MANAGER' || body.role === 'MANAGER')) {
-      return NextResponse.json({ error: 'Only Admin can modify Manager accounts or assign Manager role.' }, { status: 403 });
-    }
 
     const updateData: any = {};
     if (typeof body.name === 'string' && body.name.trim()) updateData.name = body.name.trim();
@@ -72,9 +69,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     ) {
       await revokeStaffUserSessions(updated.id);
       await writeAuditLog({
-        actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
-        actorId: sess.staffId || 'ADMIN',
-        actorName: sess.staffName || 'Admin',
+        actorRole: 'ADMIN',
+        actorId: 'ADMIN',
+        actorName: 'Admin',
         action: 'STAFF_SECURITY_UPDATED',
         entityType: 'STAFF_USER',
         entityId: updated.id,
@@ -93,11 +90,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   if (!isSameOriginRequest(request)) {
     return csrfForbiddenResponse();
   }
-  const sess = hasManagerOrAdminSession(request);
-  if (!sess.authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!hasAdminSession(request)) {
+    return NextResponse.json({ error: 'Forbidden: Only Admin can delete staff accounts.' }, { status: 403 });
   }
-  const isAdmin = sess.role === 'ADMIN';
   try {
     const { id } = await params;
     const cleanId = (id || '').trim();
@@ -115,9 +110,6 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
         ],
       },
     });
-    if (existing && existing.role === 'MANAGER' && !isAdmin) {
-      return NextResponse.json({ error: 'Only Admin can delete Manager accounts.' }, { status: 403 });
-    }
 
     if (!existing) {
       return NextResponse.json({ success: true, message: 'Staff already removed or not found.' });
@@ -126,9 +118,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     await prisma.staffUser.delete({ where: { id: existing.id } });
     await revokeStaffUserSessions(existing.id);
     await writeAuditLog({
-      actorRole: sess.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
-      actorId: sess.staffId || 'ADMIN',
-      actorName: sess.staffName || 'Admin',
+      actorRole: 'ADMIN',
+      actorId: 'ADMIN',
+      actorName: 'Admin',
       action: 'STAFF_USER_DELETED',
       entityType: 'STAFF_USER',
       entityId: existing.id,

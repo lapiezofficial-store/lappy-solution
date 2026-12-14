@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
+import { writeAuditLog } from '@/lib/rbac';
 import { notifyOpsAlert } from '@/lib/notificationService';
 import {
   checkRateLimit,
@@ -133,8 +134,22 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid lead update' }, { status: 400 });
     }
     const leads = await getStoredLeads();
+    const targetLead = leads.find((l) => l.id === id);
     const updated = leads.map((l) => (l.id === id ? { ...l, status } : l));
     await saveStoredLeads(updated);
+    await writeAuditLog({
+      actorRole: auth.role === 'ADMIN' ? 'ADMIN' : 'MANAGER',
+      actorId: auth.staffId || 'ADMIN',
+      actorName: auth.staffName || 'Admin',
+      action: 'UPDATE_LEAD_STATUS',
+      entityType: 'LEAD',
+      entityId: String(id),
+      details: {
+        customerName: targetLead?.name || null,
+        status,
+        summary: `Lead ${targetLead?.name || id} marked ${status}`,
+      },
+    }).catch(() => {});
     return NextResponse.json({ success: true, leads: [...updated].reverse() });
   } catch (err: any) {
     return NextResponse.json({ error: 'Failed to update lead' }, { status: 500 });

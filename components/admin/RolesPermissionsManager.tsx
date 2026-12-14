@@ -531,6 +531,7 @@ export const AdminFinanceConsole: React.FC = () => {
   const { showToast } = useStore();
   const [codData, setCodData] = useState<any>({ summary: {}, collections: [], settlements: [] });
   const [reports, setReports] = useState<any>(null);
+  const [auditSearch, setAuditSearch] = useState('');
 
   const loadAll = useCallback(async () => {
     const [codRes, repRes] = await Promise.all([
@@ -555,6 +556,61 @@ export const AdminFinanceConsole: React.FC = () => {
       loadAll();
     }
   };
+
+  const handleDeleteExpense = async (id: string) => {
+    const res = await adminFetch(`/api/ops/expenses?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (res.ok) {
+      showToast('Expense deleted.');
+      loadAll();
+    }
+  };
+
+  const mergedLogs = React.useMemo(() => {
+    const list: Array<{
+      id: string;
+      actorName: string;
+      actorRole: string;
+      action: string;
+      detailText: string;
+      createdAt: string;
+    }> = [];
+    for (const log of reports?.auditLogs || []) {
+      const d = log.details || {};
+      const detailText =
+        d.summary ||
+        (d.reason ? `Reason: ${d.reason}` : '') ||
+        (d.orderStatus || d.paymentStatus
+          ? `${log.entityType} #${log.entityId}: ${d.orderStatus || ''} ${d.paymentStatus || ''}`.trim()
+          : `${log.entityType} ${log.entityId ? `#${log.entityId}` : ''}`);
+      list.push({
+        id: `aud-${log.id}`,
+        actorName: log.actorName || 'System',
+        actorRole: log.actorRole || '',
+        action: log.action,
+        detailText,
+        createdAt: log.createdAt,
+      });
+    }
+    for (const sl of reports?.shopManagerActivities || []) {
+      list.push({
+        id: `shop-${sl.id}`,
+        actorName: sl.actorName || 'Manager',
+        actorRole: sl.actorRole || 'MANAGER',
+        action: `SHOP_${sl.action}`,
+        detailText: `${sl.ticketCode ? `[${sl.ticketCode}] ` : ''}${sl.summary}`,
+        createdAt: sl.createdAt,
+      });
+    }
+    list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (item) =>
+        item.actorName.toLowerCase().includes(q) ||
+        item.action.toLowerCase().includes(q) ||
+        item.detailText.toLowerCase().includes(q)
+    );
+  }, [reports, auditSearch]);
 
   return (
     <div className="space-y-5">
@@ -628,22 +684,74 @@ export const AdminFinanceConsole: React.FC = () => {
         )}
       </div>
 
-      {Array.isArray(reports?.auditLogs) && reports.auditLogs.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
-          <strong className="text-sm text-slate-900 block">Audit Log</strong>
-          <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-            {reports.auditLogs.slice(0, 40).map((log: any) => (
-              <div key={log.id} className="py-2 flex items-center justify-between">
-                <span>
-                  <strong className="text-slate-900">{log.actorName}</strong> ({log.actorRole}) — {log.action} •{' '}
-                  {log.entityType} #{log.entityId}
-                </span>
-                <span className="text-slate-400">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
+      {/* Itemized Expenses with Reason & Recorder */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2.5 text-xs">
+        <strong className="text-sm text-slate-900 block">
+          Recorded Expenses &amp; Reasons ({(reports?.expenses || []).length})
+        </strong>
+        {(reports?.expenses || []).length === 0 ? (
+          <p className="text-slate-400 py-4 text-center">No expenses recorded yet</p>
+        ) : (
+          <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+            {(reports?.expenses || []).map((ex: { id: string; title: string; notes?: string | null; category: string; paymentMode: string; expenseDate: string; recordedByName?: string | null; amount: number }) => (
+              <div key={ex.id} className="py-2.5 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <strong className="text-slate-900 block">{ex.title}</strong>
+                  <span className="text-slate-700 block">
+                    Reason: <strong>{ex.notes || 'Not specified'}</strong>
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {ex.category} • {ex.paymentMode} • {ex.expenseDate} • By {ex.recordedByName || 'Manager'}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <strong className="text-rose-700">₹{Number(ex.amount || 0).toLocaleString('en-IN')}</strong>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteExpense(ex.id)}
+                    className="px-2 py-1 rounded-md bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100 cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
             ))}
           </div>
+        )}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <strong className="text-sm text-slate-900 block">
+            All Manager &amp; Ops Activity Log ({mergedLogs.length})
+          </strong>
+          <input
+            type="text"
+            value={auditSearch}
+            onChange={(e) => setAuditSearch(e.target.value)}
+            placeholder="Filter manager, inquiry, service, expense..."
+            className="h-8 px-3 rounded-lg bg-slate-50 border border-slate-200 text-xs"
+          />
         </div>
-      )}
+        {mergedLogs.length === 0 ? (
+          <p className="text-slate-400 py-4 text-center">No matching activity logged yet</p>
+        ) : (
+          <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+            {mergedLogs.slice(0, 120).map((log) => (
+              <div key={log.id} className="py-2 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="block">
+                    <strong className="text-slate-900">{log.actorName}</strong> ({log.actorRole}) —{' '}
+                    <span className="font-semibold text-[#2563EB]">{log.action}</span>
+                  </span>
+                  {log.detailText ? <span className="text-slate-600 block">{log.detailText}</span> : null}
+                </div>
+                <span className="text-slate-400 shrink-0">{new Date(log.createdAt).toLocaleString('en-IN')}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
+import { hasAdminSession } from '@/lib/adminAuth';
 import { hasManagerOrAdminSession } from '@/lib/staffAuth';
 import { saveVaultEntries } from '@/lib/credentialVault';
 
@@ -35,8 +36,8 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!hasManagerOrAdminSession(request).authorized) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!hasAdminSession(request)) {
+    return NextResponse.json({ error: 'Forbidden: Only Admin can add or modify staff accounts.' }, { status: 403 });
   }
   try {
     const body = await request.json().catch(() => null);
@@ -45,14 +46,9 @@ export async function POST(request: NextRequest) {
     let cleanPhone = rawPhone.replace(/\D/g, '').slice(-10);
 
     const password = typeof body?.password === 'string' ? body.password.trim() : '';
-    const requestedRole = typeof body?.role === 'string' && ['COUNTER', 'TECHNICIAN', 'MANAGER'].includes(body.role)
+    const role = typeof body?.role === 'string' && ['COUNTER', 'TECHNICIAN', 'MANAGER'].includes(body.role)
       ? body.role
       : 'COUNTER';
-    const isAdmin = hasManagerOrAdminSession(request).role === 'ADMIN';
-    if (!isAdmin && requestedRole === 'MANAGER') {
-      return NextResponse.json({ error: 'Only Admin can create Manager accounts.' }, { status: 403 });
-    }
-    const role = requestedRole;
     const canHandleOrders = body?.canHandleOrders !== false;
     const canHandleWarranty = body?.canHandleWarranty !== false;
 

@@ -66,9 +66,9 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<AppRole, PermissionMap> = {
   MANAGER: {
     ...ALL_FALSE,
     view_all_orders: true,
-    add_products: true,
+    add_products: false,
     edit_product_price: false,
-    update_stock: true,
+    update_stock: false,
     confirm_orders: true,
     pack_orders: true,
     assign_riders: true,
@@ -77,7 +77,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<AppRole, PermissionMap> = {
     collect_cod: false,
     approve_refunds: true,
     view_sales_reports: true,
-    manage_staff: true,
+    manage_staff: false,
     manage_riders: true,
     manage_salaries: false,
     payment_settings: false,
@@ -144,6 +144,11 @@ export function resolvePermissions(
   base.payment_settings = false;
   base.role_permissions = false;
   base.system_settings = false;
+  if (role === 'MANAGER') {
+    base.add_products = false;
+    base.update_stock = false;
+    base.manage_staff = false;
+  }
 
   return base;
 }

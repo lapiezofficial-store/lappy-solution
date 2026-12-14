@@ -23,14 +23,14 @@ export async function GET(req: NextRequest) {
       start.setHours(0, 0, 0, 0);
     }
 
-    const [orders, expenses, codCollections, returnsList, auditLogs] = await Promise.all([
+    const [orders, expenses, codCollections, returnsList, auditLogs, shopManagerActivities] = await Promise.all([
       prisma.order.findMany({
         where: { createdAt: { gte: start } },
         orderBy: { createdAt: 'desc' },
       }),
       prisma.expenseRecord.findMany({
-        where: { createdAt: { gte: start } },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }],
+        take: 150,
       }),
       prisma.codCollection.findMany({
         where: { createdAt: { gte: start } },
@@ -42,17 +42,22 @@ export async function GET(req: NextRequest) {
       }),
       prisma.auditLog.findMany({
         orderBy: { createdAt: 'desc' },
-        take: 40,
+        take: 150,
+      }),
+      prisma.shopManagerActivityLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 150,
       }),
     ]);
 
+    const periodExpenses = expenses.filter((e) => e.createdAt >= start);
     const activeOrders = orders.filter((o) => o.orderStatus !== 'Cancelled');
     const grossSales = activeOrders.reduce((s, o) => s + Number(o.totalAmount || 0), 0);
     const deliveredOrders = orders.filter((o) => o.orderStatus === 'Delivered');
     const failedOrders = orders.filter((o) =>
       ['Delivery Failed', 'Customer Unavailable', 'Returned to Store'].includes(o.orderStatus)
     );
-    const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const totalExpenses = periodExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
     const codCollected = codCollections.reduce((s, c) => s + Number(c.collectedAmount || 0), 0);
     const codReconciled = codCollections
       .filter((c) => c.status === 'RECONCILED')
@@ -61,12 +66,25 @@ export async function GET(req: NextRequest) {
       .filter((r) => r.status === 'APPROVED')
       .reduce((s, r) => s + Number(r.refundAmount || 0), 0);
 
+    const parsedAuditLogs = (auth.actor.role === 'ADMIN' ? auditLogs : auditLogs.slice(0, 15)).map((log) => {
+      let details: Record<string, unknown> | null = null;
+      if (log.detailsJson) {
+        try {
+          details = JSON.parse(log.detailsJson) as Record<string, unknown>;
+        } catch {
+          details = null;
+        }
+      }
+      return { ...log, details };
+    });
+
     return NextResponse.json({
       success: true,
       period,
       summary: {
         totalOrders: orders.length,
         deliveredCount: deliveredOrders.length,
+        deliveredOrders: deliveredOrders.length,
         failedCount: failedOrders.length,
         cancelledCount: orders.filter((o) => o.orderStatus === 'Cancelled').length,
         grossSales,
@@ -76,7 +94,9 @@ export async function GET(req: NextRequest) {
         refundsApproved,
         netOperational: grossSales - totalExpenses - refundsApproved,
       },
-      auditLogs: auth.actor.role === 'ADMIN' ? auditLogs : auditLogs.slice(0, 15),
+      expenses: auth.actor.role === 'ADMIN' ? expenses : undefined,
+      auditLogs: parsedAuditLogs,
+      shopManagerActivities: auth.actor.role === 'ADMIN' ? shopManagerActivities : undefined,
     });
   } catch {
     return NextResponse.json({ error: 'Failed to generate operational report.' }, { status: 500 });

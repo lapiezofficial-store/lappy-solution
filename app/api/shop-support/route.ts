@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { resolveAuthenticatedActor } from '@/lib/rbac';
+import { resolveAuthenticatedActor, writeAuditLog } from '@/lib/rbac';
 import { syncAdminRevocationState } from '@/lib/adminAuth';
 import { syncStaffRevocationState } from '@/lib/staffAuth';
 import { normalizePhone10 } from '@/lib/customerAuth';
@@ -169,6 +169,21 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      await writeAuditLog({
+        actorRole: actor.role,
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        action: 'SHOP_INQUIRY_HANDLED',
+        entityType: 'SHOP_INQUIRY',
+        entityId: inq.inquiryCode,
+        details: {
+          customerName: inq.name,
+          status,
+          response: responseText.slice(0, 200),
+          summary: `${inq.inquiryCode} (${inq.name}) marked ${status}: ${responseText.slice(0, 120)}`,
+        },
+      }).catch(() => {});
+
       await notifyOpsAlert({
         type: 'SYSTEM',
         title: `Shop Inquiry ${inq.inquiryCode} ${status}`,
@@ -244,6 +259,23 @@ export async function POST(request: NextRequest) {
           summary: `Created ${serviceType} ticket ${ticketCode} for ${customerName} (${itemName}, S/N: ${serialNumber})`,
         },
       });
+
+      await writeAuditLog({
+        actorRole: actor.role,
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        action: 'SHOP_SERVICE_TICKET_CREATED',
+        entityType: 'SHOP_SERVICE',
+        entityId: ticketCode,
+        details: {
+          serviceType,
+          customerName,
+          itemName,
+          serialNumber,
+          quotedAmount: ticket.quotedAmount,
+          summary: `Created ${serviceType} ticket ${ticketCode} for ${customerName} (${itemName}, S/N: ${serialNumber})`,
+        },
+      }).catch(() => {});
 
       await notifyOpsAlert({
         type: 'SYSTEM',
@@ -324,6 +356,24 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      await writeAuditLog({
+        actorRole: actor.role,
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        action: 'SHOP_SERVICE_PAYMENT_COLLECTED',
+        entityType: 'SHOP_SERVICE_PAYMENT',
+        entityId: ticket.ticketCode,
+        details: {
+          receiptCode: payment.receiptCode,
+          customerName: ticket.customerName,
+          amount,
+          mode,
+          utrRef: utrRef || null,
+          notes: notes || null,
+          summary: `Collected ₹${amount} via ${mode}${utrRef ? ` (UTR: ${utrRef})` : ''} on ${ticket.ticketCode}`,
+        },
+      }).catch(() => {});
+
       await notifyOpsAlert({
         type: 'PAYMENT_STATUS',
         title: `Service Payment ${ticket.ticketCode}`,
@@ -391,6 +441,22 @@ export async function POST(request: NextRequest) {
           summary: `Assigned ${ticket.ticketCode} to ${assignedToName} (Expected: ${expectedCompletion})`,
         },
       });
+
+      await writeAuditLog({
+        actorRole: actor.role,
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        action: 'SHOP_ENGINEER_ASSIGNED',
+        entityType: 'SHOP_SERVICE',
+        entityId: ticket.ticketCode,
+        details: {
+          customerName: ticket.customerName,
+          assignedToName,
+          expectedCompletion,
+          quotedAmount: updated.quotedAmount,
+          summary: `Assigned ${ticket.ticketCode} to ${assignedToName} (Expected: ${expectedCompletion})`,
+        },
+      }).catch(() => {});
 
       await notifyOpsAlert({
         type: 'SYSTEM',
@@ -475,6 +541,24 @@ export async function POST(request: NextRequest) {
           }),
         },
       });
+
+      await writeAuditLog({
+        actorRole: actor.role,
+        actorId: actor.actorId,
+        actorName: actor.actorName,
+        action: 'SHOP_SERVICE_WORK_UPDATED',
+        entityType: 'SHOP_SERVICE',
+        entityId: ticket.ticketCode,
+        details: {
+          status: nextStatus,
+          actualProblem,
+          partsUsed,
+          partsCost: updated.partsCost,
+          finalAmount: updated.finalAmount,
+          completedByName: updated.completedByName,
+          summary: `${ticket.ticketCode} → ${nextStatus}${actualProblem ? ` | Problem: ${actualProblem}` : ''}${partsUsed ? ` | Parts: ${partsUsed}` : ''}${finalAmount !== null ? ` | Bill: ₹${finalAmount}` : ''}`,
+        },
+      }).catch(() => {});
 
       await notifyOpsAlert({
         type: 'SYSTEM',
