@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { adminFetch, opsFetch } from '@/lib/adminApi';
+import { supabase } from '@/lib/supabase';
 
 export interface ShopInquiryRow {
   id: string;
@@ -336,10 +337,34 @@ export function ShopSupportOpsPanel({
     Promise.resolve().then(() => {
       if (active) void loadData();
     });
+
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadData();
+    }, 20000);
+
+    let rtChannel: ReturnType<typeof supabase.channel> | null = null;
+    try {
+      rtChannel = supabase
+        .channel(`shop_support_sync_${forcedDefaultTab || 'ops'}`)
+        .on('broadcast', { event: 'ops_alert' }, () => {
+          void loadData();
+        })
+        .on('broadcast', { event: 'notifications-updated' }, () => {
+          void loadData();
+        })
+        .subscribe();
+    } catch {}
+
     return () => {
       active = false;
+      clearInterval(poll);
+      if (rtChannel) {
+        try {
+          void supabase.removeChannel(rtChannel);
+        } catch {}
+      }
     };
-  }, [loadData]);
+  }, [loadData, forcedDefaultTab]);
 
   const showNotice = (msg: string) => {
     setToast(msg);
@@ -491,11 +516,11 @@ export function ShopSupportOpsPanel({
                 {data.actor.role}
               </span>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-                SUPPORT — Shop Inquiry, Bench/Home Service &amp; Manager Report
+                Service &amp; Inquiry Operations
               </h2>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Signed in as <b>{data.actor.actorName}</b> · Home Service advance: <b>₹590 mandatory</b> · All Manager actions auto-logged for Admin.
+              Signed in as <b>{data.actor.actorName}</b> · Bench Counter &amp; Home Service (₹590 Advance) · Every action is audited for Admin.
             </p>
           </div>
 
@@ -568,7 +593,7 @@ export function ShopSupportOpsPanel({
             <div className="text-[10px] text-emerald-700 font-semibold">Active vs Completed</div>
           </div>
           <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-            <div className="text-[11px] font-semibold text-emerald-700">Paisa Collected</div>
+            <div className="text-[11px] font-semibold text-emerald-700">Total Collected</div>
             <div className="text-lg font-black text-emerald-900 mt-0.5">{fmtInr(data.summary.totalCollected)}</div>
             <div className="text-[10px] text-emerald-700">
               Cash {fmtInr(data.summary.cashCollected)} · UPI {fmtInr(data.summary.upiCollected)}
@@ -588,8 +613,8 @@ export function ShopSupportOpsPanel({
               [
                 ['tickets', `Service Jobs (${data.tickets.length})`, Wrench],
                 ['inquiries', `Inquiries (${data.inquiries.length})`, MessageSquare],
-                ['payments', `Payments Collected (${data.payments.length})`, IndianRupee],
-                ['report', `Admin Manager Report & Logs (${data.activityLogs.length})`, FileText],
+                ['payments', `Payments (${data.payments.length})`, IndianRupee],
+                ['report', `Manager Summary (${data.activityLogs.length})`, FileText],
               ] as const
             ).map(([id, label, Icon]) => (
               <button
@@ -666,6 +691,15 @@ export function ShopSupportOpsPanel({
                 const payable = Number(t.finalAmount ?? t.quotedAmount ?? t.advanceRequired);
                 const balance = Math.max(0, payable - t.paidAmount);
                 const homeBlocked = t.serviceType === 'Home' && t.paidAmount < 590;
+                const isPaidInFull =
+                  t.status === 'Cancelled' ||
+                  (t.paidAmount > 0 && balance === 0);
+                const collectLabel =
+                  homeBlocked
+                    ? `Collect ${fmtInr(590 - t.paidAmount)} Advance`
+                    : balance > 0
+                      ? `Collect ${fmtInr(balance)}`
+                      : 'Collect Payment';
                 return (
                   <div key={t.id} className="p-4 hover:bg-slate-50/60 transition-colors space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -700,33 +734,42 @@ export function ShopSupportOpsPanel({
 
                       <div className="flex flex-wrap items-center gap-1.5">
                         {!isEngineer ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setModalErr('');
-                              setPayForm({
-                                amount:
-                                  t.serviceType === 'Home' && t.paidAmount < 590
-                                    ? String(590 - t.paidAmount)
-                                    : balance > 0
-                                      ? String(balance)
-                                      : '',
-                                mode: 'Cash',
-                                utrRef: '',
-                                notes: '',
-                              });
-                              setPayTicket(t);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <IndianRupee className="w-3 h-3" />
-                            Collect Paisa
-                          </button>
+                          isPaidInFull ? (
+                            <span className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              {t.status === 'Cancelled' ? 'Cancelled' : `Paid ${fmtInr(t.paidAmount)}`}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setModalErr('');
+                                setPayForm({
+                                  amount:
+                                    homeBlocked
+                                      ? String(590 - t.paidAmount)
+                                      : balance > 0
+                                        ? String(balance)
+                                        : '',
+                                  mode: 'Cash',
+                                  utrRef: '',
+                                  notes: '',
+                                });
+                                setPayTicket(t);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <IndianRupee className="w-3 h-3" />
+                              {collectLabel}
+                            </button>
+                          )
                         ) : null}
 
-                        {isManagerOrAdmin ? (
+                        {isManagerOrAdmin && t.status !== 'Cancelled' ? (
                           <button
                             type="button"
+                            disabled={homeBlocked}
+                            title={homeBlocked ? 'Collect ₹590 Home Service advance first' : 'Assign Technician'}
                             onClick={() => {
                               setModalErr('');
                               setAssignForm({
@@ -737,10 +780,14 @@ export function ShopSupportOpsPanel({
                               });
                               setAssignTicket(t);
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#1A56DB] hover:bg-[#1545B0] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 ${
+                              homeBlocked
+                                ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                : 'bg-[#1A56DB] hover:bg-[#1545B0] text-white cursor-pointer'
+                            }`}
                           >
                             <UserCheck className="w-3 h-3" />
-                            {t.assignedToName ? 'Reassign' : 'Assign Staff/Eng'}
+                            {t.assignedToName ? 'Reassign' : 'Assign Technician'}
                           </button>
                         ) : null}
 
@@ -763,54 +810,57 @@ export function ShopSupportOpsPanel({
                           className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Wrench className="w-3 h-3" />
-                          Update Work &amp; Report
+                          Update Work
                         </button>
                       </div>
                     </div>
 
                     {/* Systematic Workflow Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px] bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
                       <div>
-                        <span className="text-slate-400 block">Customer Reported Problem</span>
+                        <span className="text-slate-400 block">Reported Issue</span>
                         <b className="text-slate-800">{t.reportedProblem}</b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Real Problem (Manager/Eng)</span>
+                        <span className="text-slate-400 block">Diagnosed Issue</span>
                         <b className="text-slate-800">{t.actualProblem || 'Pending diagnosis'}</b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Engineer &amp; Kb Hoga</span>
+                        <span className="text-slate-400 block">Technician &amp; Target</span>
                         <b className="text-slate-800">
                           {t.assignedToName || 'Unassigned'} · {t.expectedCompletion || 'Not set'}
                         </b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Parts Used (Kya Liya) &amp; Cost</span>
+                        <span className="text-slate-400 block">Parts Used &amp; Cost</span>
                         <b className="text-slate-800">
                           {t.partsUsed || 'None'} {t.partsCost > 0 ? `(${fmtInr(t.partsCost)})` : ''}
                         </b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Quote / Kitna Me Bana</span>
+                        <span className="text-slate-400 block">Estimate &amp; Final Bill</span>
                         <b className="text-slate-900">
-                          Quote: {t.quotedAmount !== null ? fmtInr(t.quotedAmount) : '—'} · Final:{' '}
+                          Est: {t.quotedAmount !== null ? fmtInr(t.quotedAmount) : '—'} · Final:{' '}
                           {t.finalAmount !== null ? fmtInr(t.finalAmount) : '—'}
                         </b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Paid / Remaining Balance</span>
+                        <span className="text-slate-400 block">Payment Status</span>
                         <b className="text-emerald-700">
-                          Paid: {fmtInr(t.paidAmount)} <span className="text-slate-500">/ Bal: {fmtInr(balance)}</span>
+                          Paid: {fmtInr(t.paidAmount)}{' '}
+                          <span className={balance > 0 ? 'text-amber-700' : 'text-slate-500'}>
+                            {balance > 0 ? `/ Due: ${fmtInr(balance)}` : '· Settled'}
+                          </span>
                         </b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Kon Banaya &amp; Kb Bana</span>
+                        <span className="text-slate-400 block">Completed By</span>
                         <b className="text-slate-800">
                           {t.completedByName || '—'} · {t.completedAt ? fmtDt(t.completedAt) : 'Pending'}
                         </b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Manager Handling</span>
+                        <span className="text-slate-400 block">Handled By</span>
                         <b className="text-slate-800">{t.managerName || '—'}</b>
                       </div>
                     </div>
@@ -938,7 +988,7 @@ export function ShopSupportOpsPanel({
                     <th className="p-3">Service Jobs</th>
                     <th className="p-3">Completed</th>
                     <th className="p-3">Pending</th>
-                    <th className="p-3">Paisa Collected</th>
+                    <th className="p-3">Collected</th>
                     <th className="p-3">Parts Cost</th>
                     <th className="p-3">Actions</th>
                   </tr>
@@ -1236,14 +1286,14 @@ export function ShopSupportOpsPanel({
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="font-bold text-base">Collect Paisa · {payTicket.ticketCode}</h3>
+              <h3 className="font-bold text-base">Collect Payment · {payTicket.ticketCode}</h3>
               <button type="button" onClick={() => setPayTicket(null)} className="p-1 text-slate-400 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
             {payTicket.serviceType === 'Home' ? (
               <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-800">
-                Home Service rule: ₹590 advance must be collected before assigning Engineer. (Paid so far: {fmtInr(payTicket.paidAmount)})
+                Home Service: ₹590 advance must be collected before assigning a technician. (Paid so far: {fmtInr(payTicket.paidAmount)})
               </div>
             ) : null}
             {modalErr ? <div className="p-3 rounded-xl bg-rose-50 text-rose-700 text-xs font-semibold">{modalErr}</div> : null}
@@ -1360,7 +1410,7 @@ export function ShopSupportOpsPanel({
                 />
               </div>
               <div>
-                <label className="font-bold block mb-1">Expected Completion (Kb Hoga) *</label>
+                <label className="font-bold block mb-1">Expected Completion *</label>
                 <input
                   required
                   placeholder="e.g. 15 Dec, 6:00 PM"
@@ -1412,7 +1462,7 @@ export function ShopSupportOpsPanel({
               }}
             >
               <div>
-                <label className="font-bold block mb-1">Work Status (Hua Ya Nahi) *</label>
+                <label className="font-bold block mb-1">Work Status *</label>
                 <select
                   value={workForm.status}
                   onChange={(e) => setWorkForm({ ...workForm, status: e.target.value })}
@@ -1428,7 +1478,7 @@ export function ShopSupportOpsPanel({
                 </select>
               </div>
               <div>
-                <label className="font-bold block mb-1">Expected Completion (Kb Hoga)</label>
+                <label className="font-bold block mb-1">Expected Completion</label>
                 <input
                   value={workForm.expectedCompletion}
                   onChange={(e) => setWorkForm({ ...workForm, expectedCompletion: e.target.value })}
@@ -1437,17 +1487,17 @@ export function ShopSupportOpsPanel({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="font-bold block mb-1">Real Problem Kya Tha (Diagnosis) *</label>
+                <label className="font-bold block mb-1">Diagnosed Issue *</label>
                 <textarea
                   rows={2}
                   value={workForm.actualProblem}
                   onChange={(e) => setWorkForm({ ...workForm, actualProblem: e.target.value })}
-                  placeholder="Asli hardware/software kharabi kya nikli"
+                  placeholder="Actual hardware or software fault identified"
                   className="w-full p-2.5 rounded-xl border border-slate-300"
                 />
               </div>
               <div>
-                <label className="font-bold block mb-1">Kya Liya / Parts Used</label>
+                <label className="font-bold block mb-1">Parts Replaced / Used</label>
                 <input
                   value={workForm.partsUsed}
                   onChange={(e) => setWorkForm({ ...workForm, partsUsed: e.target.value })}
@@ -1466,7 +1516,7 @@ export function ShopSupportOpsPanel({
                 />
               </div>
               <div>
-                <label className="font-bold block mb-1">Kitna Me Bana (Final Customer Bill ₹)</label>
+                <label className="font-bold block mb-1">Final Customer Bill (₹)</label>
                 <input
                   type="number"
                   min={0}
@@ -1476,7 +1526,7 @@ export function ShopSupportOpsPanel({
                 />
               </div>
               <div>
-                <label className="font-bold block mb-1">Kon Banaya (Engineer / Technician)</label>
+                <label className="font-bold block mb-1">Completed By (Technician)</label>
                 <input
                   value={workForm.completedByName}
                   onChange={(e) => setWorkForm({ ...workForm, completedByName: e.target.value })}

@@ -294,6 +294,9 @@ export async function POST(request: NextRequest) {
       }
       const ticket = await prisma.shopServiceTicket.findUnique({ where: { id: String(body.ticketId || '') } });
       if (!ticket) return NextResponse.json({ error: 'Ticket not found.' }, { status: 404 });
+      if (ticket.status === 'Cancelled') {
+        return NextResponse.json({ error: 'Cannot collect payment on a cancelled ticket.' }, { status: 400 });
+      }
 
       const amount = Number(body.amount);
       const mode = ['Cash', 'UPI', 'Card', 'Bank'].includes(String(body.mode)) ? String(body.mode) : 'Cash';
@@ -302,6 +305,15 @@ export async function POST(request: NextRequest) {
 
       if (!Number.isFinite(amount) || amount <= 0) {
         return NextResponse.json({ error: 'Valid positive amount is required.' }, { status: 400 });
+      }
+      if (ticket.finalAmount !== null && ticket.finalAmount > 0) {
+        const remaining = Number(Math.max(0, ticket.finalAmount - ticket.paidAmount).toFixed(2));
+        if (remaining <= 0) {
+          return NextResponse.json({ error: 'This ticket is already paid in full.' }, { status: 400 });
+        }
+        if (amount > remaining + 0.01) {
+          return NextResponse.json({ error: `Amount exceeds remaining balance of ₹${remaining}.` }, { status: 400 });
+        }
       }
       if (mode !== 'Cash' && !utrRef) {
         return NextResponse.json({ error: 'Transaction / UTR number is required for UPI, Card or Bank payments.' }, { status: 400 });

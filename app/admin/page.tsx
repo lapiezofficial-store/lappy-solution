@@ -4212,7 +4212,7 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-3">
                       <FileText className="w-4 h-4 text-blue-600" />
-                      <span>Support &amp; Manager Report</span>
+                      <span>Support &amp; Service Desk</span>
                     </div>
                   </button>
 
@@ -4689,7 +4689,7 @@ export default function AdminPage() {
               >
                 <div className="flex items-center gap-2.5">
                   <FileText className="w-4 h-4 flex-shrink-0 text-blue-600" />
-                  {!isWpSidebarCollapsed && <span>Support Report</span>}
+                  {!isWpSidebarCollapsed && <span>Support &amp; Service</span>}
                 </div>
               </button>
 
@@ -5165,7 +5165,7 @@ export default function AdminPage() {
                 {activeTab === 'roles' && 'Roles & Permissions'}
                 {activeTab === 'finance' && 'Finance'}
                 {activeTab === 'warranty' && 'Warranty Desk'}
-                {activeTab === 'support' && 'Support & Manager Report'}
+                {activeTab === 'support' && 'Support & Service'}
                 {activeTab === 'manager_activity' && 'Manager Activity'}
                 {activeTab === 'stores' && 'Store Branches'}
                 {activeTab === 'settings' && 'Store Settings'}
@@ -5215,7 +5215,7 @@ export default function AdminPage() {
                   {activeTab === 'roles' && 'Roles & Permissions'}
                   {activeTab === 'finance' && 'Finance & Cash Collections'}
                   {activeTab === 'warranty' && 'Warranty & RMA Claims Desk'}
-                  {activeTab === 'support' && 'SUPPORT — Shop Inquiry, Service & Manager Report'}
+                  {activeTab === 'support' && 'Service & Inquiry Operations'}
                   {activeTab === 'manager_activity' && 'Manager 360° Activity & Full Owner Control'}
                 </h1>
 
@@ -12099,12 +12099,12 @@ export default function AdminPage() {
   )
 }
 
-{/* Shop Support & Manager Report Tab */}
+{/* Shop Support & Service Desk Tab */}
 {
   activeTab === 'support' && (
     <div className="space-y-6">
-      <SectionErrorBoundary title="Support & Manager Report">
-        <ShopSupportOpsPanel forcedDefaultTab="report" />
+      <SectionErrorBoundary title="Service & Inquiry Operations">
+        <ShopSupportOpsPanel forcedDefaultTab="tickets" />
       </SectionErrorBoundary>
     </div>
   )
