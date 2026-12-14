@@ -57,6 +57,9 @@ function fmtDt(iso?: string | null): string {
   }
 }
 
+const FIELD_CLS =
+  'w-full h-11 px-3.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-2xs transition-colors';
+
 export function ShopSupportPublicPortal() {
   const [tab, setTab] = useState<PublicTab>('service');
   const [submitting, setSubmitting] = useState(false);
@@ -136,10 +139,10 @@ export function ShopSupportPublicPortal() {
       const code = String(json.code || '');
       const phone = serviceForm.customerPhone;
       setSuccessMsg(
-        `Request raised! Your Ticket ID is ${code}. ${
+        `Request submitted! Your Ticket ID is ${code}. ${
           serviceForm.serviceType === 'Home'
-            ? 'Home Service requires ₹590 advance verification by our Manager.'
-            : 'Our Showroom Manager will collect quote/advance and assign an Engineer.'
+            ? 'Home Service requires a ₹590 advance visit fee before technician dispatch.'
+            : 'Please visit our showroom counter for diagnosis and service estimate.'
         }`
       );
       setServiceForm({
@@ -213,10 +216,10 @@ export function ShopSupportPublicPortal() {
               <span className="text-white font-semibold">Support &amp; Service Desk</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Lapiez SUPPORT — Inquiry &amp; Service Workflow
+              Lapiez Support &amp; Service
             </h1>
             <p className="text-blue-100 text-xs sm:text-sm max-w-2xl">
-              Shop ya product inquiry karein, Bench Service quote raise karein ya ₹590 advance ke sath Home Service book karein.
+              Submit product or shop inquiries, book showroom Bench Service, or request a Home Visit.
             </p>
           </div>
         </div>
@@ -225,22 +228,22 @@ export function ShopSupportPublicPortal() {
       <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-6">
           <div className="space-y-6">
             {/* Customer 3 Tabs */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-3">
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
               <button
                 type="button"
                 onClick={() => {
                   setTab('service');
                   setErrorMsg('');
                 }}
-                className={`p-3 sm:p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all cursor-pointer shadow-2xs ${
                   tab === 'service'
-                    ? 'bg-white border-[#1A56DB] ring-2 ring-blue-100 shadow-xs'
+                    ? 'bg-white border-[#1A56DB] ring-2 ring-blue-100 shadow-sm'
                     : 'bg-white border-slate-200 hover:border-slate-300'
                 }`}
               >
                 <Wrench className={`w-5 h-5 mb-1.5 ${tab === 'service' ? 'text-[#1A56DB]' : 'text-slate-500'}`} />
                 <div className="font-extrabold text-xs sm:text-sm text-slate-900">Service Request</div>
-                <div className="text-[11px] text-slate-500 hidden sm:block">Bench Quote ya Home Service (₹590)</div>
+                <div className="text-[11px] text-slate-500 hidden sm:block">Bench Service or Home Visit</div>
               </button>
 
               <button
@@ -249,15 +252,15 @@ export function ShopSupportPublicPortal() {
                   setTab('inquiry');
                   setErrorMsg('');
                 }}
-                className={`p-3 sm:p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all cursor-pointer shadow-2xs ${
                   tab === 'inquiry'
-                    ? 'bg-white border-[#1A56DB] ring-2 ring-blue-100 shadow-xs'
+                    ? 'bg-white border-[#1A56DB] ring-2 ring-blue-100 shadow-sm'
                     : 'bg-white border-slate-200 hover:border-slate-300'
                 }`}
               >
                 <MessageSquare className={`w-5 h-5 mb-1.5 ${tab === 'inquiry' ? 'text-[#1A56DB]' : 'text-slate-500'}`} />
                 <div className="font-extrabold text-xs sm:text-sm text-slate-900">Shop / Item Inquiry</div>
-                <div className="text-[11px] text-slate-500 hidden sm:block">Shop, Price, Stock ya Samaan puchhein</div>
+                <div className="text-[11px] text-slate-500 hidden sm:block">Products, price, stock &amp; store info</div>
               </button>
 
               <button
@@ -266,15 +269,15 @@ export function ShopSupportPublicPortal() {
                   setTab('track');
                   setErrorMsg('');
                 }}
-                className={`p-3 sm:p-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`p-3.5 sm:p-4 rounded-2xl border-2 text-left transition-all cursor-pointer shadow-2xs ${
                   tab === 'track'
-                    ? 'bg-white border-[#1A56DB] ring-2 ring-blue-100 shadow-xs'
+                    ? 'bg-white border-[#1A56DB] ring-2 ring-blue-100 shadow-sm'
                     : 'bg-white border-slate-200 hover:border-slate-300'
                 }`}
               >
                 <Search className={`w-5 h-5 mb-1.5 ${tab === 'track' ? 'text-[#1A56DB]' : 'text-slate-500'}`} />
                 <div className="font-extrabold text-xs sm:text-sm text-slate-900">Track Status</div>
-                <div className="text-[11px] text-slate-500 hidden sm:block">Kaam hua ya nahi, kb hoga check karein</div>
+                <div className="text-[11px] text-slate-500 hidden sm:block">Check repair or inquiry progress</div>
               </button>
             </div>
 
@@ -293,68 +296,68 @@ export function ShopSupportPublicPortal() {
 
             {/* SERVICE FORM */}
             {tab === 'service' ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <button
                     type="button"
                     onClick={() => setServiceForm({ ...serviceForm, serviceType: 'Bench' })}
-                    className={`p-4 rounded-xl border text-left cursor-pointer transition-all ${
+                    className={`p-4 rounded-xl border-2 text-left cursor-pointer transition-all flex flex-col justify-between gap-1.5 ${
                       serviceForm.serviceType === 'Bench'
-                        ? 'bg-blue-50/70 border-[#1A56DB]'
-                        : 'bg-slate-50 border-slate-200'
+                        ? 'bg-blue-50/50 border-[#1A56DB] ring-2 ring-blue-100'
+                        : 'bg-white border-slate-300 hover:border-slate-400'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                         <Wrench className="w-4 h-4 text-[#1A56DB]" />
-                        Bench Service (Showroom Counter)
+                        Bench Service
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200">
-                        Quote Raise
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-[#1A56DB]">
+                        Showroom Counter
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 mt-1">
-                      Form fill karein → Manager paisa lekar Engineer ko assign karega → Real problem, parts aur completion update milega.
+                    <p className="text-xs text-slate-600">
+                      Drop off your device at our showroom for diagnosis and repair.
                     </p>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setServiceForm({ ...serviceForm, serviceType: 'Home' })}
-                    className={`p-4 rounded-xl border text-left cursor-pointer transition-all ${
+                    className={`p-4 rounded-xl border-2 text-left cursor-pointer transition-all flex flex-col justify-between gap-1.5 ${
                       serviceForm.serviceType === 'Home'
-                        ? 'bg-indigo-50/70 border-indigo-600'
-                        : 'bg-slate-50 border-slate-200'
+                        ? 'bg-indigo-50/50 border-indigo-600 ring-2 ring-indigo-100'
+                        : 'bg-white border-slate-300 hover:border-slate-400'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                         <Home className="w-4 h-4 text-indigo-600" />
-                        Home Service (Doorstep Visit)
+                        Home Service
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
-                        ₹590 Advance Mandatory
+                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                        ₹590 Advance Visit Fee
                       </span>
                     </div>
-                    <p className="text-xs text-slate-600 mt-1">
-                      Engineer visit se pehle ₹590 charge jama karna zaroori hai; Manager ₹590 verify karke Engineer bhejega.
+                    <p className="text-xs text-slate-600">
+                      Doorstep technician visit at your location (₹590 visit fee applies).
                     </p>
                   </button>
                 </div>
 
                 <form onSubmit={handleServiceSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Your Name *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Your Name *</label>
                     <input
                       required
                       placeholder="Full Name"
                       value={serviceForm.customerName}
                       onChange={(e) => setServiceForm({ ...serviceForm, customerName: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">
+                    <label className="font-bold text-slate-700 block mb-1.5">
                       Mobile Number (10 digits) *
                     </label>
                     <input
@@ -365,25 +368,25 @@ export function ShopSupportPublicPortal() {
                       placeholder="10-digit Mobile Number"
                       value={serviceForm.customerPhone}
                       onChange={(e) => setServiceForm({ ...serviceForm, customerPhone: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Item Name *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Item Name *</label>
                     <input
                       required
                       placeholder="e.g. HP Pavilion 15 / Canon G2010"
                       value={serviceForm.itemName}
                       onChange={(e) => setServiceForm({ ...serviceForm, itemName: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Product Category *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Product Category *</label>
                     <select
                       value={serviceForm.product}
                       onChange={(e) => setServiceForm({ ...serviceForm, product: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     >
                       <option value="Laptop">Laptop</option>
                       <option value="Desktop">Desktop / CPU</option>
@@ -394,47 +397,47 @@ export function ShopSupportPublicPortal() {
                     </select>
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Serial Number *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Serial Number *</label>
                     <input
                       required
                       placeholder="Device Serial No."
                       value={serviceForm.serialNumber}
                       onChange={(e) => setServiceForm({ ...serviceForm, serialNumber: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Full Address *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Full Address *</label>
                     <input
                       required
-                      placeholder="Village / Mohalla / Landmark"
+                      placeholder="House / Area / City / Landmark"
                       value={serviceForm.customerAddress}
                       onChange={(e) => setServiceForm({ ...serviceForm, customerAddress: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="font-bold text-slate-700 block mb-1">Problem Details *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Problem Details *</label>
                     <textarea
                       required
                       rows={3}
-                      placeholder="Kya dikkat aa rahi hai (e.g. No display, slow laptop, hinge broken, printer paper jam)..."
+                      placeholder="Describe the issue (e.g. no display, slow performance, broken hinge, printer jam)..."
                       value={serviceForm.reportedProblem}
                       onChange={(e) => setServiceForm({ ...serviceForm, reportedProblem: e.target.value })}
-                      className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className="w-full p-3.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-2xs transition-colors"
                     />
                   </div>
-                  <div className="sm:col-span-2 flex justify-end">
+                  <div className="sm:col-span-2 flex justify-end pt-1">
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="h-11 px-6 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-sm cursor-pointer disabled:opacity-50"
+                      className="h-11 px-6 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-sm shadow-xs cursor-pointer disabled:opacity-50"
                     >
                       {submitting
                         ? 'Submitting...'
                         : serviceForm.serviceType === 'Home'
-                          ? 'Raise Home Service Request (₹590 Advance)'
-                          : 'Raise Bench Quote & Service Form'}
+                          ? 'Submit Home Service Request (₹590)'
+                          : 'Submit Bench Service Request'}
                     </button>
                   </div>
                 </form>
@@ -443,22 +446,23 @@ export function ShopSupportPublicPortal() {
 
             {/* INQUIRY FORM */}
             {tab === 'inquiry' ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
                 <h2 className="text-base font-extrabold text-slate-900 mb-4">
-                  Ask About Shop or Any Product / Samaan
+                  Product, Stock or Store Inquiry
                 </h2>
                 <form onSubmit={handleInquirySubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Your Name *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Your Name *</label>
                     <input
                       required
+                      placeholder="Full Name"
                       value={inquiryForm.name}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, name: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Mobile Number (10 digits) *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Mobile Number (10 digits) *</label>
                     <input
                       required
                       type="tel"
@@ -467,47 +471,48 @@ export function ShopSupportPublicPortal() {
                       placeholder="10-digit Mobile Number"
                       value={inquiryForm.phone}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, phone: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Inquiry Type</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Inquiry Type</label>
                     <select
                       value={inquiryForm.inquiryType}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, inquiryType: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     >
-                      <option value="Product">Product / Samaan Price &amp; Specs</option>
-                      <option value="Shop">Shop Timing / Location / Counter</option>
+                      <option value="Product">Product Price &amp; Specifications</option>
+                      <option value="Shop">Store Timing / Location / Counter</option>
                       <option value="Stock">Stock Availability</option>
                       <option value="Repair">Repair Estimate Inquiry</option>
                       <option value="Other">Other</option>
                     </select>
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Product / Item Name (Optional)</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Product / Item Name (Optional)</label>
                     <input
                       placeholder="e.g. Dell Latitude / 512GB SSD"
                       value={inquiryForm.itemName}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, itemName: e.target.value })}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="font-bold text-slate-700 block mb-1">Your Question / Inquiry *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Your Question / Inquiry *</label>
                     <textarea
                       required
                       rows={3}
+                      placeholder="Write your question about any product, price, stock or repair..."
                       value={inquiryForm.question}
                       onChange={(e) => setInquiryForm({ ...inquiryForm, question: e.target.value })}
-                      className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className="w-full p-3.5 rounded-xl bg-white border border-slate-300 text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-[#1A56DB] focus:ring-2 focus:ring-blue-100 focus:outline-none shadow-2xs transition-colors"
                     />
                   </div>
-                  <div className="sm:col-span-2 flex justify-end">
+                  <div className="sm:col-span-2 flex justify-end pt-1">
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="h-11 px-6 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-sm cursor-pointer disabled:opacity-50"
+                      className="h-11 px-6 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-sm shadow-xs cursor-pointer disabled:opacity-50"
                     >
                       {submitting ? 'Sending...' : 'Submit Inquiry'}
                     </button>
@@ -518,39 +523,39 @@ export function ShopSupportPublicPortal() {
 
             {/* TRACK STATUS */}
             {tab === 'track' ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
                     void handleTrackLookup(trackCode, trackPhone);
                   }}
-                  className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-end"
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs items-end"
                 >
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Ticket / Inquiry ID *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Ticket / Inquiry ID *</label>
                     <input
                       required
                       placeholder="BS-XXXXXX / HS-XXXXXX / INQ-XXXXXX"
                       value={trackCode}
                       onChange={(e) => setTrackCode(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <div>
-                    <label className="font-bold text-slate-700 block mb-1">Registered Mobile *</label>
+                    <label className="font-bold text-slate-700 block mb-1.5">Registered Mobile *</label>
                     <input
                       required
                       type="tel"
-                      placeholder="10-digit Mobile"
+                      placeholder="10-digit Mobile Number"
                       value={trackPhone}
                       onChange={(e) => setTrackPhone(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#1A56DB] focus:outline-none"
+                      className={FIELD_CLS}
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="h-10 px-5 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs cursor-pointer"
+                    className="h-11 px-5 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs shadow-xs cursor-pointer"
                   >
                     {submitting ? 'Searching...' : 'Check Live Status'}
                   </button>
@@ -577,7 +582,7 @@ export function ShopSupportPublicPortal() {
                           </b>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Assigned Engineer &amp; Expected (Kb Hoga)</span>
+                          <span className="text-slate-400 block">Assigned Engineer &amp; Estimated Time</span>
                           <b className="text-slate-900">
                             {trackResult.record.assignedToName || 'Pending assignment'} ·{' '}
                             {trackResult.record.expectedCompletion || 'TBD'}
@@ -590,11 +595,11 @@ export function ShopSupportPublicPortal() {
                           </b>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Real Problem Found</span>
+                          <span className="text-slate-400 block">Issue Diagnosed</span>
                           <b className="text-slate-900">{trackResult.record.actualProblem || 'Under diagnosis'}</b>
                         </div>
                         <div>
-                          <span className="text-slate-400 block">Parts Used (Kya Liya)</span>
+                          <span className="text-slate-400 block">Parts Replaced</span>
                           <b className="text-slate-900">{trackResult.record.partsUsed || '—'}</b>
                         </div>
                         <div>
