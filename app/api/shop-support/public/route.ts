@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { normalizePhone10 } from '@/lib/customerAuth';
+import { normalizePhone10, signServiceBillAccessToken } from '@/lib/customerAuth';
 import { notifyOpsAlert } from '@/lib/notificationService';
 import {
   checkRateLimit,
@@ -168,7 +168,10 @@ export async function POST(request: NextRequest) {
         metadata: { category: 'SHOP_SUPPORT', kind: 'SERVICE', serviceType, code: ticketCode },
       }).catch(() => {});
 
-      return NextResponse.json({ success: true, code: ticketCode, ticket });
+      const billToken = signServiceBillAccessToken(ticketCode);
+      const billUrl = `/support/bill/${encodeURIComponent(ticketCode)}?token=${encodeURIComponent(billToken)}`;
+
+      return NextResponse.json({ success: true, code: ticketCode, ticket, billToken, billUrl });
     }
 
     if (action === 'TRACK') {
@@ -183,6 +186,8 @@ export async function POST(request: NextRequest) {
         if (clean10(ticket.customerPhone) !== phone) {
           return NextResponse.json({ error: 'No matching record found for this ID and mobile number.' }, { status: 404 });
         }
+        const billToken = signServiceBillAccessToken(ticket.ticketCode);
+        const billUrl = `/support/bill/${encodeURIComponent(ticket.ticketCode)}?token=${encodeURIComponent(billToken)}`;
         return NextResponse.json({
           kind: 'SERVICE',
           record: {
@@ -198,6 +203,7 @@ export async function POST(request: NextRequest) {
             paidAmount: ticket.paidAmount,
             quotedAmount: ticket.quotedAmount,
             finalAmount: ticket.finalAmount,
+            partsCost: ticket.partsCost,
             balance: Math.max(0, Number(ticket.finalAmount ?? ticket.quotedAmount ?? ticket.advanceRequired) - ticket.paidAmount),
             assignedToName: ticket.assignedToName,
             expectedCompletion: ticket.expectedCompletion,
@@ -206,6 +212,8 @@ export async function POST(request: NextRequest) {
             completedByName: ticket.completedByName,
             completedAt: ticket.completedAt,
             createdAt: ticket.createdAt,
+            billToken,
+            billUrl,
           },
         });
       }

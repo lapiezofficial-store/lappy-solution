@@ -213,13 +213,13 @@ export function clearCustomerSessionCookie(response: NextResponse): void {
   });
 }
 
-function signResourceToken(kind: 'o' | 'c', resourceId: string, ttlMs: number = RESOURCE_TOKEN_TTL_MS): string {
+function signResourceToken(kind: 'o' | 'c' | 's', resourceId: string, ttlMs: number = RESOURCE_TOKEN_TTL_MS): string {
   const exp = Date.now() + ttlMs;
   const payload = Buffer.from(`${kind}:${resourceId.trim().toUpperCase()}:${exp}`, 'utf8').toString('base64url');
   return `${payload}.${signData(`res:${payload}`)}`;
 }
 
-function verifyResourceToken(kind: 'o' | 'c', resourceId: string, token?: string | null): boolean {
+function verifyResourceToken(kind: 'o' | 'c' | 's', resourceId: string, token?: string | null): boolean {
   if (!resourceId || !token || typeof token !== 'string') return false;
   const dotIdx = token.indexOf('.');
   if (dotIdx <= 0) return false;
@@ -256,7 +256,18 @@ export function verifyClaimAccessToken(claimId: string, token?: string | null): 
   return verifyResourceToken('c', claimId, token);
 }
 
-export function extractAccessTokenFromRequest(request: Request, headerName: 'x-order-token' | 'x-claim-token'): string | null {
+export function signServiceBillAccessToken(ticketCode: string): string {
+  return signResourceToken('s', ticketCode);
+}
+
+export function verifyServiceBillAccessToken(ticketCode: string, token?: string | null): boolean {
+  return verifyResourceToken('s', ticketCode, token);
+}
+
+export function extractAccessTokenFromRequest(
+  request: Request,
+  headerName: 'x-order-token' | 'x-claim-token' | 'x-service-token'
+): string | null {
   const fromHeader = request.headers.get(headerName)?.trim();
   if (fromHeader) return fromHeader;
   try {

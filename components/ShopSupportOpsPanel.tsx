@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   CheckCircle2,
   Clock,
@@ -9,6 +10,7 @@ import {
   IndianRupee,
   MessageSquare,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   UserCheck,
@@ -812,6 +814,14 @@ export function ShopSupportOpsPanel({
                           <Wrench className="w-3 h-3" />
                           Update Work
                         </button>
+
+                        <Link
+                          href={`/support/bill/${encodeURIComponent(t.ticketCode)}`}
+                          className="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#1A56DB] text-[11px] font-bold inline-flex items-center gap-1"
+                        >
+                          <Printer className="w-3 h-3" />
+                          Service Bill
+                        </Link>
                       </div>
                     </div>
 

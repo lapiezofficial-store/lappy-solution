@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   CheckCircle2,
   ChevronRight,
+  FileText,
   Home,
   MessageSquare,
   Search,
@@ -33,6 +34,7 @@ interface TrackResponse {
     paidAmount?: number;
     quotedAmount?: number | null;
     finalAmount?: number | null;
+    partsCost?: number;
     balance?: number;
     assignedToName?: string | null;
     expectedCompletion?: string | null;
@@ -41,6 +43,8 @@ interface TrackResponse {
     completedByName?: string | null;
     completedAt?: string | null;
     createdAt: string;
+    billToken?: string;
+    billUrl?: string;
   };
 }
 
@@ -107,7 +111,15 @@ export function ShopSupportPublicPortal() {
         setErrorMsg(json.error || 'No matching record found.');
         return;
       }
-      setTrackResult(json as TrackResponse);
+      const typed = json as TrackResponse;
+      setTrackResult(typed);
+      if (typed.kind === 'SERVICE' && typed.record.billToken && typeof window !== 'undefined') {
+        try {
+          const saved = JSON.parse(localStorage.getItem('ls_service_tokens') || '{}') as Record<string, string>;
+          saved[typed.record.code] = typed.record.billToken;
+          localStorage.setItem('ls_service_tokens', JSON.stringify(saved));
+        } catch {}
+      }
     } catch {
       setErrorMsg('Network error while checking status.');
     } finally {
@@ -574,7 +586,8 @@ export function ShopSupportPublicPortal() {
                     </div>
 
                     {trackResult.kind === 'SERVICE' ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t border-slate-200">
+                      <div className="space-y-3 pt-2 border-t border-slate-200">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         <div>
                           <span className="text-slate-400 block">Item &amp; Serial</span>
                           <b className="text-slate-900">
@@ -600,7 +613,10 @@ export function ShopSupportPublicPortal() {
                         </div>
                         <div>
                           <span className="text-slate-400 block">Parts Replaced</span>
-                          <b className="text-slate-900">{trackResult.record.partsUsed || '—'}</b>
+                          <b className="text-slate-900">
+                            {trackResult.record.partsUsed || '—'}
+                            {trackResult.record.partsCost ? ` (${fmtInr(trackResult.record.partsCost)})` : ''}
+                          </b>
                         </div>
                         <div>
                           <span className="text-slate-400 block">Final Amount &amp; Completed By</span>
@@ -612,6 +628,19 @@ export function ShopSupportPublicPortal() {
                                 : 'Pending'}{' '}
                             {trackResult.record.completedByName ? `· ${trackResult.record.completedByName}` : ''}
                           </b>
+                        </div>
+                        </div>
+                        <div className="pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500">
+                            Download or print itemized parts &amp; service bill for {trackResult.record.code}.
+                          </span>
+                          <Link
+                            href={trackResult.record.billUrl || `/support/bill/${encodeURIComponent(trackResult.record.code)}`}
+                            className="px-3.5 py-2 rounded-xl bg-[#1A56DB] hover:bg-[#1545B0] text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-2xs"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            View / Print Service Bill
+                          </Link>
                         </div>
                       </div>
                     ) : (

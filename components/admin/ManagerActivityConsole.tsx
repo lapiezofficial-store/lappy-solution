@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   Activity,
   CheckCircle2,
   Edit2,
   MessageSquare,
   Plus,
+  Printer,
   Receipt,
   RefreshCw,
   Search,
@@ -757,6 +759,9 @@ export const ManagerActivityConsole: React.FC = () => {
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <Link href={`/support/bill/${encodeURIComponent(t.ticketCode)}`} className="px-2.5 py-1.5 rounded-lg bg-blue-50 border border-blue-200 font-bold text-[#1A56DB] hover:bg-blue-100 inline-flex items-center gap-1">
+                      <Printer className="w-3 h-3" /> Bill
+                    </Link>
                     <button type="button" onClick={() => openModal({ kind: 'EDIT_TICKET', item: t })} className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100 cursor-pointer inline-flex items-center gap-1">
                       <Edit2 className="w-3 h-3" /> Edit
                     </button>
