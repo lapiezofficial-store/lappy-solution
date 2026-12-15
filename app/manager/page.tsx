@@ -51,6 +51,7 @@ import StaffAttendanceRegister from '@/components/admin/StaffAttendanceRegister'
 import RidersManager from '@/components/admin/RidersManager';
 import WarrantyManager from '@/components/admin/WarrantyManager';
 import { ShopSupportOpsPanel } from '@/components/ShopSupportOpsPanel';
+import { ShopQuotationPanel } from '@/components/admin/ShopQuotationPanel';
 import OrderRiderAssignModal from '@/components/admin/OrderRiderAssignModal';
 import OrderChatModal from '@/components/OrderChatModal';
 import { VisitorInsightsPanel } from '@/components/admin/VisitorInsightsPanel';
@@ -70,6 +71,7 @@ type ManagerPageId =
   | 'returns'
   | 'warranty'
   | 'support'
+  | 'quotations'
   | 'blogs'
   | 'leads'
   | 'visitors'
@@ -94,6 +96,7 @@ const NAV_ITEMS: Array<{
   { id: 'returns', label: 'Returns', icon: RotateCcw },
   { id: 'warranty', label: 'Warranty', icon: ShieldCheck },
   { id: 'support', label: 'Support & Service', icon: Headphones },
+  { id: 'quotations', label: 'Quotations', icon: FileText },
   { id: 'blogs', label: 'Blogs', icon: FileText },
   { id: 'leads', label: 'Leads', icon: MessageSquare },
   { id: 'visitors', label: 'Visitors', icon: Globe },
@@ -1708,30 +1711,82 @@ export default function ManagerDashboardPage() {
                     p.brand.toLowerCase().includes(productSearch.toLowerCase()) ||
                     String(p.sku || '').toLowerCase().includes(productSearch.toLowerCase())
                   )
-                  .map((p) => (
-                    <div key={p.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <img
-                          src={p.image || BRAND_ASSETS.LOGO_ICON_URL}
-                          alt={p.name}
-                          className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-slate-50 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <strong className="text-slate-900 block truncate">{p.name}</strong>
-                          <span className="text-slate-500">
-                            {p.brand} • {p.category} • SKU: {p.sku} • ₹{Number(p.price).toLocaleString('en-IN')} • Stock: {p.stockQuantity ?? 0}
-                          </span>
+                  .map((p) => {
+                    const qty = Math.max(0, Number(p.stockQuantity ?? 0));
+                    const effectiveQty = p.inStock ? qty : 0;
+                    const scaleMax = Math.max(20, effectiveQty);
+                    const pct = effectiveQty <= 0 ? 0 : Math.min(100, Math.max(8, Math.round((effectiveQty / scaleMax) * 100)));
+                    const barColor =
+                      effectiveQty <= 0
+                        ? 'bg-rose-500'
+                        : effectiveQty <= 3
+                          ? 'bg-amber-500'
+                          : effectiveQty < 10
+                            ? 'bg-blue-600'
+                            : 'bg-emerald-600';
+                    const tierText =
+                      effectiveQty <= 0
+                        ? 'Empty (0)'
+                        : effectiveQty <= 3
+                          ? `Low (${effectiveQty} left)`
+                          : `${effectiveQty} left`;
+                    return (
+                      <div key={p.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <img
+                            src={p.image || BRAND_ASSETS.LOGO_ICON_URL}
+                            alt={p.name}
+                            className="w-11 h-11 rounded-lg object-cover border border-slate-200 bg-slate-50 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <strong className="text-slate-900 block truncate">{p.name}</strong>
+                            <span className="text-slate-500">
+                              {p.brand} • {p.category} • SKU: {p.sku} • ₹{Number(p.price).toLocaleString('en-IN')} • Stock: {effectiveQty}
+                            </span>
+                          </div>
                         </div>
+
+                        {/* Stock Level Scale */}
+                        <div className="w-full sm:w-56 shrink-0 space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-slate-600">Stock Scale</span>
+                            <span
+                              className={
+                                effectiveQty <= 0
+                                  ? 'text-rose-600'
+                                  : effectiveQty <= 3
+                                    ? 'text-amber-600'
+                                    : 'text-emerald-700'
+                              }
+                            >
+                              {tierText}
+                            </span>
+                          </div>
+                          <div className="relative h-2.5 w-full rounded-full bg-slate-100 border border-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${barColor}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-between text-[9px] font-semibold text-slate-400 px-0.5">
+                            <span>0</span>
+                            <span>5</span>
+                            <span>10</span>
+                            <span>15</span>
+                            <span>20+</span>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`h-7 px-3 rounded-lg font-medium inline-flex items-center shrink-0 self-start sm:self-center ${
+                            effectiveQty > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {effectiveQty > 0 ? 'In Stock' : 'Out of Stock'}
+                        </span>
                       </div>
-                      <span
-                        className={`h-7 px-3 rounded-lg font-medium inline-flex items-center shrink-0 ${
-                          p.inStock ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                        }`}
-                      >
-                        {p.inStock ? 'In Stock' : 'Out of Stock'}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
               </div>
             </div>
           )}
@@ -1806,9 +1861,20 @@ export default function ManagerDashboardPage() {
                         : qty <= 3
                         ? { label: 'Low Stock', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
                         : { label: 'In Stock', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+                    const effectiveQty = p.inStock ? qty : 0;
+                    const invScaleMax = Math.max(20, effectiveQty);
+                    const invPct = effectiveQty <= 0 ? 0 : Math.min(100, Math.max(8, Math.round((effectiveQty / invScaleMax) * 100)));
+                    const invBarColor =
+                      effectiveQty <= 0
+                        ? 'bg-rose-500'
+                        : effectiveQty <= 3
+                          ? 'bg-amber-500'
+                          : effectiveQty < 10
+                            ? 'bg-blue-600'
+                            : 'bg-emerald-600';
                     return (
                       <div key={p.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                           <img
                             src={p.image || BRAND_ASSETS.LOGO_ICON_URL}
                             alt={p.name}
@@ -1824,6 +1890,18 @@ export default function ManagerDashboardPage() {
                             <span className="text-slate-500 block mt-0.5">
                               SKU: {p.sku} • {p.category} • <strong className="text-slate-800">₹{Number(p.price).toLocaleString('en-IN')}</strong>
                             </span>
+                          </div>
+                        </div>
+                        <div className="w-full sm:w-52 shrink-0 space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-slate-500">Stock Scale</span>
+                            <span className="text-slate-800">{effectiveQty} pcs left</span>
+                          </div>
+                          <div className="relative h-2.5 w-full rounded-full bg-slate-100 border border-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${invBarColor}`}
+                              style={{ width: `${invPct}%` }}
+                            />
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -1957,7 +2035,14 @@ export default function ManagerDashboardPage() {
           {/* 6B-2. SHOP SUPPORT & SERVICE WORKFLOW */}
           {page === 'support' && (
             <div className="space-y-4">
-              <ShopSupportOpsPanel forcedDefaultTab="tickets" />
+              <ShopSupportOpsPanel forcedDefaultTab="tickets" portalMode="manager" />
+            </div>
+          )}
+
+          {/* 6B-3. QUOTATION & ESTIMATE BUILDER */}
+          {page === 'quotations' && (
+            <div className="space-y-4">
+              <ShopQuotationPanel portalMode="manager" />
             </div>
           )}
 

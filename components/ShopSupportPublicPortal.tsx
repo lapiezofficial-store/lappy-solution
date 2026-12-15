@@ -11,6 +11,7 @@ import {
   Search,
   Wrench,
 } from 'lucide-react';
+import { computeServiceDuration } from '@/lib/serviceDuration';
 
 type PublicTab = 'service' | 'inquiry' | 'track';
 
@@ -627,6 +628,19 @@ export function ShopSupportPublicPortal() {
                                 ? `Est. ${fmtInr(trackResult.record.quotedAmount)}`
                                 : 'Pending'}{' '}
                             {trackResult.record.completedByName ? `· ${trackResult.record.completedByName}` : ''}
+                          </b>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block">Time Taken (Kitna Din Me Bna)</span>
+                          <b className="text-[#1A56DB]">
+                            {
+                              computeServiceDuration(
+                                trackResult.record.createdAt,
+                                trackResult.record.completedAt,
+                                null,
+                                trackResult.record.status
+                              ).label
+                            }
                           </b>
                         </div>
                         </div>

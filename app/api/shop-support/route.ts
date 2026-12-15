@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { resolveAuthenticatedActor, writeAuditLog } from '@/lib/rbac';
 import { syncAdminRevocationState } from '@/lib/adminAuth';
 import { syncStaffRevocationState } from '@/lib/staffAuth';
-import { normalizePhone10 } from '@/lib/customerAuth';
+import { normalizePhone10, signServiceBillAccessToken } from '@/lib/customerAuth';
 import { notifyOpsAlert } from '@/lib/notificationService';
 import { csrfForbiddenResponse, isSameOriginRequest } from '@/lib/security';
 
@@ -78,6 +78,15 @@ export async function GET(request: NextRequest) {
   const completedCount = tickets.filter((t) => ['Completed', 'Delivered'].includes(t.status)).length;
   const pendingCount = tickets.filter((t) => !['Completed', 'Delivered', 'Cancelled'].includes(t.status)).length;
 
+  const ticketsWithBillLinks = tickets.map((t) => {
+    const billToken = signServiceBillAccessToken(t.ticketCode);
+    return {
+      ...t,
+      billToken,
+      billUrl: `/support/bill/${encodeURIComponent(t.ticketCode)}?token=${encodeURIComponent(billToken)}`,
+    };
+  });
+
   return NextResponse.json({
     actor: {
       role: effectiveRole,
@@ -87,7 +96,7 @@ export async function GET(request: NextRequest) {
       isAdmin,
     },
     inquiries,
-    tickets,
+    tickets: ticketsWithBillLinks,
     payments,
     activityLogs,
     staffList,
@@ -478,7 +487,15 @@ export async function POST(request: NextRequest) {
         metadata: { category: 'SHOP_SUPPORT', kind: 'ASSIGNMENT', code: ticket.ticketCode, assignedToName },
       }).catch(() => {});
 
-      return NextResponse.json({ success: true, ticket: updated });
+      const billToken = signServiceBillAccessToken(updated.ticketCode);
+      const billUrl = `/support/bill/${encodeURIComponent(updated.ticketCode)}?token=${encodeURIComponent(billToken)}`;
+
+      return NextResponse.json({
+        success: true,
+        ticket: { ...updated, billToken, billUrl },
+        billToken,
+        billUrl,
+      });
     }
 
     if (action === 'UPDATE_SERVICE_WORK') {
@@ -580,7 +597,15 @@ export async function POST(request: NextRequest) {
         metadata: { category: 'SHOP_SUPPORT', kind: 'WORK_UPDATE', code: ticket.ticketCode, status: nextStatus },
       }).catch(() => {});
 
-      return NextResponse.json({ success: true, ticket: updated });
+      const billToken = signServiceBillAccessToken(updated.ticketCode);
+      const billUrl = `/support/bill/${encodeURIComponent(updated.ticketCode)}?token=${encodeURIComponent(billToken)}`;
+
+      return NextResponse.json({
+        success: true,
+        ticket: { ...updated, billToken, billUrl },
+        billToken,
+        billUrl,
+      });
     }
 
     return NextResponse.json({ error: 'Unsupported action.' }, { status: 400 });

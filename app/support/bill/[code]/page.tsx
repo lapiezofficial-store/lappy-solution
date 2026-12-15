@@ -68,6 +68,11 @@ interface ServiceBillResponse {
     balanceDue: number;
     isQuotedOnly: boolean;
     isPaidInFull: boolean;
+    turnaroundDays?: number;
+    turnaroundHours?: number;
+    turnaroundLabel?: string;
+    turnaroundShortLabel?: string;
+    turnaroundFinished?: boolean;
     lineItems: Array<{
       label: string;
       detail: string;
@@ -397,11 +402,20 @@ export default function ServiceBillPage() {
                   <b className="text-[#1A56DB]">{bill.ticket.status}</b>
                 </div>
                 <div className="text-slate-600">
-                  Technician: <b>{bill.ticket.completedByName || bill.ticket.assignedToName || 'Showroom Desk'}</b>
+                  Engineer Attended: <b>{bill.ticket.assignedToName || bill.ticket.completedByName || 'Showroom Desk'}</b>
+                  {bill.ticket.completedByName && bill.ticket.completedByName !== bill.ticket.assignedToName
+                    ? ` · Completed by: ${bill.ticket.completedByName}`
+                    : ''}
                   {bill.ticket.managerName ? ` · Handled by: ${bill.ticket.managerName}` : ''}
                 </div>
+                <div className="text-slate-600">
+                  Time Taken (Kitna Din Me Bna):{' '}
+                  <b className="text-[#1A56DB]">{bill.breakdown.turnaroundLabel || '—'}</b>
+                </div>
                 {bill.ticket.completedAt ? (
-                  <div className="text-slate-500">Completed: {fmtDt(bill.ticket.completedAt)}</div>
+                  <div className="text-slate-500">
+                    Started: {fmtDt(bill.ticket.createdAt)} · Completed: {fmtDt(bill.ticket.completedAt)}
+                  </div>
                 ) : null}
               </div>
             </div>

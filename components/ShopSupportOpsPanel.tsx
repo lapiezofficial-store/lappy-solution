@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   FileText,
   IndianRupee,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { adminFetch, opsFetch } from '@/lib/adminApi';
+import { computeServiceDuration } from '@/lib/serviceDuration';
 import { supabase } from '@/lib/supabase';
 
 export interface ShopInquiryRow {
@@ -64,6 +66,8 @@ export interface ShopTicketRow {
   managerId: string | null;
   managerName: string | null;
   createdAt: string;
+  billToken?: string;
+  billUrl?: string;
 }
 
 export interface ShopPaymentRow {
@@ -251,15 +255,23 @@ function exportTicketsCsv(tickets: ShopTicketRow[]) {
 
 export function ShopSupportOpsPanel({
   forcedDefaultTab,
+  portalMode,
   onSignedOut,
 }: {
   forcedDefaultTab?: SubTab;
+  portalMode?: 'admin' | 'manager' | 'staff';
   onSignedOut?: () => void;
 }) {
   const [data, setData] = useState<ShopSupportPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [errMsg, setErrMsg] = useState('');
   const [toast, setToast] = useState('');
+  const [lastGeneratedBill, setLastGeneratedBill] = useState<{
+    ticketCode: string;
+    billUrl: string;
+    customerName: string;
+    status: string;
+  } | null>(null);
 
   const [tab, setTab] = useState<SubTab>(forcedDefaultTab || 'tickets');
   const [search, setSearch] = useState('');
@@ -386,8 +398,22 @@ export function ShopSupportOpsPanel({
         setModalErr(json.error || 'Operation failed.');
         return false;
       }
+      if (payload.action === 'UPDATE_SERVICE_WORK' && json?.ticket?.ticketCode) {
+        setLastGeneratedBill({
+          ticketCode: String(json.ticket.ticketCode),
+          billUrl: String(
+            json.billUrl || `/support/bill/${encodeURIComponent(String(json.ticket.ticketCode))}`
+          ),
+          customerName: String(json.ticket.customerName || 'Customer'),
+          status: String(json.ticket.status || 'Updated'),
+        });
+      }
       await loadData();
-      showNotice('Saved & recorded in Admin report');
+      showNotice(
+        payload.action === 'UPDATE_SERVICE_WORK'
+          ? 'Work saved & Service Bill generated for Customer, Manager & Admin'
+          : 'Saved & recorded in Admin report'
+      );
       return true;
     } catch {
       setModalErr('Network error.');
@@ -499,6 +525,20 @@ export function ShopSupportOpsPanel({
 
   const isEngineer = data.actor.role === 'ENGINEER';
   const isManagerOrAdmin = data.actor.role === 'ADMIN' || data.actor.role === 'MANAGER';
+  const canExportCsv = data.actor.isAdmin && portalMode !== 'manager';
+  const roleBadgeLabel =
+    portalMode === 'manager' && data.actor.isAdmin ? 'MANAGER PORTAL (ADMIN)' : data.actor.role;
+
+  const copyCustomerBillLink = async (ticketCode: string, billUrl?: string) => {
+    const rel = billUrl || `/support/bill/${encodeURIComponent(ticketCode)}`;
+    const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${rel}` : rel;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      showNotice(`Customer Service Bill link copied for ${ticketCode}`);
+    } catch {
+      showNotice(`Open Service Bill: ${rel}`);
+    }
+  };
 
   return (
     <div className="space-y-5">
@@ -515,7 +555,7 @@ export function ShopSupportOpsPanel({
           <div>
             <div className="flex items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1A56DB] text-[11px] font-bold border border-blue-200">
-                {data.actor.role}
+                {roleBadgeLabel}
               </span>
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
                 Service &amp; Inquiry Operations
@@ -548,7 +588,7 @@ export function ShopSupportOpsPanel({
                 New Bench / Home Ticket
               </button>
             ) : null}
-            {data.actor.isAdmin ? (
+            {canExportCsv ? (
               <button
                 type="button"
                 onClick={() => exportTicketsCsv(data.tickets)}
@@ -640,6 +680,41 @@ export function ShopSupportOpsPanel({
       {/* TAB 1: SERVICE JOBS */}
       {(tab === 'tickets' || isEngineer) && (
         <div className="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
+          {lastGeneratedBill ? (
+            <div className="p-3.5 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  <b>Service Bill Generated for {lastGeneratedBill.ticketCode}</b> ({lastGeneratedBill.customerName} · {lastGeneratedBill.status}) — ready for Customer, Manager &amp; Admin.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Link
+                  href={lastGeneratedBill.billUrl}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1"
+                >
+                  <Printer className="w-3 h-3" />
+                  View / Print Bill
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void copyCustomerBillLink(lastGeneratedBill.ticketCode, lastGeneratedBill.billUrl)}
+                  className="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  Copy Customer Link
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLastGeneratedBill(null)}
+                  className="p-1 text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                  title="Dismiss"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ) : null}
           <div className="p-4 border-b border-slate-100 flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -816,12 +891,21 @@ export function ShopSupportOpsPanel({
                         </button>
 
                         <Link
-                          href={`/support/bill/${encodeURIComponent(t.ticketCode)}`}
+                          href={t.billUrl || `/support/bill/${encodeURIComponent(t.ticketCode)}`}
                           className="px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-[#1A56DB] text-[11px] font-bold inline-flex items-center gap-1"
                         >
                           <Printer className="w-3 h-3" />
                           Service Bill
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => void copyCustomerBillLink(t.ticketCode, t.billUrl)}
+                          title="Copy customer-accessible Service Bill link"
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Customer Link
+                        </button>
                       </div>
                     </div>
 
@@ -864,10 +948,13 @@ export function ShopSupportOpsPanel({
                         </b>
                       </div>
                       <div>
-                        <span className="text-slate-400 block">Completed By</span>
-                        <b className="text-slate-800">
+                        <span className="text-slate-400 block">Completed By &amp; Time Taken</span>
+                        <b className="text-slate-800 block">
                           {t.completedByName || '—'} · {t.completedAt ? fmtDt(t.completedAt) : 'Pending'}
                         </b>
+                        <span className="text-[10px] font-bold text-[#1A56DB]">
+                          {computeServiceDuration(t.createdAt, t.completedAt, t.deliveredAt, t.status).label}
+                        </span>
                       </div>
                       <div>
                         <span className="text-slate-400 block">Handled By</span>
@@ -976,7 +1063,7 @@ export function ShopSupportOpsPanel({
               <h3 className="text-sm font-extrabold text-slate-900">
                 Manager Report Summary (Admin Visibility)
               </h3>
-              {data.actor.isAdmin ? (
+              {canExportCsv ? (
                 <button
                   type="button"
                   onClick={() => exportTicketsCsv(data.tickets)}

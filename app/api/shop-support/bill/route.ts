@@ -8,6 +8,7 @@ import {
   verifyServiceBillAccessToken,
 } from '@/lib/customerAuth';
 import { BRAND_ASSETS, normalizeBrandLogo, STORE_INFO } from '@/data/storeData';
+import { computeServiceDuration } from '@/lib/serviceDuration';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -106,6 +107,12 @@ export async function GET(request: NextRequest) {
     }
 
     const billToken = signServiceBillAccessToken(ticket.ticketCode);
+    const turnaround = computeServiceDuration(
+      ticket.createdAt,
+      ticket.completedAt,
+      ticket.deliveredAt,
+      ticket.status
+    );
 
     return NextResponse.json({
       success: true,
@@ -124,6 +131,11 @@ export async function GET(request: NextRequest) {
         balanceDue,
         isQuotedOnly: ticket.finalAmount === null && ticket.quotedAmount !== null,
         isPaidInFull: ticket.status !== 'Cancelled' && totalBill > 0 && balanceDue === 0,
+        turnaroundDays: turnaround.days,
+        turnaroundHours: turnaround.hours,
+        turnaroundLabel: turnaround.label,
+        turnaroundShortLabel: turnaround.shortLabel,
+        turnaroundFinished: turnaround.isFinished,
         lineItems,
       },
       store: {

@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { adminFetch } from '@/lib/adminApi';
+import { computeServiceDuration } from '@/lib/serviceDuration';
 
 interface AuditItem {
   id: string;
@@ -76,6 +77,7 @@ interface TicketItem {
   expectedCompletion: string | null;
   workSummary: string | null;
   managerName: string | null;
+  completedAt?: string | null;
   createdAt: string;
 }
 
@@ -755,7 +757,11 @@ export const ManagerActivityConsole: React.FC = () => {
                       <b>{t.itemName}</b> ({t.product}, S/N: {t.serialNumber}) — Reported: {t.reportedProblem}
                     </p>
                     <p className="text-slate-600">
-                      Manager: <b>{t.managerName || '—'}</b> · Engineer: <b>{t.assignedToName || 'Unassigned'}</b> · Paid: <b className="text-emerald-700">{fmtInr(t.paidAmount)}</b> · Final Bill: <b>{t.finalAmount !== null ? fmtInr(t.finalAmount) : 'Pending'}</b>
+                      Manager: <b>{t.managerName || '—'}</b> · Engineer: <b>{t.assignedToName || 'Unassigned'}</b> · Parts: <b>{t.partsUsed || 'None'}{Number(t.partsCost || 0) > 0 ? ` (${fmtInr(t.partsCost)})` : ''}</b> · Time Taken:{' '}
+                      <b className="text-[#1A56DB]">
+                        {computeServiceDuration(t.createdAt, t.completedAt, null, t.status).label}
+                      </b>{' '}
+                      · Paid: <b className="text-emerald-700">{fmtInr(t.paidAmount)}</b> · Final Bill: <b>{t.finalAmount !== null ? fmtInr(t.finalAmount) : 'Pending'}</b>
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
