@@ -51,6 +51,8 @@ export default function WarrantyPage() {
 
   // Tracking State
   const [trackQuery, setTrackQuery] = useState('');
+  const [trackPhone, setTrackPhone] = useState('');
+  const [needsTrackPhone, setNeedsTrackPhone] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searched, setSearched] = useState(false);
   const [searchResults, setSearchResults] = useState<ClaimResult[]>([]);
@@ -173,6 +175,10 @@ export default function WarrantyPage() {
       setTrackError('Please enter Job Sheet No, Mobile Number, or Serial Number.');
       return;
     }
+    if (needsTrackPhone && /^\d{10}$/.test(clean.replace(/\D/g, ''))) {
+      setTrackError('Enter your Job Sheet No or serial number in the first field.');
+      return;
+    }
 
     setIsSearching(true);
     setTrackError('');
@@ -186,16 +192,27 @@ export default function WarrantyPage() {
           claimToken = tokMap?.[clean] || '';
         } catch {}
       }
+      const headers: Record<string, string> = {};
+      if (claimToken) headers['x-claim-token'] = claimToken;
+      if (needsTrackPhone) headers['x-verify-phone'] = trackPhone;
+
       const res = await fetch(`/api/warranty?publicLookup=true&q=${encodeURIComponent(clean)}`, {
         credentials: 'include',
-        headers: claimToken ? { 'x-claim-token': claimToken } : undefined,
+        headers,
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setSearchResults(data.claims || []);
+        const claims = data.claims || [];
+        setSearchResults(claims);
+        if (claims.length === 0) setTrackError('No matching warranty records found.');
       } else {
         setSearchResults([]);
-        setTrackError(data.error || 'No matching warranty records found.');
+        if (res.status === 401) {
+          setNeedsTrackPhone(true);
+          setTrackError('Enter your Job Sheet No or serial number and the mobile number registered on the claim.');
+        } else {
+          setTrackError(data.error || 'No matching warranty records found.');
+        }
       }
     } catch {
       setTrackError('Network error. Please try again.');
@@ -683,18 +700,34 @@ export default function WarrantyPage() {
               </p>
             </div>
 
-            <form onSubmit={handleTrackSubmit} className="max-w-xl mx-auto flex items-center gap-2">
-              <div className="relative flex-1">
+            <form onSubmit={handleTrackSubmit} className="max-w-xl mx-auto flex flex-wrap items-center gap-2">
+              <div className={`relative ${needsTrackPhone ? 'w-full sm:w-auto sm:flex-1' : 'min-w-0 flex-1'}`}>
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   required
-                  placeholder="Job Sheet No (e.g. WAR-26-1001) / Mobile / Serial"
+                  aria-label="Warranty lookup"
+                  placeholder={needsTrackPhone ? 'Job Sheet No / Serial' : 'Job Sheet No (e.g. WAR-26-1001) / Mobile / Serial'}
                   value={trackQuery}
                   onChange={(e) => setTrackQuery(e.target.value)}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-xs text-slate-900 focus:outline-none focus:border-blue-500"
                 />
               </div>
+
+              {needsTrackPhone && (
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  aria-label="Registered mobile number"
+                  placeholder="Registered mobile number"
+                  value={trackPhone}
+                  onChange={(e) => setTrackPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  pattern="[0-9]{10}"
+                  required
+                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+              )}
 
               <button
                 type="submit"
