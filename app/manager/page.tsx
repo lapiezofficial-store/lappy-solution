@@ -504,6 +504,7 @@ export default function ManagerDashboardPage() {
   const handlePaymentStatusUpdate = async (orderId: string, paymentStatus: string) => {
     const targetOrder = orders.find((o) => o.orderId === orderId);
     const isApprovingPaid = paymentStatus === 'Paid';
+    if (isApprovingPaid && targetOrder?.utrNumber && !window.confirm(`Confirm the bank credit of ₹${Number(targetOrder.totalAmount).toFixed(2)} for UTR ${targetOrder.utrNumber}.`)) return;
     const nextOrderStatus = isApprovingPaid && (!targetOrder?.orderStatus || targetOrder.orderStatus === 'Confirmed' || targetOrder.orderStatus === 'Pending')
       ? 'Packed'
       : undefined;

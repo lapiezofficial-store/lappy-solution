@@ -1084,10 +1084,31 @@ export default function AdminPage() {
     });
   }, [orders, orderFilter, orderSearch]);
 
+  const upiOrders = filteredOrders.filter((order) => String(order.paymentMethod || '').toLowerCase().includes('upi'));
+  const exportUpiOrders = () => {
+    const csvCell = (value: unknown) => {
+      const text = String(value ?? '');
+      const safeText = /^[\s]*[=+\-@]|^[\t\r\n]/.test(text) ? `'${text}` : text;
+      return `"${safeText.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      ['Order reference', 'Date', 'Amount (INR)', 'UPI transaction reference', 'Payment status'],
+      ...upiOrders.map((order) => [order.orderId, order.date, Number(order.totalAmount).toFixed(2), order.utrNumber, order.paymentStatus]),
+    ];
+    const file = new Blob(['\uFEFF', rows.map((row) => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Lapiez-UPI-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   // Order Actions (1-click instant verification, dispatch & DB persistence)
   const handleVerifyPayment = async (orderId: string) => {
     const finalApprover = 'Lapiez';
     const currentOrder = orders.find((o) => o.orderId === orderId);
+    if (currentOrder?.utrNumber && !window.confirm(`Confirm the bank credit of ₹${Number(currentOrder.totalAmount).toFixed(2)} for UTR ${currentOrder.utrNumber}.`)) return;
     const nextOrderStatus =
       currentOrder && (!currentOrder.orderStatus || currentOrder.orderStatus === 'Confirmed' || currentOrder.orderStatus === 'Pending')
         ? 'Packed'
@@ -1201,6 +1222,8 @@ export default function AdminPage() {
     }
     const finalApprover = handoverApproverName.trim() || 'Lapiez';
     const orderId = handoverModalOrder.orderId;
+    if (handoverModalOrder.utrNumber && !['Paid', 'Verified'].includes(handoverModalOrder.paymentStatus) &&
+        !window.confirm(`Confirm the bank credit of ₹${Number(handoverModalOrder.totalAmount).toFixed(2)} for UTR ${handoverModalOrder.utrNumber}.`)) return;
     setIsSubmittingHandover(true);
 
     try {
@@ -5367,6 +5390,14 @@ export default function AdminPage() {
                     </button>
                   </div>
                   <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={exportUpiOrders}
+                      disabled={upiOrders.length === 0}
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      Export UPI CSV
+                    </button>
                     <button
                       type="button"
                       onClick={async () => {

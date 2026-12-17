@@ -254,7 +254,8 @@ export default function OrderSuccessPage() {
     grandTotal,
     `Invoice ${order.orderId}`
   );
-  const upiQrDataUrl = generateQrSvgDataUrl(safeUpiUri, 180);
+  const isUpiOrder = String(order.paymentMethod || '').toLowerCase().includes('upi');
+  const isPaymentVerified = ['Paid', 'Verified'].includes(order.paymentStatus);
 
   // Pickup & approval detection
   const isPickup = Boolean(
@@ -262,12 +263,13 @@ export default function OrderSuccessPage() {
     String(order.address || '').toLowerCase().includes('pickup') ||
     String(order.paymentMethod || '').toLowerCase().includes('pickup')
   );
-  const isApproved = Boolean(
+  const isApproved = isUpiOrder ? isPaymentVerified : Boolean(
     order.approvedBy ||
     order.address?.includes('Approved By:') ||
     order.paymentStatus === 'Paid' ||
     order.orderStatus === 'Delivered'
   );
+  const upiQrDataUrl = !isUpiOrder && !isApproved ? generateQrSvgDataUrl(safeUpiUri, 180) : null;
 
   return (
     <div className="bg-[#F1F3F6] pb-24 sm:pb-10 min-h-[90vh]">
@@ -395,7 +397,7 @@ export default function OrderSuccessPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-gray-200 gap-3">
             <div>
               <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-blue-50 text-[#1A56DB] border border-blue-200 inline-block mb-1">
-                {isPickup && !isApproved ? 'PROVISIONAL SHOWROOM SLIP (PENDING STORE APPROVAL)' : 'ORIGINAL TAX INVOICE / BILL OF SUPPLY'}
+                {!isApproved && (isPickup || isUpiOrder) ? 'PROVISIONAL ORDER SLIP' : 'ORIGINAL TAX INVOICE / BILL OF SUPPLY'}
               </span>
               <h2 className="text-base sm:text-lg font-black text-gray-900 tracking-tight">
                 {siteSettings?.siteName || STORE_INFO.name}
@@ -509,8 +511,8 @@ export default function OrderSuccessPage() {
           </div>
 
           {/* Tax Calculation & UPI QR Box */}
-          <div className="pt-3 border-t border-gray-200 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs">
-            <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 w-full sm:w-auto">
+          <div className="pt-3 border-t border-gray-200 flex flex-col sm:flex-row justify-end items-center gap-4 text-xs">
+            {upiQrDataUrl && <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 w-full sm:w-auto sm:mr-auto">
               <div className="rounded-lg border border-gray-300 bg-white p-0.5 flex-shrink-0">
                 <img
                   src={upiQrDataUrl}
@@ -526,7 +528,7 @@ export default function OrderSuccessPage() {
                 <span className="text-gray-500 font-mono block">VPA: {displayUpiId}</span>
                 <span className="text-emerald-700 font-bold block">Amount: ₹{grandTotal.toLocaleString('en-IN')}</span>
               </div>
-            </div>
+            </div>}
 
             <div className="w-full sm:w-72 space-y-1.5 text-xs bg-gray-50 p-3.5 rounded-xl border border-gray-200">
               {itemsSubtotal > 0 && (
@@ -573,7 +575,7 @@ export default function OrderSuccessPage() {
           {/* Quick Button Strip inside Invoice */}
           <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="text-[10.5px] text-gray-400">
-              Computer generated tax invoice. Valid for brand manufacturer warranty across India.
+              {isApproved ? 'Computer generated tax invoice.' : isUpiOrder ? 'UPI payment is subject to bank verification.' : null}
             </span>
             <div className="flex items-center gap-2">
               <Link
@@ -582,7 +584,7 @@ export default function OrderSuccessPage() {
                 className="px-3.5 py-1.5 rounded-lg bg-[#1A56DB] hover:bg-[#1E40AF] text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-2xs"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Open Fullscreen A4 Bill</span>
+                <span>{isApproved ? 'Open A4 Bill' : 'Open Order Slip'}</span>
               </Link>
             </div>
           </div>

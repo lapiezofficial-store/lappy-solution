@@ -266,7 +266,12 @@ export default function InvoicePage() {
     );
   }, [remoteOrder, orders, invoice?.orderId]);
 
+  const isUpiOrder = String(matchedOrder?.paymentMethod || invoice?.paymentMethod || '').toLowerCase().includes('upi');
   const isOrderApproved = useMemo(() => {
+    if (isUpiOrder) {
+      const status = remoteOrder?.paymentStatus ?? matchedOrder?.paymentStatus ?? invoice?.paymentStatus;
+      return status === 'Paid' || status === 'Verified';
+    }
     return Boolean(
       remoteOrder?.approvedBy ||
       remoteOrder?.paymentStatus === 'Paid' ||
@@ -277,7 +282,8 @@ export default function InvoicePage() {
       matchedOrder?.approvedBy ||
       matchedOrder?.paymentStatus === 'Paid'
     );
-  }, [remoteOrder, invoice, matchedOrder]);
+  }, [remoteOrder, invoice, matchedOrder, isUpiOrder]);
+  const isProvisionalUpi = isUpiOrder && !isOrderApproved;
 
   // Realtime + fallback poll so provisional bills auto-unlock immediately when Admin/Manager approves
   useEffect(() => {
@@ -400,8 +406,8 @@ export default function InvoicePage() {
     if (typeof window === 'undefined' || !invoice) return;
 
     const shareUrl = window.location.href;
-    const shareTitle = `Tax Invoice #${invoice.invoiceNumber} - LAPIEZ`;
-    const shareText = `Official Tax Invoice #${invoice.invoiceNumber} for Order #${invoice.orderId} from LAPIEZ Showroom (Amount: ₹${invoice.grandTotal.toLocaleString('en-IN')}).\nClick link to view bill: ${shareUrl}`;
+    const shareTitle = isProvisionalUpi ? `Order Slip #${invoice.orderId} - LAPIEZ` : `Tax Invoice #${invoice.invoiceNumber} - LAPIEZ`;
+    const shareText = `${shareTitle}\nOrder #${invoice.orderId} · ₹${invoice.grandTotal.toLocaleString('en-IN')}\n${shareUrl}`;
 
     // A. Native Web Share API
     if (navigator.share) {
@@ -425,7 +431,7 @@ export default function InvoicePage() {
       navigator.clipboard?.writeText(shareUrl);
       showToast('Invoice link copied to clipboard!');
     }
-  }, [invoice, showToast]);
+  }, [invoice, isProvisionalUpi, showToast]);
 
   // Loading Skeleton State
   if (isLoadingRemote && !invoice) {
@@ -495,7 +501,7 @@ export default function InvoicePage() {
 
             <span className="text-xs text-gray-400 font-mono hidden sm:inline">|</span>
             <span className="text-xs text-gray-500 font-bold hidden sm:inline">
-              Tax Invoice #{invoice.invoiceNumber}
+              {isProvisionalUpi ? `Order Slip #${invoice.orderId}` : `Tax Invoice #${invoice.invoiceNumber}`}
             </span>
           </div>
 
@@ -548,13 +554,15 @@ export default function InvoicePage() {
               </div>
               <div>
                 <h2 className="font-extrabold text-sm sm:text-base text-amber-950 flex items-center gap-1.5">
-                  <span>Bill Pending Showroom Approval</span>
+                  <span>{isProvisionalUpi ? 'UPI Verification Pending' : 'Bill Pending Showroom Approval'}</span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">
                     Provisional Slip
                   </span>
                 </h2>
                 <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
-                  This bill has not yet been approved by the showroom manager. The official GST Tax Invoice will be finalized after counter approval and product handover.
+                  {isProvisionalUpi
+                    ? 'Your invoice will be available after the store verifies the UPI payment.'
+                    : 'The GST invoice will be available after showroom approval and handover.'}
                 </p>
                 {invoice.sellerHandedBy && (
                   <p className="text-[11px] text-amber-950 mt-1 font-semibold">
@@ -629,16 +637,16 @@ export default function InvoicePage() {
 
           <div className="sm:text-right print:text-right space-y-1.5 min-w-[210px]">
             <div className="inline-block px-3 py-1 bg-white border border-gray-700 text-gray-900 font-extrabold text-xs tracking-wider uppercase rounded print:border print:border-black">
-              TAX INVOICE
+              {isProvisionalUpi ? 'PROVISIONAL ORDER SLIP' : 'TAX INVOICE'}
             </div>
-            <div className="text-[10.5px] font-extrabold text-emerald-700 uppercase tracking-wider block">
+            {!isProvisionalUpi && <div className="text-[10.5px] font-extrabold text-emerald-700 uppercase tracking-wider block">
               ORIGINAL FOR RECIPIENT
-            </div>
+            </div>}
 
             <div className="text-xs space-y-0.5 pt-0.5">
               <div>
-                <span className="text-gray-500">Invoice No: </span>
-                <strong className="text-[#1A56DB] print:text-black font-mono font-bold text-[13px]">{invoice.invoiceNumber}</strong>
+                <span className="text-gray-500">{isProvisionalUpi ? 'Order reference' : 'Invoice number'} </span>
+                <strong className="text-[#1A56DB] print:text-black font-mono font-bold text-[13px]">{isProvisionalUpi ? invoice.orderId : invoice.invoiceNumber}</strong>
               </div>
               <div>
                 <span className="text-gray-500">Date: </span>
@@ -858,8 +866,8 @@ export default function InvoicePage() {
               </div>
 
               {/* Dynamic UPI Payment QR + Bank Details */}
-              <div className="border border-gray-300 rounded-lg p-2.5 bg-white flex items-center gap-3">
-                {invoiceSettings?.showUpiQr && invoice.upiQrData && (
+              {!isUpiOrder && <div className="border border-gray-300 rounded-lg p-2.5 bg-white flex items-center gap-3">
+                {!isOrderApproved && invoiceSettings?.showUpiQr && invoice.upiQrData && (
                   <div className="flex-shrink-0 text-center">
                     <img 
                       src={invoice.upiQrData} 
@@ -883,7 +891,7 @@ export default function InvoicePage() {
                   <div><strong>IFSC Code:</strong> <span className="font-mono font-bold text-gray-900">{invoiceSettings?.ifscCode || 'UBIN0563838'}</span></div>
                   {invoice.upiId && <div><strong>UPI VPA:</strong> <span className="font-mono text-blue-700 font-bold">{invoice.upiId}</span></div>}
                 </div>
-              </div>
+              </div>}
 
             </div>
 

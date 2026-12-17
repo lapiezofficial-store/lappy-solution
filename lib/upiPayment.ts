@@ -3,11 +3,22 @@ import QRCode from 'qrcode';
 export const OFFICIAL_UPI_ID = 'lappy.solution@ybl';
 export const OFFICIAL_UPI_NAME = 'LAPIEZ GARHWA';
 
+export interface CheckoutUpiPayment {
+  orderId: string;
+  amount: number;
+  upiId: string;
+  upiUri: string;
+  qrCode: string;
+  expiresAt: number;
+  token: string;
+}
+
 export function resolveUpiMerchant(
   rawUpiId?: string | null,
   rawUpiName?: string | null,
   amount?: number | null,
-  note?: string | null
+  note?: string | null,
+  reference?: string | null,
 ) {
   const upiId = (rawUpiId || OFFICIAL_UPI_ID).trim() || OFFICIAL_UPI_ID;
   const rawName = (rawUpiName || OFFICIAL_UPI_NAME).trim() || OFFICIAL_UPI_NAME;
@@ -18,7 +29,7 @@ export function resolveUpiMerchant(
       .trim() || OFFICIAL_UPI_NAME;
 
   const params: string[] = [
-    `pa=${upiId}`,
+    `pa=${encodeURIComponent(upiId)}`,
     `pn=${encodeURIComponent(safeName)}`,
   ];
 
@@ -29,6 +40,10 @@ export function resolveUpiMerchant(
   }
 
   params.push('cu=INR');
+
+  if (reference) {
+    params.push(`tr=${encodeURIComponent(reference)}`);
+  }
 
   if (note && note.trim()) {
     params.push(`tn=${encodeURIComponent(note.trim())}`);
@@ -71,13 +86,11 @@ export function generateQrSvgDataUrl(text: string, size: number = 220): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-/**
- * Generates a PNG QR data URI asynchronously in the browser.
- */
+/** Generates a PNG QR data URI. */
 export async function generateQrDataUrl(text: string, size: number = 260): Promise<string> {
   return QRCode.toDataURL(text, {
     width: size,
-    margin: 3,
+    margin: 4,
     errorCorrectionLevel: 'M',
     color: {
       dark: '#0f172a',

@@ -213,13 +213,15 @@ export function clearCustomerSessionCookie(response: NextResponse): void {
   });
 }
 
-function signResourceToken(kind: 'o' | 'c' | 's' | 'q', resourceId: string, ttlMs: number = RESOURCE_TOKEN_TTL_MS): string {
+type ResourceKind = 'o' | 'c' | 's' | 'q' | 'upi';
+
+function signResourceToken(kind: ResourceKind, resourceId: string, ttlMs: number = RESOURCE_TOKEN_TTL_MS): string {
   const exp = Date.now() + ttlMs;
   const payload = Buffer.from(`${kind}:${resourceId.trim().toUpperCase()}:${exp}`, 'utf8').toString('base64url');
   return `${payload}.${signData(`res:${payload}`)}`;
 }
 
-function verifyResourceToken(kind: 'o' | 'c' | 's' | 'q', resourceId: string, token?: string | null): boolean {
+function verifyResourceToken(kind: ResourceKind, resourceId: string, token?: string | null): boolean {
   if (!resourceId || !token || typeof token !== 'string') return false;
   const dotIdx = token.indexOf('.');
   if (dotIdx <= 0) return false;
@@ -242,6 +244,14 @@ function verifyResourceToken(kind: 'o' | 'c' | 's' | 'q', resourceId: string, to
 
 export function signOrderAccessToken(orderId: string): string {
   return signResourceToken('o', orderId);
+}
+
+export function signCheckoutUpiToken(fingerprint: string): string {
+  return signResourceToken('upi', fingerprint, 24 * 60 * 60 * 1000);
+}
+
+export function verifyCheckoutUpiToken(fingerprint: string, token: string): boolean {
+  return verifyResourceToken('upi', fingerprint, token);
 }
 
 export function verifyOrderAccessToken(orderId: string, token?: string | null): boolean {

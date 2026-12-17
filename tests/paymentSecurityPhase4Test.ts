@@ -22,7 +22,7 @@ function makeReq(url: string, init?: { method?: string; headers?: Record<string,
 type MutablePrismaDelegates = {
   product: { findMany: unknown };
   coupon: { findUnique: unknown };
-  order: { findFirst: unknown; findUnique: unknown };
+  order: { count: unknown; findFirst: unknown; findUnique: unknown };
   $transaction: unknown;
 };
 
@@ -70,6 +70,7 @@ async function run() {
   const origCouponFind = prismaMutable.coupon.findUnique;
   const origOrderFindFirst = prismaMutable.order.findFirst;
   const origOrderFindUnique = prismaMutable.order.findUnique;
+  const origOrderCount = prismaMutable.order.count;
   const origTx = prismaMutable.$transaction;
 
   try {
@@ -89,6 +90,43 @@ async function run() {
     prismaMutable.coupon.findUnique = async () => null;
     prismaMutable.order.findFirst = async () => null;
     prismaMutable.order.findUnique = async () => null;
+    prismaMutable.order.count = async () => 0;
+
+    const checkout = (body: object) => postOrders(makeReq('https://lapiez.com/api/cms/orders', {
+      method: 'POST',
+      headers: { origin: 'https://lapiez.com', 'x-forwarded-for': '203.0.113.14' },
+      body,
+    }));
+    const upiDraft = {
+      customerName: 'Synthetic Buyer',
+      phone: '9876543210',
+      address: 'Showroom Pickup Garhwa',
+      deliveryType: 'pickup',
+      items: [{ productId: 'syn-prod-1', quantity: 1, price: 1 }],
+      paymentMethod: 'upi',
+    };
+    prismaMutable.$transaction = async () => { throw new Error('Preparing a QR must not change inventory'); };
+    const prepared = await checkout({ ...upiDraft, action: 'prepare_upi', totalAmount: 1 });
+    assert.equal(prepared.status, 200);
+    const { payment } = await prepared.json();
+    const uri = new URL(payment.upiUri);
+    assert.equal(uri.protocol, 'upi:');
+    assert.equal(uri.searchParams.get('pa'), 'lappy.solution@ybl');
+    assert.equal(uri.searchParams.get('am'), '1000.00');
+    assert.equal(uri.searchParams.get('cu'), 'INR');
+    assert.equal(uri.searchParams.get('tr'), payment.orderId);
+    assert.match(payment.qrCode, /^data:image\/png;base64,/);
+    assert.ok(payment.expiresAt > Date.now());
+    const paymentSubmission = {
+      ...upiDraft,
+      orderId: payment.orderId,
+      upiPayment: { amountPaise: 100000, token: payment.token },
+      utrNumber: '434512987654',
+    };
+    const tampered = await checkout({ ...paymentSubmission, upiPayment: { ...paymentSubmission.upiPayment, amountPaise: 100 } });
+    assert.equal(tampered.status, 400);
+    assert.equal((await checkout({ ...paymentSubmission, phone: '9876543211' })).status, 400);
+    pass('Checkout QR uses the server total and merchant ID, and rejects tampered payment submissions');
 
     // 3a. Fake / repeating / short UTR rejected before any transaction executes
     for (const badUtr of ['', '12345', '000000000000', '111111111111', 'AAAAAAAAAAAA']) {
@@ -125,15 +163,16 @@ async function run() {
     assert.equal(badMethodRes.status, 400);
     pass('Task 7 Unsupported payment method strictly rejected with 400');
 
-    // 3c. Concurrent twin-UTR submissions under transactional advisory lock: only 1 succeeds, 2nd returns 409!
-    const committedUtrs = new Set<string>();
+    // 3c. Concurrent submissions for the same payment must share a single order.
+    const committedUtrs = new Map<string, Record<string, unknown>>();
+    const committedOrders = new Map<string, Record<string, unknown>>();
     let stockLeft = 2;
     let lockChain = Promise.resolve();
 
     type FakeTx = {
       $executeRawUnsafe: () => Promise<number>;
       order: {
-        findFirst: (args: { where?: { utrNumber?: { equals?: string } } }) => Promise<{ orderId: string } | null>;
+        findFirst: (args: { where?: { utrNumber?: { equals?: string } } }) => Promise<Record<string, unknown> | null>;
         create: (args: { data: Record<string, unknown> }) => Promise<Record<string, unknown>>;
       };
       product: {
@@ -155,15 +194,17 @@ async function run() {
           order: {
             findFirst: async ({ where }) => {
               const candidate = String(where?.utrNumber?.equals || '').toLowerCase();
-              return committedUtrs.has(candidate) ? { orderId: 'LPZ-SYN-1' } : null;
+              return committedUtrs.get(candidate) ?? null;
             },
             create: async ({ data }) => {
               assert.equal(data.totalAmount, 1000);
               assert.equal(data.paymentStatus, 'Verification Pending');
+              const order = { id: 'db-syn-1', ...data, createdAt: new Date(), updatedAt: new Date(), rider: null };
               if (typeof data.utrNumber === 'string' && data.utrNumber) {
-                committedUtrs.add(data.utrNumber.toLowerCase());
+                committedUtrs.set(data.utrNumber.toLowerCase(), order);
               }
-              return { id: 'db-syn-1', ...data, createdAt: new Date(), updatedAt: new Date(), rider: null };
+              committedOrders.set(String(data.orderId), order);
+              return order;
             },
           },
           product: {
@@ -182,25 +223,26 @@ async function run() {
       }
     };
 
-    const reqPayload = {
-      customerName: 'Synthetic Buyer',
-      phone: '9876543210',
-      address: 'Showroom Pickup Garhwa',
-      deliveryType: 'pickup',
-      items: [{ productId: 'syn-prod-1', quantity: 1, price: 1 }],
-      paymentMethod: 'upi',
-      utrNumber: '434512987654',
-    };
+    const reqPayload = { ...upiDraft, utrNumber: paymentSubmission.utrNumber };
 
     const [res1, res2] = await Promise.all([
-      postOrders(makeReq('https://lapiez.com/api/cms/orders', { method: 'POST', headers: { origin: 'https://lapiez.com', 'x-forwarded-for': '203.0.113.10' }, body: reqPayload })),
-      postOrders(makeReq('https://lapiez.com/api/cms/orders', { method: 'POST', headers: { origin: 'https://lapiez.com', 'x-forwarded-for': '203.0.113.11' }, body: reqPayload })),
+      postOrders(makeReq('https://lapiez.com/api/cms/orders', { method: 'POST', headers: { origin: 'https://lapiez.com', 'x-forwarded-for': '203.0.113.10' }, body: paymentSubmission })),
+      postOrders(makeReq('https://lapiez.com/api/cms/orders', { method: 'POST', headers: { origin: 'https://lapiez.com', 'x-forwarded-for': '203.0.113.11' }, body: paymentSubmission })),
     ]);
 
     const statuses = [res1.status, res2.status].sort();
-    assert.deepEqual(statuses, [201, 409], `Expected [201, 409] for concurrent twin UTRs, got ${JSON.stringify(statuses)}`);
+    assert.deepEqual(statuses, [200, 201]);
+    assert.equal((await res1.json()).order.orderId, (await res2.json()).order.orderId);
     assert.equal(stockLeft, 1, 'Stock must decrement only once across twin concurrent UTR submissions');
-    pass('Task 7 Concurrent twin-UTR replay serialized: 1 created with authoritative price (₹1000, not ₹1) and Verification Pending, 2nd rejected (409), stock consistent');
+    pass('Concurrent retries return the same order in Verification Pending and allocate stock once');
+
+    prismaMutable.order.findUnique = async ({ where }: { where: { orderId: string } }) => committedOrders.get(where.orderId) ?? null;
+    const retry = await checkout(paymentSubmission);
+    assert.equal(retry.status, 200);
+    assert.equal((await retry.json()).order.orderId, payment.orderId);
+    assert.equal((await checkout(reqPayload)).status, 409);
+    assert.equal(stockLeft, 1);
+    pass('The same UTR cannot be used on a different order');
 
     // 3d. Verify transactional inventory oversell protection (stockLeft=1, request qty=2 -> 409)
     const oversellRes = await postOrders(makeReq('https://lapiez.com/api/cms/orders', {
@@ -216,6 +258,7 @@ async function run() {
     prismaMutable.coupon.findUnique = origCouponFind;
     prismaMutable.order.findFirst = origOrderFindFirst;
     prismaMutable.order.findUnique = origOrderFindUnique;
+    prismaMutable.order.count = origOrderCount;
     prismaMutable.$transaction = origTx;
   }
 

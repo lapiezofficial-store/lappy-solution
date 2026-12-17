@@ -1,4 +1,5 @@
 import { after, NextResponse } from 'next/server';
+import { createHash, randomBytes } from 'node:crypto';
 import { prisma, sanitizeDbErrorMessage } from '@/lib/prisma';
 import { hasManagerOrAdminSession, hasStaffOrAdminSession } from '@/lib/staffAuth';
 import { resolveAuthenticatedActor, writeAuditLog } from '@/lib/rbac';
@@ -7,7 +8,9 @@ import {
   getVerifiedCustomerSession,
   mergeAndSetCustomerSessionCookie,
   normalizePhone10,
+  signCheckoutUpiToken,
   signOrderAccessToken,
+  verifyCheckoutUpiToken,
 } from '@/lib/customerAuth';
 import { INITIAL_COUPONS, Coupon, calculateCouponDiscount } from '@/data/coupons';
 import { broadcastOrderLifecycleEvent, notifyAdminOnNewOrder, notifyCustomerOnOrderUpdate } from '@/lib/notificationService';
@@ -20,6 +23,8 @@ import {
   getRoadDistanceKm,
 } from '@/lib/smartDeliveryDb';
 import { paiseToRupees, rupeesToPaise } from '@/lib/smartDeliveryEngine';
+import { generateQrDataUrl, OFFICIAL_UPI_ID, resolveUpiMerchant } from '@/lib/upiPayment';
+import type { CheckoutUpiPayment } from '@/lib/upiPayment';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -270,13 +275,29 @@ export async function GET(request: Request) {
   }
 }
 
+function checkoutOrderResponse(request: Request, order: Parameters<typeof toClientOrder>[0] & { orderId: string }, status: number) {
+  const response = NextResponse.json({
+    success: true,
+    order: toClientOrder(order),
+    orderAccessToken: signOrderAccessToken(order.orderId),
+  }, { status });
+  mergeAndSetCustomerSessionCookie(response, request, { addOrderId: order.orderId });
+  return response;
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginRequest(request)) {
     return csrfForbiddenResponse();
   }
   try {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
+    }
+
+    const prepareUpi = body.action === 'prepare_upi';
     // 1. IP-level rate limiting
-    const clientIp = getClientIp(request);
+    const clientIp = `${prepareUpi ? 'upi:' : ''}${getClientIp(request)}`;
     const ipLimit = checkIpRateLimit(clientIp);
     if (ipLimit.isBlocked) {
       return NextResponse.json(
@@ -286,11 +307,6 @@ export async function POST(request: Request) {
           headers: { 'Retry-After': String(ipLimit.retryAfterSeconds) },
         }
       );
-    }
-
-    const body = await request.json().catch(() => null);
-    if (!body || typeof body !== 'object') {
-      return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
     }
 
     const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
@@ -311,28 +327,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Please enter a valid delivery or showroom pickup address.' }, { status: 400 });
     }
     const safeInputAddress = address.slice(0, 295);
+    const rawMethod = String(body.paymentMethod || '').toLowerCase();
+    const isUpi = rawMethod.includes('upi');
+    const submittedUpi = body.upiPayment;
+    const rawOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+    const upiOrderId = /^LPZ-[A-F0-9]{20}$/.test(rawOrderId);
+    const utrNumber = typeof body.utrNumber === 'string' ? body.utrNumber.trim() : null;
 
     if (requestedItems.length === 0 || requestedItems.length > 25) {
       return NextResponse.json({ error: 'Order must contain between 1 and 25 items.' }, { status: 400 });
-    }
-
-    // 2. Database-level rate limiting across Vercel serverless instances (checks orders by phone in last 15 mins)
-    const phoneWindowStart = new Date(Date.now() - PHONE_WINDOW_MS);
-    const recentOrdersByPhone = await prisma.order.count({
-      where: {
-        phone: { contains: phone },
-        createdAt: { gte: phoneWindowStart },
-      },
-    });
-
-    if (recentOrdersByPhone >= MAX_ORDERS_PER_PHONE_DB) {
-      return NextResponse.json(
-        { error: 'Too many orders placed with this phone number. Please wait 15 minutes before placing a new order.' },
-        {
-          status: 429,
-          headers: { 'Retry-After': '900' },
-        }
-      );
     }
 
     // 3. Item, variant, and quantity validation (never trusting client prices/weights/dimensions)
@@ -347,6 +350,43 @@ export async function POST(request: Request) {
       }
       lineRequests.push({ productId: id, variantId, quantity });
       quantities.set(id, (quantities.get(id) ?? 0) + quantity);
+    }
+
+    const paymentFingerprint = (reference: string, amountPaise: number) => createHash('sha256').update(JSON.stringify([
+      reference, amountPaise, rawMethod, customerName, phone, safeInputAddress, body.deliveryType,
+      body.deliveryQuoteId, body.couponCode, body.customerLat, body.customerLng, body.distanceKm,
+      body.pincode, body.city, lineRequests,
+    ])).digest('hex');
+
+    if (prepareUpi && !isUpi) {
+      return NextResponse.json({ error: 'Choose UPI to generate a payment request.' }, { status: 400 });
+    }
+
+    const hasUpiPayment = Boolean(submittedUpi || upiOrderId);
+    if (!prepareUpi && hasUpiPayment) {
+      if (!isUpi || !upiOrderId || !Number.isSafeInteger(submittedUpi?.amountPaise) || submittedUpi.amountPaise <= 0 ||
+          typeof submittedUpi.token !== 'string' || submittedUpi.token.length > 300 ||
+          !verifyCheckoutUpiToken(paymentFingerprint(rawOrderId, submittedUpi.amountPaise), submittedUpi.token)) {
+        return NextResponse.json({ error: 'This payment request is invalid or has expired. If you already paid, contact the store with your UPI reference.' }, { status: 400 });
+      }
+
+      const completedOrder = await prisma.order.findUnique({ where: { orderId: rawOrderId } });
+      if (completedOrder) {
+        if (completedOrder.phone !== phone || !utrNumber || completedOrder.utrNumber?.toUpperCase() !== utrNumber.toUpperCase()) {
+          return NextResponse.json({ error: 'This payment request was already submitted.' }, { status: 409 });
+        }
+        return checkoutOrderResponse(request, completedOrder, 200);
+      }
+    }
+
+    const recentOrdersByPhone = await prisma.order.count({
+      where: { phone: { contains: phone }, createdAt: { gte: new Date(Date.now() - PHONE_WINDOW_MS) } },
+    });
+    if (recentOrdersByPhone >= MAX_ORDERS_PER_PHONE_DB) {
+      return NextResponse.json(
+        { error: 'Too many orders placed with this phone number. Please wait 15 minutes before placing a new order.' },
+        { status: 429, headers: { 'Retry-After': '900' } },
+      );
     }
 
     const products = await prisma.product.findMany({
@@ -453,8 +493,6 @@ export async function POST(request: Request) {
       }
     }
 
-    const rawMethod = String(body.paymentMethod || '').toLowerCase();
-    const isUpi = rawMethod.includes('upi') || rawMethod === 'upi_qr';
     const isCod = rawMethod.includes('cod') || rawMethod.includes('cash') || rawMethod.includes('pickup') || rawMethod.includes('counter');
     const isNetbanking = rawMethod.includes('netbanking') || rawMethod.includes('bank');
 
@@ -499,7 +537,7 @@ export async function POST(request: Request) {
               { status: 400 }
             );
           }
-        } else if (new Date(quote.expiresAt).getTime() < Date.now()) {
+        } else if ((prepareUpi || !hasUpiPayment) && new Date(quote.expiresAt).getTime() < Date.now()) {
           return NextResponse.json(
             { error: 'Delivery quote has expired. Please recalculate delivery charges before paying.' },
             { status: 409 }
@@ -607,39 +645,39 @@ export async function POST(request: Request) {
     const deliveryFee = paiseToRupees(deliveryFeePaise);
     const totalAmount = paiseToRupees(totalPayablePaise);
 
-    const utrNumber = typeof body.utrNumber === 'string' ? body.utrNumber.trim() : null;
+    if (prepareUpi) {
+      if (totalPayablePaise <= 0) {
+        return NextResponse.json({ error: 'Choose a cash payment option for a zero-total order.' }, { status: 400 });
+      }
+      const orderId = `LPZ-${randomBytes(10).toString('hex').toUpperCase()}`;
+      const { upiId, upiUri } = resolveUpiMerchant(OFFICIAL_UPI_ID, null, totalAmount, `Lapiez Order ${orderId}`, orderId);
+      const payment: CheckoutUpiPayment = {
+        orderId,
+        amount: totalAmount,
+        upiId,
+        upiUri,
+        qrCode: await generateQrDataUrl(upiUri, 350),
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        token: signCheckoutUpiToken(paymentFingerprint(orderId, totalPayablePaise)),
+      };
+      recordOrderIpAttempt(clientIp);
+      return NextResponse.json({ payment }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    if (hasUpiPayment && totalPayablePaise !== submittedUpi.amountPaise) {
+      return NextResponse.json({ error: 'The order total changed. If you already paid, contact the store with your UPI reference before paying again.' }, { status: 409 });
+    }
+
     if (isUpi && (!utrNumber || !/^[A-Za-z0-9-]{6,40}$/.test(utrNumber) || /^(.)\1+$/.test(utrNumber))) {
       return NextResponse.json({ error: 'Please enter a valid UPI transaction reference (UTR / Reference number).' }, { status: 400 });
     }
 
-    // 4. Duplicate UTR check: Prevent submitting the same UTR for multiple active orders
-    if (isUpi && utrNumber) {
-      const existingUtr = await prisma.order.findFirst({
-        where: {
-          utrNumber: { equals: utrNumber, mode: 'insensitive' },
-          createdAt: { gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) },
-          NOT: { orderStatus: 'Cancelled' },
-        },
-        select: { id: true, orderId: true },
-      });
-
-      if (existingUtr) {
-        return NextResponse.json({
-          error: `This UPI Reference / UTR number (${utrNumber}) has already been submitted for order #${existingUtr.orderId}. If you believe this is an error, please contact showroom support.`
-        }, { status: 409 });
-      }
-    }
-
     // Generate or validate canonical unique order ID on server (prevents P2002 collision on retries/drafts)
-    const rawOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
     let orderId = /^(LPZ|LS)-[A-Za-z0-9-]{4,40}$/.test(rawOrderId)
       ? rawOrderId
       : `LPZ-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
 
-    const existingOrderWithId = await prisma.order.findUnique({
-      where: { orderId },
-      select: { id: true },
-    }).catch(() => null);
+    const existingOrderWithId = !hasUpiPayment && await prisma.order.findUnique({ where: { orderId }, select: { id: true } });
     if (existingOrderWithId) {
       orderId = `LPZ-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
     }
@@ -658,14 +696,22 @@ export async function POST(request: Request) {
         const dupUtr = await tx.order.findFirst({
           where: {
             utrNumber: { equals: utrNumber, mode: 'insensitive' },
-            createdAt: { gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) },
-            NOT: { orderStatus: 'Cancelled' },
           },
-          select: { orderId: true },
         });
         if (dupUtr) {
-          throw new Error(`DUPLICATE_UTR:${dupUtr.orderId}`);
+          if (hasUpiPayment && dupUtr.orderId === orderId && dupUtr.phone === phone) {
+            return { order: dupUtr, created: false };
+          }
+          throw new Error('DUPLICATE_UTR');
         }
+      }
+
+      if (verifiedQuoteId && hasUpiPayment) {
+        const quoteUsage = await tx.deliveryQuote.updateMany({
+          where: { id: verifiedQuoteId, status: { not: 'USED' }, finalDeliveryChargePaise: deliveryFeePaise },
+          data: { status: 'USED' },
+        });
+        if (quoteUsage.count !== 1) throw new Error('DELIVERY_QUOTE_CHANGED');
       }
 
       // Atomic inventory deduction with concurrency check and serial pool reduction
@@ -707,7 +753,7 @@ export async function POST(request: Request) {
         }
       }
 
-      return tx.order.create({
+      const createdOrder = await tx.order.create({
         data: {
           orderId,
           customerId: typeof body.customerId === 'string' ? body.customerId.trim() : null,
@@ -734,9 +780,12 @@ export async function POST(request: Request) {
           date: new Date().toISOString().slice(0, 10),
         },
       });
+      return { order: createdOrder, created: true };
     }, { maxWait: 8000, timeout: 15000 });
 
-    if (verifiedQuoteId) {
+    if (!order.created) return checkoutOrderResponse(request, order.order, 200);
+
+    if (verifiedQuoteId && !hasUpiPayment) {
       await prisma.deliveryQuote.update({
         where: { id: verifiedQuoteId },
         data: { status: 'USED' },
@@ -750,8 +799,8 @@ export async function POST(request: Request) {
     try {
       await Promise.race([
         Promise.allSettled([
-          notifyAdminOnNewOrder(order),
-          notifyCustomerOnOrderUpdate(order, 'STATUS'),
+          notifyAdminOnNewOrder(order.order),
+          notifyCustomerOnOrderUpdate(order.order, 'STATUS'),
         ]),
         new Promise((resolve) => setTimeout(resolve, 1200)),
       ]);
@@ -759,19 +808,15 @@ export async function POST(request: Request) {
       console.warn('Order notification dispatch warning:', notifErr);
     }
 
-    const orderAccessToken = signOrderAccessToken(order.orderId);
-    const res = NextResponse.json(
-      { success: true, order: toClientOrder(order), orderAccessToken },
-      { status: 201 }
-    );
-    mergeAndSetCustomerSessionCookie(res, request, { addOrderId: order.orderId });
-    return res;
+    return checkoutOrderResponse(request, order.order, 201);
   } catch (error: unknown) {
-    if (error instanceof Error && error.message.startsWith('DUPLICATE_UTR:')) {
-      const existingOrd = error.message.split('DUPLICATE_UTR:')[1];
+    if (error instanceof Error && error.message === 'DUPLICATE_UTR') {
       return NextResponse.json({
-        error: `This UPI Reference / UTR number has already been submitted for order #${existingOrd}. If you believe this is an error, please contact showroom support.`
+        error: 'This UPI reference has already been submitted. Contact the store if you need help locating the payment.'
       }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === 'DELIVERY_QUOTE_CHANGED') {
+      return NextResponse.json({ error: 'The delivery quote is no longer available. If you already paid, contact the store with your UPI reference.' }, { status: 409 });
     }
     if (error instanceof Error && error.message === 'COUPON_LIMIT_REACHED') {
       return NextResponse.json({ error: 'This coupon has reached its maximum usage limit.' }, { status: 409 });
