@@ -1328,6 +1328,15 @@ export const Navbar: React.FC<NavbarProps> = () => {
             </Link>
 
             <Link
+              href="/warranty"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-1.5 py-2 text-sm font-bold text-gray-800 hover:text-[#1A56DB]"
+            >
+              <ShieldCheck aria-hidden="true" className="w-4 h-4 text-[#1A56DB]" />
+              <span>Warranty Claim</span>
+            </Link>
+
+            <Link
               href="/contact"
               onClick={() => setMobileMenuOpen(false)}
               className="block py-2 text-sm font-bold text-gray-800 hover:text-[#1A56DB]"

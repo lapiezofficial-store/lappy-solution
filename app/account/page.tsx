@@ -2168,9 +2168,13 @@ function AccountContent() {
                   <h3 className="font-extrabold text-base text-[#111827]">
                     Help &amp; Warranty
                   </h3>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Contact Lapiez Showroom Garhwa for warranty claims and order support.
-                  </p>
+                  <Link
+                    href="/warranty"
+                    className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#1A56DB] px-4 text-xs font-bold text-white transition-colors hover:bg-blue-800"
+                  >
+                    <ShieldCheck aria-hidden="true" className="w-4 h-4" />
+                    File or Track a Warranty Claim
+                  </Link>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
